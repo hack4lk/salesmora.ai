@@ -19,6 +19,12 @@ import { estimateVoidChatStoredSchema } from './estimate-void-chat';
 import { estimateArchiveChatStoredSchema } from './estimate-archive-chat';
 import { estimateDraftDeleteChatStoredSchema } from './estimate-draft-delete-chat';
 import { estimateConversionChatStoredSchema } from './estimate-conversion-chat';
+import { invoiceVoidChatStoredSchema } from './invoice-void-chat';
+import { invoicePaymentChatStoredSchema } from './invoice-payment-chat';
+import { invoiceIssueChatStoredSchema } from './invoice-issue-chat';
+import { invoiceSendChatStoredSchema } from './invoice-send-chat';
+import { invoiceConversionChatStoredSchema } from './invoice-conversion-chat';
+import { invoiceDraftChatStoredSchema } from './invoice-draft-chat';
 import { calendarProposalStoredSchema } from './calendar-proposal';
 import { captureSetupProposeSchema, captureSetupViewSchema } from './lead-capture/assistant-setup';
 import { captureSourceInputSchema, captureSourceProposalViewSchema } from './lead-capture/assistant-sources';
@@ -26,7 +32,7 @@ import { captureSourceInputSchema, captureSourceProposalViewSchema } from './lea
 export const chatProposalFamilies = [
   'workflow', 'action', 'estimateDraft', 'estimateSharing', 'estimateDecision', 'estimateDraftAction',
   'estimateVoid', 'estimateArchive', 'estimateDraftDelete', 'estimateConversion',
-  'calendar', 'captureSetup', 'captureSource', 'customer', 'workOrder', 'material',
+  'calendar', 'captureSetup', 'captureSource', 'customer', 'workOrder', 'material', 'invoiceVoid', 'invoicePayment', 'invoiceIssue', 'invoiceSend', 'invoiceConversion', 'invoiceDraft',
 ] as const;
 export const chatProposalFamilySchema = z.enum(chatProposalFamilies);
 export type ChatProposalFamily = z.infer<typeof chatProposalFamilySchema>;
@@ -132,6 +138,12 @@ export const chatProposalSchema = z.discriminatedUnion('family', [
   family('calendar', calendarProposalStoredSchema),
   family('captureSetup', captureSetupProposalStoredSchema), family('captureSource', captureSourceProposalStoredSchema),
   family('customer', customerProposalStoredSchema), family('workOrder', workOrderProposalStoredSchema), family('material', materialProposalStoredSchema),
+  family('invoiceVoid', invoiceVoidChatStoredSchema),
+  family('invoicePayment', invoicePaymentChatStoredSchema),
+  family('invoiceIssue', invoiceIssueChatStoredSchema),
+  family('invoiceSend', invoiceSendChatStoredSchema),
+  family('invoiceConversion', invoiceConversionChatStoredSchema),
+  family('invoiceDraft', invoiceDraftChatStoredSchema),
 ]).superRefine((value, context) => {
   const capture = value.family === 'captureSetup' || value.family === 'captureSource';
   if (capture !== (value.requestId !== null))
@@ -144,7 +156,7 @@ export const estimateProposalFamilies = [
   'estimateVoid', 'estimateArchive', 'estimateDraftDelete', 'estimateConversion',
 ] as const satisfies readonly ChatProposalFamily[];
 export const pendingUniqueProposalFamilies = [
-  ...estimateProposalFamilies, 'workflow', 'calendar', 'captureSetup', 'captureSource',
+  ...estimateProposalFamilies, 'workflow', 'calendar', 'captureSetup', 'captureSource', 'invoiceVoid', 'invoicePayment', 'invoiceIssue', 'invoiceSend', 'invoiceConversion', 'invoiceDraft',
 ] as const satisfies readonly ChatProposalFamily[];
 export const proposalSupersession: Readonly<Record<ChatProposalFamily, readonly ChatProposalFamily[]>> = {
   workflow: ['workflow'],
@@ -155,6 +167,12 @@ export const proposalSupersession: Readonly<Record<ChatProposalFamily, readonly 
   estimateVoid: estimateProposalFamilies, estimateArchive: estimateProposalFamilies,
   estimateDraftDelete: estimateProposalFamilies, estimateConversion: estimateProposalFamilies,
   calendar: ['calendar'], captureSetup: ['captureSetup', 'captureSource'], captureSource: ['captureSetup', 'captureSource'],
+  invoiceVoid: ['invoiceVoid'],
+  invoicePayment: ['invoicePayment'],
+  invoiceIssue: ['invoiceIssue'],
+  invoiceSend: ['invoiceSend'],
+  invoiceConversion: ['invoiceConversion'],
+  invoiceDraft: ['invoiceDraft'],
 };
 
 export const chatProposalAuditDetailsSchema = z.object({

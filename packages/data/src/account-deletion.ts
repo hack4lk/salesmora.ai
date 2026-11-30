@@ -133,8 +133,14 @@ export async function processAccountDeletions(db: Knex, stripeFactory = stripeSa
         await trx('leads').where({ ownerId: request.userId }).update({ ownerId: null });
         await trx('aiUsageCalls').where({ userId: request.userId }).update({ userId: null });
         if (request.workspaceId) {
-          await trx('leads').where({ workspaceId: request.workspaceId }).delete();
-          for (const table of ['billingRenewalRecoveries', 'billingPaymentMethods', 'billingPlanChanges', 'billingCheckoutAttempts', 'workspaceSubscriptions', 'workspaceAITokenBudgets']) await trx(table).where({ workspaceId: request.workspaceId }).delete();
+          if (await trx.schema.hasTable('invoices')) await trx('invoices').where({ workspaceId: request.workspaceId }).delete();
+          for (const table of ['billingRenewalRecoveries', 'billingPaymentMethods', 'billingPlanChanges', 'billingCheckoutAttempts', 'workspaceSubscriptions']) await trx(table).where({ workspaceId: request.workspaceId }).delete();
+          const { rows: [{ present: budgetCascade }] } = await trx.raw<{ rows: { present: boolean }[] }>(`
+            SELECT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'workspace_ai_budget_workspace_fk'
+              AND conrelid = '"workspaceAITokenBudgets"'::regclass AND confrelid = 'workspaces'::regclass
+              AND contype = 'f' AND confdeltype = 'c') AS present
+          `);
+          if (!budgetCascade) await trx('workspaceAITokenBudgets').where({ workspaceId: request.workspaceId }).delete();
           await trx('billingAudit').insert({ workspaceId: request.workspaceId, actorId: request.userId, action: 'workspace.deletion_completed', details: JSON.stringify({ requestId: request.id }) });
           await trx('workspaces').where({ id: request.workspaceId }).delete();
         }

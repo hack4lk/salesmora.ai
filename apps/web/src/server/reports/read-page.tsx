@@ -7,9 +7,13 @@ import { leadDetailQuerySchema, leadReportQuerySchema, jobReportQuerySchema, cal
   leadSourceQuerySchema, businessOverviewQuerySchema, teamReportQuerySchema, estimateReportQuerySchema,
   activityReportQuerySchema, financialReportQuerySchema } from '@salesmora/contracts';
 import { authorize, resolveAuthorizedCollectionScope } from '@salesmora/domain';
+import { resolveInvoiceReportScope } from '@salesmora/domain';
+import { invoiceReportQuerySchema } from '@salesmora/contracts';
+import { initialWorkspaceInvoiceReport, workspaceInvoiceReport } from './store';
+import { InvoiceReportRoute } from '../../features/reports/invoice-report-workspace/invoice-report-read-page';
 import { getSession } from '../auth/session';
 import { auth } from '../auth/auth';
-import { findWorkspace } from '../workspaces/store';
+import { findWorkspace, findWorkspaceRecord } from '../workspaces/store';
 import { authorizedWorkspace, workspaceAuthorization, workspaceCapabilities, workspaceNavigationPages } from '../authorization/permissions';
 import { initialWorkspaceLeadReport, initialWorkspaceLeadSourceReport, initialWorkspaceBusinessOverview, initialWorkspaceCalendarReport, initialWorkspaceJobReport, initialWorkspaceTeamReport, initialWorkspaceEstimateReport, initialWorkspaceActivityReport, initialWorkspaceFinancialReport } from './store';
 import { workspaceLeadReport, workspaceJobReport, workspaceCalendarReport, workspaceLeadSourceReport,
@@ -30,7 +34,7 @@ import { workspaceChatAvailable } from '../chat/config';
 
 async function signOut() { 'use server'; await auth.api.signOut({ headers: await headers() }); redirect('/login'); }
 async function renderReportsPage(params: Record<string, string | string[] | undefined>,
-  load: (userId: string, workspaceId: string) => Promise<ReactNode>, requiredSource: 'lead' | 'job' | 'calendar' | 'estimate' | 'financial' | null,
+  load: (userId: string, workspaceId: string) => Promise<ReactNode>, requiredSource: 'lead' | 'job' | 'calendar' | 'estimate' | 'financial' | 'invoice' | 'catalog' | null,
   allowQuery = false) {
   const session = await getSession();
   if (!session) redirect('/login');
@@ -43,7 +47,10 @@ async function renderReportsPage(params: Record<string, string | string[] | unde
   try {
     const context = await workspaceAuthorization(session.user.id, workspace.id);
     const reports = resolveAuthorizedCollectionScope(context, 'reports.read');
-    if (!reports.allowed || (requiredSource === 'lead' || requiredSource === 'job') && !reports.sourceScopes?.[requiredSource]) notFound();
+    const invoices = resolveInvoiceReportScope(context);
+    if (requiredSource === 'invoice' ? !invoices.allowed :
+      !reports.allowed && !(requiredSource === 'catalog' && invoices.allowed) ||
+      reports.allowed && (requiredSource === 'lead' || requiredSource === 'job') && !reports.sourceScopes?.[requiredSource]) notFound();
     if (requiredSource === 'estimate' && !resolveAuthorizedCollectionScope(context, 'estimates.read').allowed) notFound();
     if (requiredSource === 'financial' && !authorize(context, { permission: 'reports.financial.read' }).allowed) notFound();
     if (requiredSource === 'calendar' && (!resolveAuthorizedCollectionScope(context, 'calendar.read').allowed ||
@@ -51,7 +58,7 @@ async function renderReportsPage(params: Record<string, string | string[] | unde
     const capabilities = workspaceCapabilities(context), content = await load(session.user.id, workspace.id);
     return <WorkspaceShell currentPage="reports" workspaceId={workspace.id} workspaceName={workspace.businessName}
       user={{ name: session.user.name, email: session.user.email, role: context.membership.role }}
-      authorizedPages={workspaceNavigationPages(context)} assistantAvailable={capabilities.assistant}
+      authorizedPages={await workspaceNavigationPages(context)} assistantAvailable={capabilities.assistant}
       chatEnabled={capabilities.assistant && await workspaceChatAvailable(workspace.id)} chatSurface="reports"
       jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions}
       ganttAvailable={capabilities.readGantt} billingAvailable={capabilities.billing} contentWidth="full" onSignOut={signOut}>
@@ -124,23 +131,36 @@ export function renderFinancialReportsPage(params: Record<string, string | strin
     return <FinancialReportRoute initial={query ? await workspaceFinancialReport(userId, query) : await initialWorkspaceFinancialReport(userId, workspaceId)} />;
   }, 'financial', true);
 }
+export function renderInvoiceReportsPage(params: Record<string, string | string[] | undefined>) {
+  return renderReportsPage(params, async (userId, workspaceId) => {
+    const query = reportPageQuery(params.query, workspaceId, invoiceReportQuerySchema);
+    return <InvoiceReportRoute initial={query ? await workspaceInvoiceReport(userId, query) : await initialWorkspaceInvoiceReport(userId, workspaceId)} />;
+  }, 'invoice', true);
+}
 export function renderReportCatalogPage(params: Record<string, string | string[] | undefined>) {
   return renderReportsPage(params, async (userId, workspaceId) => authorizedWorkspace(userId, workspaceId, false, async (trx, context) => {
     const reports = resolveAuthorizedCollectionScope(context, 'reports.read');
-    if (!reports.allowed || reports.resourceKind !== 'report') throw new AuthorizationAccessError();
+    const defaultWorkspace = resolveInvoiceReportScope(context).allowed ? await findWorkspaceRecord(userId) : undefined;
+    const invoiceAccess = defaultWorkspace?.id === workspaceId && !defaultWorkspace.suspendedAt;
+    if ((!reports.allowed || reports.resourceKind !== 'report') && !invoiceAccess) throw new AuthorizationAccessError();
+    const sources = reports.allowed ? reports.sourceScopes : undefined;
     const calendar = resolveAuthorizedCollectionScope(context, 'calendar.read').allowed &&
       (resolveAuthorizedCollectionScope(context, 'jobs.read').allowed || resolveAuthorizedCollectionScope(context, 'workorders.read').allowed);
     const access = {
-      overview: true, leads: !!reports.sourceScopes?.lead, sources: !!reports.sourceScopes?.lead,
-      jobs: !!reports.sourceScopes?.job, team: !!reports.sourceScopes?.lead || !!reports.sourceScopes?.job,
-      estimates: resolveAuthorizedCollectionScope(context, 'estimates.read').allowed,
-      calendar, activity: true, financial: authorize(context, { permission: 'reports.financial.read' }).allowed,
+      overview: reports.allowed, leads: !!sources?.lead, sources: !!sources?.lead,
+      jobs: !!sources?.job, team: !!sources?.lead || !!sources?.job,
+      estimates: reports.allowed && resolveAuthorizedCollectionScope(context, 'estimates.read').allowed,
+      calendar: reports.allowed && calendar, activity: reports.allowed, financial: reports.allowed && authorize(context, { permission: 'reports.financial.read' }).allowed,
     };
     const areas = await Promise.all(reportAreaDefinitions.map(async area => ({
       ...area, access: access[area.id]
         ? { allowed: true as const, templateCount: (await listReportTemplatesInTransaction(trx, context, area.id)).length }
         : { allowed: false as const, reason: 'The required report or underlying permission is unavailable.' },
     })));
-    return <ReportAreaCatalogRoute workspaceId={workspaceId} areas={areas} />;
-  }), null);
+    return <ReportAreaCatalogRoute workspaceId={workspaceId} areas={[...areas, {
+      id: 'invoices', label: 'Invoice reporting', description: 'Invoiced, outstanding, overdue and manually paid invoices.',
+      modeLabel: 'Workspace report', direct: true,
+      access: invoiceAccess ? { allowed: true, templateCount: 0 } : { allowed: false, reason: 'Workspace Reports and invoice read access are required.' },
+    }]} />;
+  }), 'catalog');
 }

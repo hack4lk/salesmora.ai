@@ -34,6 +34,16 @@ export const OverviewShortcut: Story = { play: async ({ canvasElement, args }) =
   await userEvent.click(within(canvasElement).getByRole('button', { name: copy.overviewAction }));
   await expect(args.onOpen).toHaveBeenCalledWith('overview');
 } };
+export const InvoiceReportDirect: Story = {
+  args: { areas: [{ id: 'invoices', label: 'Invoice reporting', description: 'Invoice totals and evidence.',
+    modeLabel: 'Workspace report', direct: true, access: { allowed: true, templateCount: 0 } }] },
+  play: async ({ canvasElement, args }) => {
+    const card = within(canvasElement).getByRole('article');
+    await expect(within(card).queryByText(/personal templates/)).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByRole('button', { name: 'Open report: Invoice reporting' }));
+    await expect(args.onOpen).toHaveBeenCalledWith('invoices');
+  },
+};
 export const KeyboardNavigation: Story = { play: async ({ canvasElement, args }) => {
   const button = within(canvasElement).getByRole('button', { name: copy.action(areas[1].label) });
   button.focus();

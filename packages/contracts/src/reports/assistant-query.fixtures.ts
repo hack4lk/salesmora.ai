@@ -1,4 +1,4 @@
-import { reportSelectionSchema } from './assistant-query';
+import { reportSelectionSchema, type ReportSelection } from './assistant-query';
 
 const workspaceId = '00000000-0000-4000-8000-000000000001';
 const base = { workspaceId, page: 1, pageSize: 25 };
@@ -32,4 +32,5 @@ export const reportSelectionExamples = [
   ...(['accepted', 'awaiting', 'materials'] as const).map(selected => ({
     area: 'financial', query: { ...base, view: 'financial', period, selected },
   })),
-].map(value => reportSelectionSchema.parse(value));
+].map(value => reportSelectionSchema.parse(value))
+  .filter((value): value is Exclude<ReportSelection, { area: 'invoices' }> => value.area !== 'invoices');

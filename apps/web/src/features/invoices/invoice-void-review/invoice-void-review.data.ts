@@ -1,0 +1,25 @@
+export const invoiceVoidReviewData = {
+  title: "Invoice",
+  customer: "Customer",
+  issued: "Issued",
+  total: "Total",
+  open: "Void invoice",
+  confirmTitle: "Void invoice",
+  consequences:
+    "Voiding is permanent. The public link will stop working and queued emails will not be sent. Emails already sent cannot be recalled.",
+  reason: "Reason for voiding",
+  required: "Enter a reason for voiding.",
+  confirm: "Confirm void",
+  cancel: "Cancel",
+  paid: "Reverse the recorded payment before voiding this invoice.",
+  voided: "Invoice voided.",
+  loading: "Loading invoice...",
+  unavailable: "This invoice is unavailable.",
+  statuses: {
+    unpaid: "Unpaid",
+    overdue: "Overdue",
+    noPaymentRequired: "No payment required",
+    paid: "Paid",
+    void: "Void",
+  },
+} as const;

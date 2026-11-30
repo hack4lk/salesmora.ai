@@ -2,7 +2,7 @@ import type { EstimateLeadStageEvent, EstimateLeadStageTarget, EstimateStatus, L
 
 export type EstimateLeadStageContext = {
   event: EstimateLeadStageEvent | null;
-  parentType: "lead" | "job";
+  parentType: "lead" | "job" | "customer";
   status: EstimateStatus;
   archived?: boolean;
   canRead?: boolean;

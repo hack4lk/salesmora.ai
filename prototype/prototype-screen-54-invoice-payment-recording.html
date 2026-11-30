@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8fc">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>Invoice payment recording prototype · SalesMora</title>
+  <style>
+    :root{font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;color:#23384d;background:#f4f8fc;--ink:#23384d;--muted:#52677b;--primary:#3b6fa5;--line:#e2eaf1;--seafoam:#b2e9db}
+    *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}button,input,select,textarea,a{outline-offset:3px}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--primary)}
+    .skip{position:absolute;top:-100px;left:16px;z-index:5;background:white;padding:12px}.skip:focus{top:12px}
+    .review-bar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px;background:#e7eff7;border-bottom:1px solid #c6d8e8;font-size:14px}.review-bar p{margin:4px 0 0;color:var(--muted)}.review-controls{display:flex;flex-wrap:wrap;gap:12px;margin-left:auto}.review-controls label{display:grid;gap:4px;font-size:12px;font-weight:600}.review-controls select{min-height:44px;padding:10px 12px;border:1px solid #a7bccf;border-radius:10px;background:white;color:var(--ink)}
+    .app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:calc(100vh - 100px)}.sidebar{display:flex;flex-direction:column;gap:24px;padding:28px 16px;background:white;border-right:1px solid var(--line)}.wordmark{font-size:24px;font-weight:700;letter-spacing:-1px;text-decoration:none;color:var(--ink)}.wordmark span{color:var(--primary)}.workspace{padding:12px;border:1px solid var(--line);border-radius:12px;font-size:14px}.workspace small,.sidebar-foot small{display:block;color:var(--muted);margin-top:5px}.nav{display:grid;gap:4px}.nav a{display:flex;align-items:center;min-height:44px;padding:10px 14px;text-decoration:none;color:var(--muted);border-radius:10px;font-size:14px;font-weight:600}.nav a:hover{background:#f4f8fc}.nav a[aria-current]{background:#d4f3e9;color:var(--ink)}.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:20px;font-size:14px}
+    main{min-width:0;padding:36px 40px 48px}.content{max-width:1080px;margin:auto}h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.025em}h2{margin:0;font-size:20px;font-weight:600}h3{margin:0;font-size:16px}.subtitle{margin:8px 0 24px;color:var(--muted);font-size:15px;line-height:1.55}.layout{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}.stack{display:grid;gap:20px;min-width:0}.card{min-width:0;padding:24px;border:1px solid var(--line);border-radius:16px;background:white}.card-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}.card-intro{margin:8px 0 0;color:var(--muted);font-size:14px;line-height:1.5}.badge{display:inline-block;padding:5px 11px;border-radius:20px;background:#edf4fa;color:#345a7a;font-size:13px;font-weight:700}.badge.paid{background:#d4f3e9;color:#235d4a}.badge.overdue{background:#fff1df;color:#8b4b12}.summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin:20px 0 0}.summary dt{color:var(--muted);font-size:13px}.summary dd{margin:4px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}.total{display:flex;justify-content:space-between;gap:12px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:18px;font-weight:600}.payment-card{display:grid;gap:16px}.field{display:grid;gap:8px}.field label{font-size:14px;font-weight:600}.field input,.field textarea{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid #a7bccf;border-radius:10px;color:var(--ink);background:white}.field textarea{min-height:96px;resize:vertical}.help{margin:0;color:var(--muted);font-size:13px;line-height:1.5}.notice{padding:14px 16px;border:1px solid #c6d8e8;border-radius:12px;background:#edf4fa;font-size:14px;line-height:1.5}.notice.error{border-color:#e2b9b9;background:#fff3f3;color:#7a2c2c}.notice.success{border-color:#a9d8c8;background:#effaf6;color:#235d4a}.notice:empty{display:none}.button{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:10px 16px;border:1px solid #b8cad9;border-radius:12px;background:white;color:var(--ink);font-size:14px;font-weight:600;text-align:center;text-decoration:none}.button.primary{background:linear-gradient(110deg,#d4f3e9,#b2e9db);border-color:#9dd6c8}.button:hover{background:#edf4fa}.button.primary:hover{background:var(--seafoam)}.button.danger{border-color:#e2b9b9;color:#7a2c2c}.button:disabled{opacity:.5;cursor:not-allowed}.actions{display:flex;flex-wrap:wrap;gap:10px}.actions .button{flex:1}.history{display:grid;gap:12px;margin:18px 0 0;padding:0;list-style:none}.history li{padding:12px;border:1px solid var(--line);border-radius:10px;font-size:14px}.history strong{display:block}.history span{display:block;margin-top:4px;color:var(--muted);font-size:13px}.feedback{margin:0;font-size:14px;line-height:1.5}.feedback:empty{display:none}.unavailable{max-width:680px;margin:48px auto}
+    .layout{display:block}
+    @media(max-width:750px){.app{display:block}.sidebar{padding:16px;border-right:0;border-bottom:1px solid var(--line);gap:12px}.workspace,.sidebar-foot{display:none}.nav{display:flex;gap:4px;flex-wrap:wrap}.nav a{min-height:40px;padding:8px 12px}.review-bar{padding:12px 16px}.review-controls{margin-left:0;width:100%}.review-controls label{flex:1;min-width:140px}.review-controls select{width:100%;min-width:0}main{padding:24px 16px 40px}.card{padding:20px}h1{font-size:28px}}
+    @media(max-width:450px){.summary{grid-template-columns:1fr}.actions{display:grid}.actions .button{width:100%}}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to payment recording</a>
+  <header class="review-bar" aria-label="Prototype review controls">
+    <div><strong>Invoice payment recording / Review prototype</strong><p>Fictional data. Nothing is saved, charged, refunded, or sent.</p></div>
+    <div class="review-controls">
+      <label for="scenario">Payment state
+        <select id="scenario">
+          <option value="unpaid">Issued · Unpaid</option>
+          <option value="overdue">Overdue · Unpaid</option>
+          <option value="paid">Paid · Recorded manually</option>
+          <option value="none">No payment required</option>
+          <option value="loading">Loading</option>
+          <option value="unavailable">Unavailable</option>
+        </select>
+      </label>
+      <label for="role">Team access
+        <select id="role">
+          <option value="owner">Owner / Admin</option>
+          <option value="office-granted">Office · payment access granted</option>
+          <option value="office-denied">Office · no payment grant</option>
+          <option value="field">Field</option>
+        </select>
+      </label>
+    </div>
+  </header>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="wordmark" href="prototype-screen-45-home-review.html">Sales<span>Mora</span></a>
+      <div class="workspace"><strong>Harbor Home Services</strong><small>Sample workspace</small></div>
+      <nav class="nav" aria-label="Workspace navigation">
+        <a href="prototype-screen-45-home-review.html">Home</a><a href="prototype-screen-05-leads.html">Leads</a><a href="prototype-screen-08-customers.html">Customers</a><a href="prototype-screen-34-estimates.html">Estimates</a><a href="prototype-screen-49-invoice-drafts.html" aria-current="page">Invoices</a><a href="prototype-screen-09-jobs.html">Jobs</a><a href="prototype-screen-30-scheduling-calendar.html">Calendar</a><a href="prototype-screen-13-reports.html">Reports</a>
+      </nav>
+      <div class="sidebar-foot"><strong>Ava Morgan</strong><small>Owner / Prototype</small></div>
+    </aside>
+    <main id="main">
+      <div class="content">
+        <section id="loading" class="card unavailable" role="status" hidden>Loading invoice payment information...</section>
+        <section id="unavailable" class="card unavailable" role="alert" hidden>
+          <h1 id="unavailable-title">Invoice payment information is unavailable</h1>
+          <p class="subtitle">This invoice may have been removed or your access may have changed.</p>
+        </section>
+        <div id="invoice-content">
+          <h1>Record invoice payment</h1>
+          <p class="subtitle">Record a full payment after confirming that funds were received outside SalesMora. This does not process a charge or confirm an external payment automatically.</p>
+          <div class="layout">
+            <div class="stack">
+              <section class="card" aria-labelledby="invoice-heading">
+                <div class="card-heading"><h2 id="invoice-heading">Invoice INV-1048</h2><span id="status" class="badge">Unpaid</span></div>
+                <p class="card-intro">Jordan Lee · Harbor Home Services</p>
+                <dl class="summary">
+                  <div><dt>Issue date</dt><dd>Nov 27, 2026</dd></div>
+                  <div><dt>Due date</dt><dd id="due-date">Dec 27, 2026</dd></div>
+                </dl>
+                <div class="total"><span id="amount-label">Full amount due</span><span id="amount-due">$1,000.00</span></div>
+              </section>
+              <section class="card payment-card" aria-labelledby="payment-heading">
+                <div class="card-heading"><h2 id="payment-heading">Payment record</h2><span id="record-state" class="badge">No payment recorded</span></div>
+                <p id="payment-copy" class="card-intro">Record the full outstanding balance. Partial payments are not supported.</p>
+                <p id="no-access" class="notice error" hidden>You do not have permission to record or reverse invoice payments.</p>
+                <p id="no-payment" class="notice" hidden>This invoice has no amount to collect. A payment cannot be recorded.</p>
+                <p id="feedback" class="notice success" role="status" aria-live="polite" tabindex="-1" hidden></p>
+                <button id="open-record" class="button primary" type="button">Record full payment</button>
+                <form id="record-form" hidden>
+                  <div class="field">
+                    <label for="payment-date">Date received</label>
+                    <input id="payment-date" name="paymentDate" type="date" value="2026-12-12" required>
+                    <p class="help">Choose the date the full payment was received.</p>
+                  </div>
+                  <div class="field">
+                    <label for="payment-amount">Amount to record</label>
+                    <input id="payment-amount" type="text" value="$1,000.00" readonly aria-describedby="amount-help">
+                    <p id="amount-help" class="help">The full outstanding balance is recorded; the amount cannot be changed here.</p>
+                  </div>
+                  <p class="notice">Only continue after confirming the funds were received. Saving this record does not charge the customer.</p>
+                  <div class="actions"><button class="button primary" type="submit">Confirm full payment</button><button id="cancel-record" class="button" type="button">Cancel</button></div>
+                </form>
+                <div id="paid-details" hidden>
+                  <p id="paid-copy" class="card-intro"></p>
+                  <button id="open-reversal" class="button danger" type="button">Reverse payment record</button>
+                  <form id="reversal-form" hidden>
+                    <div class="field">
+                      <label for="reversal-reason">Reason for correction</label>
+                      <textarea id="reversal-reason" name="reason" required maxlength="1000" aria-describedby="reversal-help"></textarea>
+                      <p id="reversal-help" class="help">This reverses the payment record in SalesMora only. It does not refund or move money.</p>
+                    </div>
+                    <div class="actions"><button class="button danger" type="submit">Confirm reversal</button><button id="cancel-reversal" class="button" type="button">Cancel</button></div>
+                  </form>
+                </div>
+                <ul id="history" class="history" aria-label="Payment history" hidden></ul>
+              </section>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <script>
+    const scenario = document.querySelector("#scenario");
+    const role = document.querySelector("#role");
+    const recordForm = document.querySelector("#record-form");
+    const reversalForm = document.querySelector("#reversal-form");
+    const feedback = document.querySelector("#feedback");
+    const history = document.querySelector("#history");
+    let reversedReason = "";
+
+    function render() {
+      const state = scenario.value;
+      const access = role.value === "owner" || role.value === "office-granted";
+      const paid = state === "paid";
+      const noPayment = state === "none";
+      const unavailable = state === "loading" || state === "unavailable";
+      const hasReversal = Boolean(reversedReason) && (state === "unpaid" || state === "overdue");
+      document.querySelector("#loading").hidden = state !== "loading";
+      document.querySelector("#unavailable").hidden = state !== "unavailable";
+      document.querySelector("#invoice-content").hidden = unavailable;
+      if (unavailable) return;
+
+      const status = document.querySelector("#status");
+      status.textContent = noPayment ? "No payment required" : paid ? "Paid" : state === "overdue" ? "Overdue" : "Unpaid";
+      status.className = `badge${paid ? " paid" : state === "overdue" ? " overdue" : ""}`;
+      document.querySelector("#amount-label").textContent = noPayment ? "Total" : paid ? "Amount paid" : "Full amount due";
+      document.querySelector("#amount-due").textContent = noPayment ? "$0.00" : "$1,000.00";
+      document.querySelector("#due-date").textContent = state === "overdue" ? "Oct 31, 2026" : "Dec 27, 2026";
+      document.querySelector("#record-state").textContent = paid ? "Recorded" : hasReversal ? "Reversed · Unpaid" : noPayment ? "Not applicable" : "No payment recorded";
+      document.querySelector("#payment-copy").textContent = noPayment
+        ? "This zero-total invoice does not need a payment record."
+        : paid
+          ? "A full payment has been recorded for this invoice."
+          : state === "overdue"
+            ? "The due date has passed. You can still record payment after confirming funds were received."
+            : "Record the full outstanding balance. Partial payments are not supported.";
+      document.querySelector("#no-access").hidden = access || noPayment;
+      document.querySelector("#no-payment").hidden = !noPayment;
+      document.querySelector("#open-record").hidden = !access || paid || noPayment;
+      document.querySelector("#record-form").hidden = recordForm.dataset.open !== "true" || !access || paid || noPayment;
+      document.querySelector("#paid-details").hidden = !paid;
+      document.querySelector("#open-reversal").hidden = !access;
+      document.querySelector("#reversal-form").hidden = reversalForm.dataset.open !== "true" || !access || !paid;
+      document.querySelector("#history").hidden = !paid && !hasReversal;
+      history.replaceChildren();
+
+      if (paid) {
+        const date = scenario.dataset.paymentDate || "Dec 12, 2026";
+        document.querySelector("#paid-copy").textContent = `Full payment recorded on ${date} by Ava Morgan.`;
+        const entry = document.createElement("li");
+        const title = document.createElement("strong");
+        const details = document.createElement("span");
+        title.textContent = "Payment recorded · $1,000.00";
+        details.textContent = `${date} · Ava Morgan`;
+        entry.append(title, details);
+        history.append(entry);
+      } else if (hasReversal) {
+        const entry = document.createElement("li");
+        const title = document.createElement("strong");
+        const details = document.createElement("span");
+        title.textContent = "Payment record reversed · $1,000.00";
+        details.textContent = `Reason: ${reversedReason}`;
+        entry.append(title, details);
+        history.append(entry);
+      }
+    }
+
+    scenario.addEventListener("change", () => {
+      recordForm.dataset.open = "false";
+      reversalForm.dataset.open = "false";
+      feedback.hidden = true;
+      render();
+    });
+    role.addEventListener("change", () => {
+      recordForm.dataset.open = "false";
+      reversalForm.dataset.open = "false";
+      render();
+    });
+    document.querySelector("#open-record").addEventListener("click", () => {
+      recordForm.dataset.open = "true";
+      render();
+      document.querySelector("#payment-date").focus();
+    });
+    document.querySelector("#cancel-record").addEventListener("click", () => {
+      recordForm.dataset.open = "false";
+      render();
+      document.querySelector("#open-record").focus();
+    });
+    recordForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!recordForm.reportValidity()) return;
+      scenario.value = "paid";
+      scenario.dataset.paymentDate = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "UTC" })
+        .format(new Date(`${document.querySelector("#payment-date").value}T00:00:00Z`));
+      recordForm.dataset.open = "false";
+      feedback.textContent = "Prototype: the full payment was recorded. Nothing was saved or charged.";
+      feedback.hidden = false;
+      render();
+      document.querySelector("#feedback").focus();
+    });
+    document.querySelector("#open-reversal").addEventListener("click", () => {
+      reversalForm.dataset.open = "true";
+      render();
+      document.querySelector("#reversal-reason").focus();
+    });
+    document.querySelector("#cancel-reversal").addEventListener("click", () => {
+      reversalForm.dataset.open = "false";
+      render();
+      document.querySelector("#open-reversal").focus();
+    });
+    reversalForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      if (!reversalForm.reportValidity()) return;
+      reversedReason = document.querySelector("#reversal-reason").value.trim();
+      if (!reversedReason) {
+        document.querySelector("#reversal-reason").setCustomValidity("Enter a reason for this correction.");
+        document.querySelector("#reversal-reason").reportValidity();
+        return;
+      }
+      document.querySelector("#reversal-reason").setCustomValidity("");
+      scenario.value = "unpaid";
+      reversalForm.dataset.open = "false";
+      feedback.textContent = "Prototype: the payment record was reversed. No refund was sent or recorded.";
+      feedback.hidden = false;
+      render();
+      document.querySelector("#feedback").focus();
+    });
+    document.querySelector("#reversal-reason").addEventListener("input", (event) => {
+      event.currentTarget.setCustomValidity("");
+    });
+    recordForm.dataset.open = "false";
+    reversalForm.dataset.open = "false";
+    render();
+  </script>
+</body>
+</html>

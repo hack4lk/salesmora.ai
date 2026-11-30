@@ -6,7 +6,7 @@ import { MoneyText, TextField } from "@salesmora/ui";
 import { MaterialPicker, type MaterialPickerOption } from "../../materials/material-picker/material-picker";
 import type { EstimateStatus } from "../estimate-preview.types";
 import { estimateButton, estimatePanel } from "../estimate-ui";
-import { estimateItemsEditorData as c } from "./estimate-items-editor.data";
+import { estimateItemsEditorData } from "./estimate-items-editor.data";
 import { estimateItemFromMaterial } from "./estimate-items-editor.materials";
 
 export type EstimateEditorItem = EstimateItemInput & {
@@ -18,6 +18,10 @@ export type EstimateItemsCatalog = {
   search: (query: string, signal: AbortSignal) => Promise<MaterialPickerOption[]>;
   canViewPrices: boolean;
 };
+export type ItemsEditorCopyOverrides = Partial<Record<
+  "locked" | "catalogHint" | "catalogNoPrices" | "catalogSnapshot" | "emptyHint" | "tooMany",
+  string
+>>;
 export type EstimateItemsEditorProps = {
   items: readonly EstimateEditorItem[];
   status?: EstimateStatus;
@@ -27,6 +31,7 @@ export type EstimateItemsEditorProps = {
   /** Only supplied when catalog browsing is authorized. The search must redact restricted prices. */
   catalog?: EstimateItemsCatalog;
   onChange?: (items: EstimateEditorItem[]) => void;
+  copy?: ItemsEditorCopyOverrides;
 };
 
 export function EstimateItemsEditor({
@@ -37,7 +42,9 @@ export function EstimateItemsEditor({
   showErrors = false,
   catalog,
   onChange,
+  copy,
 }: EstimateItemsEditorProps) {
+  const c = { ...estimateItemsEditorData, ...copy };
   const id = useId();
   const editable = status === "draft" && canEdit && !!onChange;
   const result = calculateEstimateItems(items);

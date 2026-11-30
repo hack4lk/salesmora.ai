@@ -33,6 +33,8 @@ const policies = {
   calendar_query: [calendar],
   calendar_propose_action: [calendar, proposal],
   estimates_query: [estimates],
+  invoices_query: ["INVOICES: Read only the returned invoice snapshot. Delivery is not payment; manually recorded payments are not processor-verified or revenue. Do not recover private notes, recipient details or payment links from history."],
+  invoices_propose_action: [proposal, "INVOICE ACTIONS: Only browser confirmation can convert an accepted estimate to an invoice Draft, issue, send or void an invoice or change a payment record. Estimate-to-invoice conversion creates no Job and does not change the estimate decision. Issuing does not send an email; a queued email is not confirmed delivered. A review is not a mutation. Do not repeat private details. Missing reasons, payment dates or amounts require a fresh proposal quoting the user. Recorded payments are not processor-verified."],
   estimates_propose_action: [estimates, proposal, estimateProposal],
   lead_capture_query: [capture],
   lead_capture_propose_action: [capture, proposal],

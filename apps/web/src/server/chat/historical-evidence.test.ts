@@ -23,7 +23,7 @@ function context(): AuthorizationContext {
 function turn(authority = context()): HistoricalEvidenceTurn {
   return { id, threadId: id, state: 'completed', accessHash: chatAccessHash(authority),
     sources: [], leadEvidence: [{ id: leadId, version: 1 }], leadSearchEvidence: [],
-    reportEvidence: [] };
+    reportEvidence: [], invoiceReadEvidence: null, proposalFamilies: [] };
 }
 const queries: { sql: string; bindings: unknown[] }[] = [];
 let leadExists = true;
@@ -130,6 +130,37 @@ describe('saved historical source authorization', () => {
     expect(await historicalEvidenceAllowed(trx, context(), current)).toBe(true);
     leadExists = false;
     expect(await historicalEvidenceAllowed(trx, context(), current)).toBe(false);
+  });
+  it('rechecks direct and inherited invoice evidence, including for partial turns', async () => {
+    const verify = vi.spyOn(data, 'invoiceChatReadEvidenceAllowed').mockResolvedValue(false);
+    const evidence = { ids: [leadId] };
+    expect(await historicalEvidenceAllowed(trx, context(), { ...turn(), invoiceReadEvidence: evidence })).toBe(false);
+    sources = [{ ...turn(), id: sourceId, invoiceReadEvidence: evidence }];
+    expect(await historicalEvidenceAllowed(trx, context(), { ...turn(), historyEvidence: [sourceId] })).toBe(false);
+    sources = [{ ...turn(), invoiceReadEvidence: evidence }];
+    const partial = { id, threadId: id, leadEvidence: [], sources: [], accessHash: chatAccessHash(context()) };
+    expect(await historicalEvidenceAllowed(trx, context(), partial)).toBe(false);
+    expect(verify).toHaveBeenCalledTimes(3);
+    verify.mockResolvedValue(true);
+    expect(await historicalEvidenceAllowed(trx, context(), partial)).toBe(true);
+  });
+  it('requires a current owned void proposal and its invoice evidence during replay', async () => {
+    vi.spyOn(data, 'invoiceChatReadEvidenceAllowed').mockResolvedValue(true);
+    const visible = vi.spyOn(data, 'visibleInvoiceChatVoid').mockResolvedValue(undefined);
+    const source = { ...turn(), leadEvidence: [], proposalFamilies: ['invoiceVoid'], invoiceReadEvidence: { ids: [leadId] } };
+    expect(await historicalEvidenceAllowed(trx, context(), source)).toBe(false);
+    expect(visible).toHaveBeenCalledOnce();
+    expect(await historicalEvidenceAllowed(trx, context(), { ...source, invoiceReadEvidence: null })).toBe(false);
+    vi.spyOn(data, 'readProposalHistory').mockResolvedValue([{ turnId: id, family: 'invoiceVoid', state: 'pending' }]);
+    expect(await historicalEvidenceAllowed(trx, context(), { ...source, proposalFamilies: null, invoiceReadEvidence: null })).toBe(false);
+  });
+  it('requires current payment proposal visibility and invoice evidence on replay', async () => {
+    vi.spyOn(data, 'invoiceChatReadEvidenceAllowed').mockResolvedValue(true);
+    const visible = vi.spyOn(data, 'visibleInvoiceChatPayment').mockResolvedValue(undefined);
+    const source = { ...turn(), leadEvidence: [], proposalFamilies: ['invoicePayment'], invoiceReadEvidence: { ids: [leadId] } };
+    expect(await historicalEvidenceAllowed(trx, context(), source)).toBe(false);
+    expect(visible).toHaveBeenCalledOnce();
+    expect(await historicalEvidenceAllowed(trx, context(), { ...source, invoiceReadEvidence: null })).toBe(false);
   });
   it('does not accept malformed Work Order read provenance', async () => {
     expect(await historicalEvidenceAllowed(trx, context(), {

@@ -66,7 +66,7 @@ export const estimateDraftDeleteChatReviewSchema = z.object({
   name: z.string().min(1).max(120),
   recipientName: z.string().max(200),
   parent: z.object({
-    type: z.enum(["lead", "job"]),
+    type: z.enum(["lead", "job", "customer"]),
     id: z.uuid(),
     version,
     number: z.string().min(1).max(40),

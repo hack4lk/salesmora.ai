@@ -11,7 +11,7 @@ export function ReportAreaCatalogRoute({ workspaceId, areas }: {
   const router = useRouter();
   return <ReportAreaCatalogPage areas={areas} canRead
     onOpen={area => {
-      const parsed = reportTemplateAreaSchema.parse(area);
+      const parsed = area === 'invoices' ? area : reportTemplateAreaSchema.parse(area);
       router.push(`/reports/${parsed}?workspace=${encodeURIComponent(workspaceId)}`);
     }} onRetry={() => router.refresh()} />;
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { estimateAdjustmentSchema, estimateDraftValuesSchema, estimateStatusSchema, type EstimateListResult } from "./estimate";
+import { estimateAdjustmentSchema, estimateDraftValuesSchema, estimateStatusSchema, estimateParentTypeSchema, type EstimateListResult } from "./estimate";
 import { estimatePaperAmountsSchema, estimatePaperContentSchema } from "./estimate-sharing";
 import { estimateHistoryCursorSchema, type EstimateLifecycleRead } from "./estimate-lifecycle";
 import type { EstimateRevisionFamily } from "./estimate-revision";
@@ -10,7 +10,7 @@ const version = z.number().int().positive();
 const hash = z.string().regex(/^[a-f0-9]{64}$/);
 const member = z.object({ id: z.string(), name: z.string() });
 const parent = z.object({
-  type: z.enum(["lead", "job"]), id: z.uuid(), number: z.string(), name: z.string(), status: z.string(), service: z.string(),
+  type: estimateParentTypeSchema, id: z.uuid(), number: z.string(), name: z.string(), status: z.string(), service: z.string(),
   customer: z.object({ id: z.uuid(), name: z.string() }).nullable(), contactName: z.string(), recipientEmail: z.string(), serviceAddress: z.string(), href: z.string().optional(),
 });
 export const estimateEditorRecordSchema = z.object({
@@ -42,7 +42,7 @@ export const estimateDecisionReviewSchema = z.object({
 export const estimateParentOptionsSchema = z.array(z.object({ id: z.uuid(), number: z.string(), name: z.string(), detail: z.string(), status: z.string() }));
 export const relatedEstimatesResultSchema = z.object({
   rows: z.array(z.object({ id: z.uuid(), number: z.string(), revision: version, name: z.string(), status: estimateStatusSchema, archived: z.boolean(),
-    totalCents: z.number().nullable(), href: z.string(), parent: z.object({ type: z.enum(["lead", "job"]), number: z.string() }) })),
+    totalCents: z.number().nullable(), href: z.string(), parent: z.object({ type: estimateParentTypeSchema, number: z.string() }) })),
   total: z.number().int().nonnegative(), page: version, pageSize: version, canCreate: z.boolean(), readVersion: z.string(),
 }) satisfies z.ZodType<RelatedEstimatesResult>;
 export const estimateRevisionFamilySchema = z.object({
@@ -77,7 +77,7 @@ export const estimateSharingReviewSchema = z.object({
 export const estimateListResultSchema = z.object({
   rows: z.array(z.object({
     id: z.uuid(), number: z.string(), estimateNumber: version, revision: version, name: z.string(), customerName: z.string(), service: z.string(),
-    status: estimateStatusSchema, totalCents: z.number().nullable(), parentType: z.enum(["lead", "job"]), parentId: z.uuid(), parentNumber: z.string(),
+    status: estimateStatusSchema, totalCents: z.number().nullable(), parentType: estimateParentTypeSchema, parentId: z.uuid(), parentNumber: z.string(),
     ownerId: z.string().nullable(), ownerName: z.string().nullable(), validUntil: z.string().nullable(), updatedAt: z.string(), decidedAt: z.string().nullable(),
     archived: z.boolean(), version, canDuplicate: z.boolean(), canRevise: z.boolean(), canDelete: z.boolean(),
   })),

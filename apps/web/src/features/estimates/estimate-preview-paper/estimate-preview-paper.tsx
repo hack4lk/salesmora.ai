@@ -2,6 +2,8 @@
 
 import { useId, useRef, useState } from "react";
 import { FormFeedback, MoneyText } from "@salesmora/ui";
+import { DocumentPaperHeader } from "../../documents/document-paper-header/document-paper-header";
+import { DocumentPaperItems } from "../../documents/document-paper-items/document-paper-items";
 import { EstimateBusinessLogo } from "../estimate-business-logo";
 import { EstimatePaymentOption } from "../estimate-payment-option/estimate-payment-option";
 import { estimateButton } from "../estimate-ui";
@@ -56,22 +58,9 @@ export function EstimatePreviewPaper({ source, showPrintControl = true, onPrint 
         {result.issues.length > 0 && <><p className="m-0 mt-1">{c.incompleteHint}</p>
           <ul className="mb-0 mt-2 pl-5">{result.issues.map((issue) => <li key={issue}>{issue}</li>)}</ul></>}
       </aside>}
-      <header className="flex flex-col gap-5 border-b-2 border-primary pb-5 sm:flex-row sm:justify-between print:flex-row print:pb-3">
-        <div className="flex min-w-0 items-start gap-3">
-          <EstimateBusinessLogo name={d.business.name} logoPath={d.business.logoPath} />
-          <div className="min-w-0">
-            <p className="m-0 text-lg font-bold wrap-anywhere print:text-base">{d.business.name.trim() ? d.business.name : c.missing}</p>
-            <p className="m-0 mt-1 whitespace-pre-wrap text-muted wrap-anywhere print:mt-0">{d.business.address.trim() ? d.business.address : c.missing}</p>
-            <p className="m-0 mt-1 text-muted wrap-anywhere print:mt-0">{d.business.phone.trim() ? d.business.phone : c.missing}</p>
-            <p className="m-0 text-muted wrap-anywhere">{d.business.email.trim() ? d.business.email : c.missing}</p>
-          </div>
-        </div>
-        <div className="min-w-0 sm:text-right print:text-right">
-          <p className="m-0 text-2xl font-bold uppercase tracking-wide print:text-xl">{c.title}</p>
-          <p className="m-0 mt-1 wrap-anywhere">{d.number.trim() ? d.number : c.assignedOnSave}</p>
-          <p className="m-0 text-muted">{Number.isSafeInteger(d.revision) && d.revision > 0 ? c.revision(d.revision) : c.missing}</p>
-        </div>
-      </header>
+      <DocumentPaperHeader business={d.business} logo={<EstimateBusinessLogo name={d.business.name} logoPath={d.business.logoPath} />}
+        title={c.title} number={d.number.trim() ? d.number : c.assignedOnSave}
+        revision={Number.isSafeInteger(d.revision) && d.revision > 0 ? c.revision(d.revision) : c.missing} missing={c.missing} />
       <h1 id={`${id}-title`} className="mb-0 mt-5 break-after-avoid text-xl font-semibold wrap-anywhere print:mt-3 print:text-base">{d.name.trim() ? d.name : c.missing}</h1>
       {d.paymentLink && <div className="mt-5 print:mt-3"><EstimatePaymentOption value={d.paymentLink} /></div>}
       <div className="my-5 grid min-w-0 gap-5 sm:grid-cols-2 print:my-3 print:grid-cols-2">
@@ -100,40 +89,11 @@ export function EstimatePreviewPaper({ source, showPrintControl = true, onPrint 
         <p className="paper-prose m-0 whitespace-pre-wrap wrap-anywhere">{d.scope}</p>
       </section>}
       <section className="min-w-0">
-        <h2 className="m-0 mb-2 break-after-avoid text-base font-semibold print:mb-1 print:text-sm">{c.items}</h2>
-        {!d.items.length ? <p className="m-0">{c.noItems}</p> : <>
-          <table className="hidden w-full table-fixed border-collapse text-left text-sm sm:table print:table print:text-xs">
-            <caption className="sr-only">{c.items}</caption>
-            <thead className="print:table-header-group"><tr className="border-b border-ink">
-              <th scope="col" className="w-1/2 py-2 pr-3 print:py-1">{c.description}</th>
-              <th scope="col" className="py-2 pr-3 text-right print:py-1">{c.quantity}</th>
-              <th scope="col" className="py-2 pr-3 text-right print:py-1">{c.unitPrice}</th>
-              <th scope="col" className="py-2 text-right print:py-1">{c.amount}</th>
-            </tr></thead>
-            <tbody>{d.items.map((line, index) => <tr key={index} className="break-inside-avoid border-b border-line align-top">
-              <th scope="row" className="py-2 pr-3 font-normal whitespace-pre-wrap wrap-anywhere print:py-1">
-                {line.description.trim() ? line.description : c.missing}
-                {line.unit && <span className="mt-1 block text-xs text-muted">{c.unit(line.unit)}</span>}
-                {line.included && <span className="mt-1 block text-xs font-semibold">{c.included}</span>}
-                {!!Object.keys(result.calculation?.items.items[index]?.errors ?? {}).length && <span className="mt-1 block text-xs font-semibold">{c.invalidLine}</span>}
-              </th>
-              <td className="py-2 pr-3 text-right tabular-nums wrap-anywhere print:py-1">{line.quantity.trim() || c.amountUnavailable}</td>
-              <td className="py-2 pr-3 text-right wrap-anywhere print:py-1">{amount(estimatePaperUnitPrice(line))}</td>
-              <td className="py-2 text-right wrap-anywhere print:py-1">{amount(source.state === "snapshot" ? result.amounts?.lineAmountsCents[index] : result.calculation?.items.items[index]?.amountCents)}</td>
-            </tr>)}</tbody>
-          </table>
-          <ol className="m-0 grid list-none gap-4 p-0 sm:hidden print:hidden">{d.items.map((line, index) => <li key={index} className="min-w-0 border-b border-line pb-4">
-            <p className="m-0 font-semibold whitespace-pre-wrap wrap-anywhere">{line.description.trim() ? line.description : c.missing}</p>
-            {line.unit && <p className="m-0 mt-1 text-xs text-muted wrap-anywhere">{c.unit(line.unit)}</p>}
-            {line.included && <p className="m-0 mt-1 text-xs font-semibold">{c.included}</p>}
-            {!!Object.keys(result.calculation?.items.items[index]?.errors ?? {}).length && <p className="m-0 mt-1 text-xs font-semibold">{c.invalidLine}</p>}
-            <dl className="mb-0 mt-2 grid gap-2">{([
-              [c.quantity, line.quantity.trim() || c.amountUnavailable],
-              [c.unitPrice, amount(estimatePaperUnitPrice(line))],
-              [c.amount, amount(source.state === "snapshot" ? result.amounts?.lineAmountsCents[index] : result.calculation?.items.items[index]?.amountCents)],
-            ] as const).map(([label, value]) => <div key={label} className="flex min-w-0 flex-wrap justify-between gap-x-3"><dt className="text-muted">{label}</dt><dd className="m-0 wrap-anywhere">{value}</dd></div>)}</dl>
-          </li>)}</ol>
-        </>}
+        <DocumentPaperItems copy={c} items={d.items.map((line, index) => ({
+          ...line, unitPriceCents: estimatePaperUnitPrice(line),
+          amountCents: source.state === "snapshot" ? result.amounts?.lineAmountsCents[index] : result.calculation?.items.items[index]?.amountCents,
+          invalid: !!Object.keys(result.calculation?.items.items[index]?.errors ?? {}).length,
+        }))} />
         <dl className="mb-0 ml-auto mt-4 grid max-w-sm break-inside-avoid gap-2 print:mt-3 print:gap-0.5">
           {([
             [c.subtotal, totals?.subtotalCents],

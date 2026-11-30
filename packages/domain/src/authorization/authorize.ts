@@ -115,6 +115,17 @@ export function resolveAuthorizedCollectionScope(
   return result;
 }
 
+/** Invoice reports require workspace-wide report and invoice access, not Lead or Job access. */
+export function resolveInvoiceReportScope(context: unknown): AuthorizationDecision {
+  const report = access(context, "reports.read");
+  if (!report.allowed) return report;
+  if (report.scope !== "workspace") return deny("workspace-report-scope-required");
+  const invoices = resolveAuthorizedCollectionScope(context, "invoices.read");
+  if (!invoices.allowed) return invoices;
+  if (invoices.scope !== "workspace") return deny("workspace-invoice-scope-required");
+  return report;
+}
+
 function assignedJob(
   userId: string,
   job: Extract<AuthorizationResource, { kind: "job" }>,

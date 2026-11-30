@@ -20,6 +20,7 @@ export const workspaceNavigationData = {
     { id: 'leads', label: 'Leads', href: '/leads', management: false },
     { id: 'customers', label: 'Customers', href: '/customers', management: false },
     { id: 'estimates', label: 'Estimates', href: '/estimates', management: false },
+    { id: 'invoices', label: 'Invoices', href: '/invoices', management: false },
     { id: 'jobs', label: 'Jobs', href: '/jobs', management: false },
     { id: 'calendar', label: 'Calendar', href: '/calendar', management: false },
     { id: 'work-orders', label: 'Work Orders', href: '/work-orders', management: false },

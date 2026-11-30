@@ -116,6 +116,12 @@ export async function runConversation(
   let estimateDecision: import("@salesmora/contracts").EstimateDecisionChatTicket | undefined;
   let estimateDraftAction: import("@salesmora/contracts").EstimateDraftActionChatTicket | undefined;
   let estimateVoid: import("@salesmora/contracts").EstimateVoidChatTicket | undefined;
+  let invoiceVoid: import("@salesmora/contracts").InvoiceVoidChatTicket | undefined;
+  let invoicePayment: import("@salesmora/contracts").InvoicePaymentChatTicket | undefined;
+  let invoiceIssue: import("@salesmora/contracts").InvoiceIssueChatTicket | undefined;
+  let invoiceSend: import("@salesmora/contracts").InvoiceSendChatTicket | undefined;
+  let invoiceConversion: import("@salesmora/contracts").InvoiceConversionChatTicket | undefined;
+  let invoiceDraft: import("@salesmora/contracts").InvoiceDraftChatTicket | undefined;
   let estimateArchive: import("@salesmora/contracts").EstimateArchiveChatTicket | undefined;
   let estimateDraftDelete: import("@salesmora/contracts").EstimateDraftDeleteChatTicket | undefined;
   let estimateConversion: import("@salesmora/contracts").EstimateConversionChatTicket | undefined;
@@ -242,6 +248,12 @@ export async function runConversation(
           estimateDecision = result.estimateDecision ?? estimateDecision;
           estimateDraftAction = result.estimateDraftAction ?? estimateDraftAction;
           estimateVoid = result.estimateVoid ?? estimateVoid;
+          invoiceVoid = result.invoiceVoid ?? invoiceVoid;
+          invoicePayment = result.invoicePayment ?? invoicePayment;
+          invoiceIssue = result.invoiceIssue ?? invoiceIssue;
+          invoiceSend = result.invoiceSend ?? invoiceSend;
+          invoiceConversion = result.invoiceConversion ?? invoiceConversion;
+          invoiceDraft = result.invoiceDraft ?? invoiceDraft;
           estimateArchive = result.estimateArchive ?? estimateArchive;
           estimateDraftDelete = result.estimateDraftDelete ?? estimateDraftDelete;
           estimateConversion = result.estimateConversion ?? estimateConversion;
@@ -336,6 +348,12 @@ export async function runConversation(
     estimateDecision,
     estimateDraftAction,
     estimateVoid,
+    invoiceVoid,
+    invoicePayment,
+    invoiceIssue,
+    invoiceSend,
+    invoiceConversion,
+    invoiceDraft,
     estimateArchive,
     estimateDraftDelete,
     estimateConversion,

@@ -12,7 +12,9 @@ export const estimateStatuses = [
 ] as const;
 export const estimateStatusSchema = z.enum(estimateStatuses);
 export type EstimateStatus = z.infer<typeof estimateStatusSchema>;
-export const estimateParentTypes = ["lead", "job"] as const;
+export const estimateParentTypes = ["lead", "job", "customer"] as const;
+export const estimateParentTypeSchema = z.enum(estimateParentTypes);
+export type EstimateParentType = z.infer<typeof estimateParentTypeSchema>;
 export const estimateSortColumns = [
   "updatedAt",
   "totalCents",

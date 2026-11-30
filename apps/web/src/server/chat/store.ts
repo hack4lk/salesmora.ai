@@ -23,6 +23,7 @@ import {
   estimateDraftActionEvidenceSchema, estimateDraftDeleteEvidenceSchema,
 } from "@salesmora/contracts";
 import { visibleEstimateChatVoid, visibleEstimateChatArchive, estimateArchiveChatEvidenceAllowed } from "@salesmora/data";
+import { visibleInvoiceChatVoid, visibleInvoiceChatPayment, visibleInvoiceChatIssue, visibleInvoiceChatSend, visibleInvoiceChatConversion, visibleInvoiceChatDraft } from "@salesmora/data";
 import { estimateVoidEvidenceSchema } from "@salesmora/contracts";
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "@salesmora/data";
@@ -116,6 +117,7 @@ interface Turn extends ChatIdentity {
   calendarResult?: unknown;
   reportSnapshot?: unknown;
   reportEvidence?: unknown;
+  invoiceReadEvidence?: unknown;
   calendarProposalEvidence?: string[];
   customerStamp?: string | null;
   customerResult?: import("@salesmora/contracts").CustomerChatResult;
@@ -238,7 +240,9 @@ export async function acceptTurn(
       const previous = admission.previous;
       if (previous) {
         if (previous.requestHash !== requestHash) throw new ChatConflictError();
-        if ((previous.reportSnapshot || Array.isArray(previous.reportEvidence) && previous.reportEvidence.length) &&
+        if ((previous.invoiceReadEvidence || previous.reportSnapshot ||
+          Array.isArray(previous.reportEvidence) && previous.reportEvidence.length ||
+          Array.isArray(previous.historyEvidence) && previous.historyEvidence.length) &&
           !await evidenceAllowed(trx, context, previous)) {
           throw new AuthorizationAccessError();
         }
@@ -270,7 +274,7 @@ export async function acceptTurn(
       const focusedCapture = request.surfaceKey.startsWith('lead_capture.') ? await captureChatStamp(trx, context, captureChatDeliveryStamp(identity.workspaceId)) : undefined;
       if (request.captureContext && ('sourceId' in request.captureContext) && !await trx('captureSources').where({ workspaceId: identity.workspaceId, id: request.captureContext.sourceId }).first('id')) throw new AuthorizationAccessError();
       const focusedCalendar = request.calendarVisit ? await readCalendarFocusForChat(trx,identity,enabledPermissions,request.calendarVisit) : undefined;
-      const resolved = request.recordRefs?.[0]?.type === "estimate"
+      const resolved = request.recordRefs?.[0]?.type === "estimate" || request.recordRefs?.[0]?.type === "invoice"
         ? { evidence: [], reference: null }
         : await resolveLeadChatContext(trx, context, request);
       const threadWrite = (request.threadId
@@ -499,6 +503,7 @@ export async function readThreads(identity: ChatIdentity, threadId?: string, pur
           "calendarResult",
           "reportSnapshot",
           "reportEvidence",
+          trx.raw(`to_jsonb("chatTurns")->'invoiceReadEvidence' AS "invoiceReadEvidence"`),
           "customerResult",
           "workOrderResult",
           "workOrderReadEvidence",
@@ -535,7 +540,8 @@ export async function readThreads(identity: ChatIdentity, threadId?: string, pur
       for (const turn of turns) {
         const reportDependent = Boolean(turn.reportSnapshot || turn.reportEvidence?.length);
         // Partial report prose has no completed source turn to inherit into a later answer.
-        const allowed = await evidenceAllowed(trx, context, turn, hasProposal) && (!reportDependent || turn.state === 'completed');
+        const allowed = await evidenceAllowed(trx, context, turn, hasProposal) &&
+          (!(reportDependent || turn.invoiceReadEvidence) || turn.state === 'completed');
         if (!allowed)
           for (const message of messages)
             if (message.turnId === turn.id && message.role === "assistant")
@@ -592,6 +598,18 @@ export async function readThreads(identity: ChatIdentity, threadId?: string, pur
           estimateDraftActionEvidence: allowed ? turn.estimateDraftActionEvidence : [],
           estimateVoid: turn.state === "completed" && showProposal(turn.id, "estimateVoid")
             ? (await visibleEstimateChatVoid(trx, context, turn.id))?.ticket : undefined,
+          invoiceVoid: allowed && turn.state === "completed" && showProposal(turn.id, "invoiceVoid")
+            ? (await visibleInvoiceChatVoid(trx, context, turn.id))?.ticket : undefined,
+          invoicePayment: allowed && turn.state === "completed" && showProposal(turn.id, "invoicePayment")
+            ? (await visibleInvoiceChatPayment(trx, context, turn.id))?.ticket : undefined,
+          invoiceIssue: allowed && turn.state === "completed" && showProposal(turn.id, "invoiceIssue")
+            ? (await visibleInvoiceChatIssue(trx, context, turn.id))?.ticket : undefined,
+          invoiceSend: allowed && turn.state === "completed" && showProposal(turn.id, "invoiceSend")
+            ? (await visibleInvoiceChatSend(trx, context, turn.id))?.ticket : undefined,
+          invoiceConversion: allowed && turn.state === "completed" && showProposal(turn.id, "invoiceConversion")
+            ? (await visibleInvoiceChatConversion(trx, context, turn.id))?.ticket : undefined,
+          invoiceDraft: allowed && turn.state === "completed" && showProposal(turn.id, "invoiceDraft")
+            ? (await visibleInvoiceChatDraft(trx, context, turn.id))?.ticket : undefined,
           estimateVoidEvidence: allowed ? turn.estimateVoidEvidence : [],
           estimateArchive: turn.state === "completed" && showProposal(turn.id, "estimateArchive")
             ? (await visibleEstimateChatArchive(trx, context, turn.id))?.ticket : undefined,

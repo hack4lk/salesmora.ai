@@ -40,7 +40,7 @@ export async function renderJobsPage(params: Record<string, string | string[] | 
       ? await getJobMessages(database(), identity, enabledPermissions, jobId, 50).catch(error => { if (error instanceof AuthorizationAccessError) return undefined; throw error; })
       : undefined;
     return <WorkspaceShell currentPage="jobs" workspaceId={workspace.id} workspaceName={workspace.businessName}
-      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={workspaceNavigationPages(context)}
+      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={await workspaceNavigationPages(context)}
       jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions} ganttAvailable={capabilities.readGantt} billingAvailable={capabilities.billing} assistantAvailable={capabilities.assistant}
       chatEnabled={await workspaceChatAvailable(workspace.id)} contentWidth="full" onSignOut={signOut}>
       <JobsRoute key={`${workspace.id}:${jobId ?? "list"}`} workspaceId={workspace.id} userId={session.user.id} field={context.membership.role === "field"}

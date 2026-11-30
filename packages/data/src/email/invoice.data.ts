@@ -1,0 +1,17 @@
+export const invoiceEmailData = {
+  heading: "Your invoice is ready",
+  greeting: (name: string) => name ? `Hello ${name},` : "Hello,",
+  introduction: (business: string) => `${business} has sent you an invoice.`,
+  number: "Invoice",
+  name: "Description",
+  total: "Amount due",
+  dueDate: "Due date",
+  action: "View invoice",
+  reply: "Reply to this email if you have questions about the invoice.",
+  privacy: "Keep this secure invoice link private. Access remains available until the invoice is voided or staff revoke the link.",
+  fallback: "If the button does not work, copy and paste this link into your browser:",
+  attribution: "This invoice was sent with SalesMora.ai.",
+  learnMore: "Learn more",
+  learnMoreURL: "https://salesmora.ai",
+  logoCid: "cid:salesmora-logo",
+} as const;

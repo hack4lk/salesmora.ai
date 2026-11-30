@@ -7,7 +7,7 @@ export const estimateDraftActionCardData = {
   },
   description: "Review the source, destination and copied content. Only your explicit confirmation requests this operation.",
   source: "Source estimate",
-  parent: { lead: "Linked lead", job: "Linked job" },
+  parent: { lead: "Linked lead", job: "Linked job", customer: "Linked customer" },
   proposed: "Draft to create",
   existing: "Existing Draft to use",
   result: "Saved Draft",

@@ -9,6 +9,7 @@ import {
 import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 import { EstimateDraftConflictError, EstimateDraftValidationError, loadEstimateLifecycleContext, readEstimateParentInTransaction } from "./drafts";
 import { voidEstimateInTransaction } from "./lifecycle";
+import { estimateParentContexts, estimateParentId } from "./parent-context";
 import { verifiedEstimateFrozenSnapshot } from "./sharing-paper";
 import { estimateChatStamp } from "./chat-evidence";
 import { rememberEstimateProposalEvidence } from "./chat-proposals";
@@ -45,10 +46,9 @@ async function reviewFor(trx: Knex.Transaction, context: AuthorizationContext, e
   if (!snapshot || snapshot.content.number !== number || snapshot.content.revision !== row.revision) {
     throw new EstimateDraftValidationError("The frozen Estimate is unavailable. Reload before withdrawing it.");
   }
-  const parentId = row.parentType === "lead" ? row.leadId : row.jobId;
-  if (!parentId) throw new AuthorizationAccessError();
+  const parentId = estimateParentId(row);
   const { parent } = await readEstimateParentInTransaction(trx, context, row.parentType, parentId);
-  const savedParent = await trx(row.parentType === "lead" ? "leads" : "jobs")
+  const savedParent = await trx(estimateParentContexts[row.parentType].table)
     .where({ workspaceId: context.workspaceId, id: parentId }).first("version");
   if (!savedParent) throw new AuthorizationAccessError();
   return {

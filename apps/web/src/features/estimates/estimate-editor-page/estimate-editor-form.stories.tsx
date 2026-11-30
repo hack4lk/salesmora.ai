@@ -450,7 +450,9 @@ export const ThreeStepDetails: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("navigation", { name: "Estimate creation progress" })).toBeVisible();
+    const progress = within(canvas.getByRole("navigation", { name: "Estimate creation progress" }));
+    await expect(progress.getByRole("button", { name: "1. Details" }).closest("li")).toHaveAttribute("aria-current", "step");
+    await expect(progress.getByRole("button", { name: "2. Review" })).toBeDisabled();
     await expect(canvas.getByRole("textbox", { name: payment.field })).toHaveValue(payment.stories.link);
     await expect(canvas.queryByRole("button", { name: "Review send" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Continue to review" }));
@@ -471,6 +473,9 @@ export const ThreeStepReview: Story = {
   },
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
+    const progress = within(canvas.getByRole("navigation", { name: "Estimate creation progress" }));
+    await expect(progress.getByRole("button", { name: "2. Review" }).closest("li")).toHaveAttribute("aria-current", "step");
+    await expect(progress.getByRole("button", { name: "1. Details" })).toBeDisabled();
     await expect(canvas.getByRole("article").querySelector("a")).toHaveAttribute("href", payment.stories.link);
     await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Confirm and continue" }));

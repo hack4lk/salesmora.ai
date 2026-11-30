@@ -18,6 +18,7 @@ import {
 } from "./chat-proposals";
 import { estimateSnapshotHash } from "./sharing-paper";
 import { readEstimateSharingReviewInTransaction, shareEstimateInTransaction } from "./sharing";
+import { estimateParentContexts } from "./parent-context";
 
 type Binding = ReturnType<typeof estimateShareChatBindingSchema.parse>;
 type Row = WorkspaceIdentity & {
@@ -40,7 +41,7 @@ async function reviewFor(trx: Knex.Transaction, context: AuthorizationContext, i
   const sharing = await readEstimateSharingReviewInTransaction(trx, context, id);
   const record = sharing.estimate.parent;
   if (!record.href) throw new AuthorizationAccessError();
-  const parent = await trx(record.type === "lead" ? "leads" : "jobs")
+  const parent = await trx(estimateParentContexts[record.type].table)
     .where({ workspaceId: context.workspaceId, id: record.id }).first("version");
   if (!parent) throw new AuthorizationAccessError();
   return { sharing, parent: { type: record.type, id: record.id, version: Number(parent.version) } };

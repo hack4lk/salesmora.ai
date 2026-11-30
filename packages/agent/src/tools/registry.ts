@@ -14,9 +14,11 @@ import { materialsQueryTool, materialsProposeTool } from "../materials/tools";
 import { searchHelpTool } from "./search-help";
 import { estimatesQueryTool, estimatesProposeTool } from "../estimates/tools";
 import { reportsQueryTool } from "../reports/tools";
+import { invoicesQueryTool, invoicesProposeTool } from "../invoices/tools";
 
 /** Explicit read-only implementations. Planned tool IDs never become executable automatically. */
 export const readToolRegistry = {
+  invoices_query: invoicesQueryTool,
   reports_query: reportsQueryTool,
   lead_capture_query: captureQueryTool,
   calendar_query: calendarQueryTool,
@@ -48,6 +50,7 @@ export const toolRegistry = {
   lead_capture_propose_action: captureSetupTool,
   calendar_propose_action: calendarProposeTool,
   estimates_propose_action: estimatesProposeTool,
+  invoices_propose_action: invoicesProposeTool,
   customers_propose_action: customersProposeTool,
   work_orders_propose_action: workOrdersProposeTool,
   materials_propose_action: materialsProposeTool,
@@ -74,6 +77,12 @@ export interface ToolResult extends ReadToolResult {
   estimateDecision?: import("@salesmora/contracts").EstimateDecisionChatTicket;
   estimateDraftAction?: import("@salesmora/contracts").EstimateDraftActionChatTicket;
   estimateVoid?: import("@salesmora/contracts").EstimateVoidChatTicket;
+  invoiceVoid?: import("@salesmora/contracts").InvoiceVoidChatTicket;
+  invoicePayment?: import("@salesmora/contracts").InvoicePaymentChatTicket;
+  invoiceIssue?: import("@salesmora/contracts").InvoiceIssueChatTicket;
+  invoiceSend?: import("@salesmora/contracts").InvoiceSendChatTicket;
+  invoiceConversion?: import("@salesmora/contracts").InvoiceConversionChatTicket;
+  invoiceDraft?: import("@salesmora/contracts").InvoiceDraftChatTicket;
   estimateArchive?: import("@salesmora/contracts").EstimateArchiveChatTicket;
   estimateDraftDelete?: import("@salesmora/contracts").EstimateDraftDeleteChatTicket;
   estimateConversion?: import("@salesmora/contracts").EstimateConversionChatTicket;

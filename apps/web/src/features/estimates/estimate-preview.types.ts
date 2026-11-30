@@ -12,7 +12,8 @@ export const estimateStatuses = [
 export type EstimateStatus = (typeof estimateStatuses)[number];
 export { estimateDecisionOutcomes, estimateDecisionChannels } from "@salesmora/contracts";
 export type { EstimateDecisionOutcome, EstimateDecisionChannel } from "@salesmora/contracts";
-export type EstimateParentType = "lead" | "job";
+export type { EstimateParentType } from "@salesmora/contracts";
+import type { EstimateParentType } from "@salesmora/contracts";
 export type EstimateRole = "owner" | "admin" | "office" | "field";
 export type EstimateRow = {
   id: string;

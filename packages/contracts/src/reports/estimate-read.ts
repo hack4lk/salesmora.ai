@@ -24,7 +24,7 @@ export const estimateReportReadResultSchema = z.object({
   report: z.union([estimateDecisionsResultSchema, estimateFirstQuotedResultSchema, estimateCurrentResultSchema]),
   options: z.object({
     context: z.enum(['period', 'current']), owners: z.array(owner),
-    parents: z.array(z.object({ value: z.enum(['lead', 'job']), label: text }).strict()),
+    parents: z.array(z.object({ value: z.enum(['lead', 'job', 'customer']), label: text }).strict()),
   }).strict(),
 }).strict().superRefine((result, context) => {
   const { query, report, authority, exportAccess, options } = result;

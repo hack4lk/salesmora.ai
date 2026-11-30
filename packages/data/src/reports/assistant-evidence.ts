@@ -2,10 +2,11 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { reportAssistantBindingContentSchema, reportAssistantEvidenceSchema, reportAssistantReadSnapshotSchema,
   reportAssistantReadLimits, type AuthorizationContext, type PermissionId, type ReportAssistantBinding, type ReportSelection } from '@salesmora/contracts';
-import { authorize, resolveAuthorizedCollectionScope } from '@salesmora/domain';
+import { authorize, resolveAuthorizedCollectionScope, resolveInvoiceReportScope } from '@salesmora/domain';
 import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from '../authorization/store';
 import { assistantAuthorityStamp } from '../authorization/evidence-stamp';
 import { readReportForAssistantInTransaction, ReportAssistantLimitError } from './assistant';
+import { invoiceAssistantWorkspaceAllowed } from '../invoices/assistant-workspace';
 
 /** Authorization-only binding. It must never be used as a mutation/version precondition. */
 export async function reportAssistantDataStamp(_trx: Knex.Transaction, context: AuthorizationContext) {
@@ -63,6 +64,7 @@ export function reportAssistantHistoricalSelectionAllowed(context: Authorization
         } }).allowed && authorize(context, { permission: 'workorders.view_costs', resource: {
           kind: 'work_order', id: context.workspaceId, workspaceId: context.workspaceId, job: null,
         } }).allowed : estimates);
+    case 'invoices': return resolveInvoiceReportScope(context).allowed;
     // These compose multiple populations: every enabled source must remain workspace-wide.
     case 'overview':
     case 'activity': return (!reports.sourceScopes?.lead || lead) && (!reports.sourceScopes?.job || job) &&
@@ -81,6 +83,8 @@ export async function reportAssistantEvidenceAllowed(
   if (!parsed.data.length) return true;
   try {
     const dataStamp = await reportAssistantDataStamp(trx, context);
+    if (parsed.data.some(item => item.selection.area === 'invoices') &&
+        !await invoiceAssistantWorkspaceAllowed(trx, context)) return false;
     return parsed.data.every(({ stamp, ...binding }) =>
       binding.workspaceId === context.workspaceId && binding.viewerId === context.userId &&
       binding.policyRevision === context.policy.revision &&

@@ -155,7 +155,7 @@ export function EstimateReadResult({
       {card.parent ? <section aria-labelledby={`${id}-parent`} className={panel}>
         <h4 id={`${id}-parent`} className="m-0 text-base font-semibold">{c.parent}</h4>
         <Fields entries={[
-          [c.parent, `${card.parent.type === "lead" ? "Lead" : "Job"} · ${card.parent.number}`],
+          [c.parent, `${card.parent.type === "lead" ? "Lead" : card.parent.type === "job" ? "Job" : "Customer"} · ${card.parent.number}`],
           [c.parentName, card.parent.name], [c.status, card.parent.status],
           [c.service, <Excerpt key="service" value={card.parent.service} />],
           [c.customer, card.parent.customer || c.notProvided],

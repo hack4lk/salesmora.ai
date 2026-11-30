@@ -73,7 +73,7 @@ const readOnlyCapabilities: EstimateCapabilities = {
 };
 
 type EstimatesReadRouteProps = {
-  workspaceId: string; viewerId: string; initialQuery: EstimateListQuery; canReadLeads: boolean; canReadJobs: boolean;
+  workspaceId: string; viewerId: string; initialQuery: EstimateListQuery; canReadLeads: boolean; canReadJobs: boolean; canReadCustomers?: boolean;
   field?: boolean;
 };
 export function EstimatesReadRoute(props: EstimatesReadRouteProps) {
@@ -88,6 +88,7 @@ function EstimatesContent({
   field = false,
   canReadLeads,
   canReadJobs,
+  canReadCustomers = false,
 }: EstimatesReadRouteProps) {
   const router = useRouter();
   const scope = useApiQueryScope(), estimateLifecycleRequest = useEstimateRequest();
@@ -250,6 +251,8 @@ function EstimatesContent({
     const href =
       row.parentType === "lead"
         ? `/leads/${encodeURIComponent(row.parentId)}?workspace=${encodeURIComponent(workspaceId)}`
+        : row.parentType === "customer"
+        ? `/customers/${encodeURIComponent(row.parentId)}?workspace=${encodeURIComponent(workspaceId)}`
         : `/jobs/${encodeURIComponent(row.parentId)}?workspace=${encodeURIComponent(workspaceId)}`;
     router.push(href);
   }
@@ -550,9 +553,9 @@ function EstimatesContent({
               setArchiveReview({ estimate: { ...row, recipientName: row.customerName }, mode: action });
             }
           }}
-          onOpenRelated={canReadJobs || canReadLeads ? openRelated : undefined}
+          onOpenRelated={canReadJobs || canReadLeads || canReadCustomers ? openRelated : undefined}
           canOpenRelated={(row) =>
-            row.parentType === "lead" ? canReadLeads : canReadJobs
+            row.parentType === "lead" ? canReadLeads : row.parentType === "job" ? canReadJobs : canReadCustomers
           }
           sort={tableSort}
           onSort={(column, direction) => {

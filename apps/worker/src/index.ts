@@ -5,6 +5,8 @@ import { startWorkflowReminders } from "./workflow-reminders.js";
 import { startDeadlineReminders } from "./deadline-reminders.js";
 import { startVisitEmails } from "./visit-emails.js";
 import { startEstimateEmails } from "./estimate-emails.js";
+import { startInvoiceEmails } from "./invoice-emails.js";
+import { invoiceEmailDeliveryAvailable, localInvoiceEmailDeliveryAvailable } from "@salesmora/data/email/transport";
 import { startEstimateExpiry } from "./estimate-expiry.js";
 import { startEstimateNotificationEmails } from "./estimate-notification-emails.js";
 import { startAssignmentEmails } from "./assignment-emails.js";
@@ -40,6 +42,7 @@ async function main() {
   let stopDeadlines: (() => Promise<void>) | undefined;
   let stopVisits: (() => Promise<void>) | undefined;
   let stopEstimates: (() => Promise<void>) | undefined;
+  let stopInvoiceEmails: (() => Promise<void>) | undefined;
   let stopEstimateExpiry: (() => Promise<void>) | undefined;
   let stopEstimateNotifications: (() => Promise<void>) | undefined;
   let stopAssignment: (() => Promise<void>) | undefined;
@@ -62,6 +65,7 @@ async function main() {
       stopEstimateExpiry?.(),
       stopEstimateNotifications?.(),
       stopEstimates?.(),
+      stopInvoiceEmails?.(),
       stopVisits?.(),
       stopAssignment?.(),
       stopSuspensionNotices?.(),
@@ -81,10 +85,17 @@ async function main() {
   try {
     await db.raw("SELECT 1");
     await assertRuntimeDatabaseRole(db, "Worker");
-    await initializeProposalStorage(db);
-    if (config.tasks === "gmail") {
+    if (config.tasks === "invoice") {
+      const origin = process.env.BETTER_AUTH_URL ?? "";
+      if (!localInvoiceEmailDeliveryAvailable(origin) || !invoiceEmailDeliveryAvailable(origin)) {
+        throw Error("Local invoice delivery is not configured");
+      }
+      stopInvoiceEmails = await startInvoiceEmails(db);
+    } else if (config.tasks === "gmail") {
+      await initializeProposalStorage(db);
       stopGmail = await startConfiguredGmailCapture(db);
     } else {
+      await initializeProposalStorage(db);
       for (const table of [
         "chatThreads",
         "chatTurns",
@@ -150,6 +161,7 @@ async function main() {
       stopDeadlines = await startDeadlineReminders(db);
       stopJobEmails = await startJobEmails(db);
       stopEstimates = await startEstimateEmails(db);
+      stopInvoiceEmails = await startInvoiceEmails(db);
       stopEstimateExpiry = await startEstimateExpiry(db);
       stopEstimateNotifications = await startEstimateNotificationEmails(db);
       stopDeletion = await startAccountDeletion(db);

@@ -52,3 +52,9 @@ export const estimateListFixture: EstimateListResult = {
   owners: [{ id: workflowScope.viewerId, name: 'Alex Morgan', openEstimateCount: 1 }],
   metrics: { awaitingCount: 0, openValueCents: '96917', acceptedThisMonthCount: 0, acceptedThisMonthCents: '0', expiringInSevenDaysCount: 0 },
 };
+export const estimateCustomerParentListFixture: EstimateListResult = {
+  ...estimateListFixture,
+  rows: estimateListFixture.rows.map(row => ({
+    ...row, parentType: 'customer', parentId: parent.customer.id, parentNumber: 'CU-1048',
+  })),
+};

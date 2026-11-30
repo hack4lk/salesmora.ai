@@ -8,6 +8,7 @@ import { teamReportQuerySchema } from './team-read';
 import { estimateReportQuerySchema } from './estimate-read';
 import { activityReportQuerySchema } from './activity';
 import { financialReportQuerySchema } from './financial-read';
+import { invoiceReportQuerySchema } from './invoice-report';
 import { reportTemplatePeriodSchema } from './template-period';
 import { reportAssistantResultSchema } from './assistant-result';
 
@@ -22,6 +23,7 @@ export const reportSelectionSchema = z.discriminatedUnion('area', [
   z.object({ area: z.literal('estimates'), query: estimateReportQuerySchema }).strict(),
   z.object({ area: z.literal('activity'), query: activityReportQuerySchema }).strict(),
   z.object({ area: z.literal('financial'), query: financialReportQuerySchema }).strict(),
+  z.object({ area: z.literal('invoices'), query: invoiceReportQuerySchema }).strict(),
 ]).superRefine(({ query }, context) => {
   if ('period' in query) {
     const days = (Date.parse(`${query.period.to}T12:00:00Z`) - Date.parse(`${query.period.from}T12:00:00Z`)) / 86400000;
@@ -50,7 +52,9 @@ export const reportAssistantSnapshotSchema = z.object({
   selection: reportSelectionSchema,
   result: reportAssistantResultSchema,
 }).strict().superRefine(({ selection, result }, context) => {
-  const period = 'period' in selection.query ? selection.query.period : null;
+  const period = selection.area === 'invoices' &&
+    (selection.query.view === 'outstanding' || selection.query.view === 'overdue')
+    ? null : 'period' in selection.query ? selection.query.period : null;
   if (selection.area !== result.area || period?.from !== result.period?.from || period?.to !== result.period?.to) {
     context.addIssue({ code: 'custom', message: 'Report result does not match its area and applied period.' });
   }

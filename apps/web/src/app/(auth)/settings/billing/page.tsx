@@ -66,7 +66,7 @@ export default async function BillingSettingsPage({
       currentSettingsPage="billing"
       billingAvailable={capabilities.billing}
       jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions} ganttAvailable={capabilities.readGantt}
-      authorizedPages={workspaceNavigationPages(context)}
+      authorizedPages={await workspaceNavigationPages(context)}
       assistantAvailable={capabilities.assistant}
       contentWidth="full"
       workspaceId={workspace.id}

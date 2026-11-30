@@ -39,6 +39,7 @@ const ticketBindingSchema = z.object({
 const bindingSchema = z.union([
   z.object({ ticket: ticketBindingSchema }), z.object({ view: z.object({ draft: ticketBindingSchema }) }),
   z.object({ draft: ticketBindingSchema }),
+  z.object({ view: z.object({ ticket: ticketBindingSchema }) }),
   z.object({ view: z.object({ ticket: ticketBindingSchema.omit({ id: true }).extend({ proposalId: z.uuid() }) }) }),
 ]);
 export function proposalStoredBinding(payload: unknown) {
@@ -46,7 +47,7 @@ export function proposalStoredBinding(payload: unknown) {
   if ('ticket' in parsed) return parsed.ticket;
   if ('draft' in parsed) return parsed.draft;
   if ('draft' in parsed.view) return parsed.view.draft;
-  return { ...parsed.view.ticket, id: parsed.view.ticket.proposalId };
+  return 'id' in parsed.view.ticket ? parsed.view.ticket : { ...parsed.view.ticket, id: parsed.view.ticket.proposalId };
 }
 
 type LeadPayload = z.infer<typeof leadActionProposalPayloadSchema>;

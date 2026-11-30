@@ -39,7 +39,7 @@ function linkedParent(parent: NonNullable<EstimateEditorSeed["parent"]>): Estima
         href: parent.href,
       }
     : {
-        type: "job",
+        type: parent.type,
         id: parent.id,
         number: parent.number,
         name: parent.name,

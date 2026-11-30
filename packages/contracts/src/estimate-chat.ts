@@ -20,7 +20,7 @@ export const estimateChatListLinkFiltersSchema = z.object({
   query: z.string().trim().max(200),
   status: z.enum(["all", ...estimateStatuses]),
   owner: z.union([z.enum(["all", "me", "unassigned"]), z.uuid()]),
-  parent: z.enum(["all", "lead", "job"]),
+  parent: z.enum(["all", "lead", "job", "customer"]),
   includeHidden: z.boolean(),
 }).strict();
 export const estimateChatExportFiltersSchema =
@@ -36,7 +36,7 @@ export const estimateChatFilterObjectSchema = z
     query: z.string().trim().max(200),
     status: z.enum(["all", ...estimateStatuses]),
     owner: z.union([z.enum(["all", "me", "unassigned"]), z.uuid()]),
-    parent: z.enum(["all", "lead", "job"]),
+    parent: z.enum(["all", "lead", "job", "customer"]),
     customer: nullableText(200),
     minTotalCents: z
       .number()
@@ -202,7 +202,7 @@ export const estimateChatSummarySchema = z.object({
     status: z.enum(estimateStatuses),
     archived: z.boolean(),
     totalCents: money.nullable(),
-    parentType: z.enum(["lead", "job"]),
+    parentType: z.enum(["lead", "job", "customer"]),
     parentId: z.uuid(),
     parentNumber: z.string().min(1).max(80),
     validUntil: z.iso.date().nullable(),
@@ -373,7 +373,7 @@ export const estimateChatReadCardSchema = z.discriminatedUnion("kind", [
     source: amountSource,
     estimateScope: textExcerpt,
     parent: z.object({
-      type: z.enum(["lead", "job"]), number: z.string().max(80),
+      type: z.enum(["lead", "job", "customer"]), number: z.string().max(80),
       name: z.string().max(200), status: z.string().max(80),
       service: textExcerpt, customer: z.string().max(200).nullable(),
     }).strict().nullable(),

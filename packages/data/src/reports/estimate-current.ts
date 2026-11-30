@@ -18,7 +18,7 @@ const sourceRow = z.object({
   decisionSnapshotId: z.uuid().nullable(), decisionVersion: z.number().int().positive().nullable(),
   outcome: z.string().nullable(), decisionDate: jobDateSchema.nullable(),
   snapshotTotalCents: z.string().nullable(), acceptedTotalCents: z.string().nullable(),
-  ownerKey: z.string(), parentType: z.enum(['lead', 'job']),
+  ownerKey: z.string(), parentType: z.enum(['lead', 'job', 'customer']),
 });
 
 export async function estimateCurrentSource(

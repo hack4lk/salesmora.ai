@@ -10,7 +10,7 @@ import { validEstimateReportProjection } from './estimate-report-workspace.valid
 
 export const estimateReportViews = ['decisions', 'first-quoted', 'current'] as const;
 export type EstimateReportView = typeof estimateReportViews[number];
-export type EstimateReportAttribution = { familyId: string; ownerKey: string; parentType: 'lead' | 'job' };
+export type EstimateReportAttribution = { familyId: string; ownerKey: string; parentType: 'lead' | 'job' | 'customer' };
 export type EstimateReportProjection = (
   | { view: 'decisions'; state: EstimateDecisionsReportState }
   | { view: 'current'; state: EstimateCurrentReportState }

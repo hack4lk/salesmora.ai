@@ -83,7 +83,7 @@ export default async function HomePage({
         jobNotificationsAvailable: current.jobNotifications,
         permissionsAvailable: current.permissions,
         ganttAvailable: current.readGantt,
-        authorizedPages: workspaceNavigationPages(home.context),
+        authorizedPages: await workspaceNavigationPages(home.context),
         assistantAvailable: current.assistant,
         workspaceId: workspace.id,
         workspaceName: workspace.businessName,

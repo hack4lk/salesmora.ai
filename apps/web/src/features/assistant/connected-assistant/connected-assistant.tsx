@@ -20,6 +20,12 @@ import { ConnectedEstimateSharing } from "../estimate-result/estimate-sharing-re
 import { ConnectedEstimateDecision } from "../estimate-result/estimate-decision-result";
 import { ConnectedEstimateDraftAction } from "../estimate-result/estimate-draft-action-result";
 import { ConnectedEstimateVoid } from "../estimate-result/estimate-void-result";
+import { ConnectedInvoiceVoid } from "../invoice-result/invoice-void-result";
+import { ConnectedInvoicePayment } from "../invoice-result/invoice-payment-result";
+import { ConnectedInvoiceIssue } from "../invoice-result/invoice-issue-result";
+import { ConnectedInvoiceSend } from "../invoice-result/invoice-send-result";
+import { ConnectedInvoiceConversion } from "../invoice-result/invoice-conversion-result";
+import { ConnectedInvoiceDraft } from "../invoice-result/invoice-draft-result";
 import { ConnectedEstimateArchive } from "../estimate-result/estimate-archive-result";
 import { ConnectedEstimateDraftDelete } from "../estimate-result/estimate-draft-delete-result";
 import { ConnectedEstimateConversion } from "../estimate-result/estimate-convert-result";
@@ -34,6 +40,12 @@ import type {
   EstimateDecisionChatTicket,
   EstimateDraftActionChatTicket,
   EstimateVoidChatTicket,
+  InvoiceVoidChatTicket,
+  InvoicePaymentChatTicket,
+  InvoiceIssueChatTicket,
+  InvoiceSendChatTicket,
+  InvoiceConversionChatTicket,
+  InvoiceDraftChatTicket,
   EstimateArchiveChatTicket,
   EstimateDraftDeleteChatTicket,
   EstimateConversionChatTicket,
@@ -119,6 +131,12 @@ function AssistantContent({
       estimateDecision?: EstimateDecisionChatTicket;
       estimateDraftAction?: EstimateDraftActionChatTicket;
       estimateVoid?: EstimateVoidChatTicket;
+      invoiceVoid?: InvoiceVoidChatTicket;
+      invoicePayment?: InvoicePaymentChatTicket;
+      invoiceIssue?: InvoiceIssueChatTicket;
+      invoiceSend?: InvoiceSendChatTicket;
+      invoiceConversion?: InvoiceConversionChatTicket;
+      invoiceDraft?: InvoiceDraftChatTicket;
       estimateArchive?: EstimateArchiveChatTicket;
       estimateDraftDelete?: EstimateDraftDeleteChatTicket;
       estimateConversion?: EstimateConversionChatTicket;
@@ -198,6 +216,18 @@ function AssistantContent({
               message.role === "assistant" ? state?.estimateDraftAction : undefined,
             estimateVoid:
               message.role === "assistant" ? state?.estimateVoid : undefined,
+            invoiceVoid:
+              message.role === "assistant" ? state?.invoiceVoid : undefined,
+            invoicePayment:
+              message.role === "assistant" ? state?.invoicePayment : undefined,
+            invoiceIssue:
+              message.role === "assistant" ? state?.invoiceIssue : undefined,
+            invoiceSend:
+              message.role === "assistant" ? state?.invoiceSend : undefined,
+            invoiceConversion:
+              message.role === "assistant" ? state?.invoiceConversion : undefined,
+            invoiceDraft:
+              message.role === "assistant" ? state?.invoiceDraft : undefined,
             estimateArchive:
               message.role === "assistant" ? state?.estimateArchive : undefined,
             estimateDraftDelete:
@@ -532,6 +562,36 @@ function AssistantContent({
               item.id === localAssistant ? { ...item, estimateVoid: event.result } : item,
             ));
             break;
+          case "invoices.void":
+            setMessages(items => items.map(item =>
+              item.id === localAssistant ? { ...item, invoiceVoid: event.result } : item,
+            ));
+            break;
+          case "invoices.payment":
+            setMessages(items => items.map(item =>
+              item.id === localAssistant ? { ...item, invoicePayment: event.result } : item,
+            ));
+            break;
+          case "invoices.issue":
+            setMessages(items => items.map(item =>
+              item.id === localAssistant ? { ...item, invoiceIssue: event.result } : item,
+            ));
+            break;
+          case "invoices.send":
+            setMessages(items => items.map(item =>
+              item.id === localAssistant ? { ...item, invoiceSend: event.result } : item,
+            ));
+            break;
+          case "invoices.convert":
+            setMessages(items => items.map(item =>
+              item.id === localAssistant ? { ...item, invoiceConversion: event.result } : item,
+            ));
+            break;
+          case "invoices.draft":
+            setMessages(items => items.map(item =>
+              item.id === localAssistant ? { ...item, invoiceDraft: event.result } : item,
+            ));
+            break;
           case "estimates.archive":
             setMessages(items => items.map(item =>
               item.id === localAssistant ? { ...item, estimateArchive: event.result } : item,
@@ -796,10 +856,16 @@ function AssistantContent({
         const estimateDecision = messages.find(item => item.id === message.id)?.estimateDecision;
         const estimateDraftAction = messages.find(item => item.id === message.id)?.estimateDraftAction;
         const estimateVoid = messages.find(item => item.id === message.id)?.estimateVoid;
+        const invoiceVoid = messages.find(item => item.id === message.id)?.invoiceVoid;
+        const invoicePayment = messages.find(item => item.id === message.id)?.invoicePayment;
+        const invoiceIssue = messages.find(item => item.id === message.id)?.invoiceIssue;
+        const invoiceSend = messages.find(item => item.id === message.id)?.invoiceSend;
+        const invoiceConversion = messages.find(item => item.id === message.id)?.invoiceConversion;
+        const invoiceDraft = messages.find(item => item.id === message.id)?.invoiceDraft;
         const estimateArchive = messages.find(item => item.id === message.id)?.estimateArchive;
         const estimateDraftDelete = messages.find(item => item.id === message.id)?.estimateDraftDelete;
         const estimateConversion = messages.find(item => item.id === message.id)?.estimateConversion;
-        if (!calendar?.workflowDraft && !report?.reportResult && !report?.reportStatus && !captureSource && !captureSetup && !capture && !calendar?.calendarProposal && !calendar?.calendarResult && !customer && !workOrder && !estimate && !estimateDraft && !estimateSharing && !estimateDecision && !estimateDraftAction && !estimateVoid && !estimateArchive && !estimateDraftDelete && !estimateConversion) return null;
+        if (!calendar?.workflowDraft && !report?.reportResult && !report?.reportStatus && !captureSource && !captureSetup && !capture && !calendar?.calendarProposal && !calendar?.calendarResult && !customer && !workOrder && !estimate && !estimateDraft && !estimateSharing && !estimateDecision && !estimateDraftAction && !estimateVoid && !invoiceVoid && !invoicePayment && !invoiceIssue && !invoiceSend && !invoiceConversion && !invoiceDraft && !estimateArchive && !estimateDraftDelete && !estimateConversion) return null;
         return <div className="grid min-w-0 gap-4">
           {calendar?.workflowDraft && <ConnectedWorkflowDraft key={`${calendar.workflowDraft.id}:${calendar.workflowDraft.state}`} ticket={calendar.workflowDraft} onSaved={saved => setMessages(items => items.map(item => item.id === message.id ? { ...item, workflowDraft: saved } : item))} disabled={blocked || runStatus === "thinking" || runStatus === "streaming"} />}
           {captureSource && <ConnectedCaptureSource ticket={captureSource} disabled={blocked || runStatus === "thinking" || runStatus === "streaming"} onSaved={captureSaved} />}
@@ -914,6 +980,60 @@ function AssistantContent({
           onRefresh={refreshEstimates}
           onNavigate={href => {
             workspaceAssistant?.setOpen(false); workspaceAssistant?.clearPageContext(); router.push(href);
+          }}
+        />}
+        {invoiceVoid && <ConnectedInvoiceVoid
+          key={invoiceVoid.id} ticket={invoiceVoid} workspaceId={workspaceId}
+          disabled={blocked || runStatus === "thinking" || runStatus === "streaming"}
+          onRefresh={async () => {
+            await invalidateWorkspaceResources(queryClient, workspaceId, ["invoices", "reports", "home"]);
+            if (thread.current) await restore(thread.current);
+            router.refresh();
+          }}
+        />}
+        {invoicePayment && <ConnectedInvoicePayment
+          key={invoicePayment.id} ticket={invoicePayment} workspaceId={workspaceId}
+          disabled={blocked || runStatus === "thinking" || runStatus === "streaming"}
+          onRefresh={async () => {
+            await invalidateWorkspaceResources(queryClient, workspaceId, ["invoices", "reports", "home"]);
+            if (thread.current) await restore(thread.current);
+            router.refresh();
+          }}
+        />}
+        {invoiceIssue && <ConnectedInvoiceIssue
+          key={invoiceIssue.id} ticket={invoiceIssue} workspaceId={workspaceId}
+          disabled={blocked || runStatus === "thinking" || runStatus === "streaming"}
+          onRefresh={async () => {
+            await invalidateWorkspaceResources(queryClient, workspaceId, ["invoices", "reports", "home"]);
+            if (thread.current) await restore(thread.current);
+            router.refresh();
+          }}
+        />}
+        {invoiceSend && <ConnectedInvoiceSend
+          key={invoiceSend.id} ticket={invoiceSend} workspaceId={workspaceId}
+          disabled={blocked || runStatus === "thinking" || runStatus === "streaming"}
+          onRefresh={async () => {
+            await invalidateWorkspaceResources(queryClient, workspaceId, ["invoices", "reports", "home"]);
+            if (thread.current) await restore(thread.current);
+            router.refresh();
+          }}
+        />}
+        {invoiceDraft && <ConnectedInvoiceDraft
+          key={invoiceDraft.id} ticket={invoiceDraft} workspaceId={workspaceId}
+          disabled={blocked || runStatus === "thinking" || runStatus === "streaming"}
+          onRefresh={async () => {
+            await invalidateWorkspaceResources(queryClient, workspaceId, ["invoices", "reports", "home"]);
+            if (thread.current) await restore(thread.current);
+            router.refresh();
+          }}
+        />}
+        {invoiceConversion && <ConnectedInvoiceConversion
+          key={invoiceConversion.id} ticket={invoiceConversion} workspaceId={workspaceId}
+          disabled={blocked || runStatus === "thinking" || runStatus === "streaming"}
+          onRefresh={async () => {
+            await invalidateWorkspaceResources(queryClient, workspaceId, ["invoices", "reports", "home"]);
+            if (thread.current) await restore(thread.current);
+            router.refresh();
           }}
         />}
         {estimateDraftAction && <ConnectedEstimateDraftAction

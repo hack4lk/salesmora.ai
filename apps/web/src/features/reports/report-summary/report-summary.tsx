@@ -35,11 +35,12 @@ export type ReportSummaryProps = {
   threeColumns?: boolean;
   /** Place four callouts in one row on large screens, using two columns on tablets. */
   fourColumns?: boolean;
+  metricLabelPosition?: "above" | "beside";
   onEvidence: (evidenceId: string) => void;
 };
 
 /** Ready results only. The host owns formatting, reconciliation, snapshot consistency and evidence authorization. */
-export function ReportSummary({ metrics, canRead, snapshotLabel, scopeLabel, pending = false, hideHeader = false, compact = false, threeColumns = false, fourColumns = false, onEvidence }: ReportSummaryProps) {
+export function ReportSummary({ metrics, canRead, snapshotLabel, scopeLabel, pending = false, hideHeader = false, compact = false, threeColumns = false, fourColumns = false, metricLabelPosition = "beside", onEvidence }: ReportSummaryProps) {
   const id = useId();
   if (!canRead) return <FormFeedback kind="error" message={copy.denied} />;
   return <section aria-labelledby={`${id}-title`} aria-busy={pending} className="grid w-full min-w-0 gap-4 text-ink">
@@ -52,7 +53,7 @@ export function ReportSummary({ metrics, canRead, snapshotLabel, scopeLabel, pen
     {metrics.length === 0 ? <p className="m-0 text-sm text-muted">{copy.empty}</p> :
       <div className={compact || metrics.length === 1 ? 'grid min-w-0 gap-4' : fourColumns || metrics.length === 4 ? 'grid min-w-0 gap-4 md:grid-cols-2 lg:grid-cols-4' : threeColumns ? 'grid min-w-0 gap-4 md:grid-cols-3' : 'grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-3'}>
         {metrics.map(metric => <div key={metric.id} className="flex min-w-0 flex-col gap-3">
-          <MetricCard label={metric.label} labelPosition="beside"
+          <MetricCard label={metric.label} labelPosition={metricLabelPosition}
             value={metric.value.kind === 'count' ? metric.value.value : undefined}
             displayValue={metric.value.kind === 'formatted' || metric.value.kind === 'incomplete' ? metric.value.displayValue : undefined}
             state={metric.value.kind === 'unavailable' ? 'error' : 'ready'}

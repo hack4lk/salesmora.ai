@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { AuthorizationAccessError, withWorkspaceAuthoritySnapshot, withAdmittedChatTurn, stageAdmittedChatTurn,
   createAIUsageRecorder, type AIUsageSession,
   type ChatTurnEvidenceUpdate, type readCalendarFocusForChat } from '@salesmora/data';
-import type { AuthorizationContext } from '@salesmora/contracts';
+import { invoiceChatReadEvidenceSchema, type AuthorizationContext } from '@salesmora/contracts';
 import { database } from '../workspaces/store';
 import type { ChatIdentity, StoredTurn } from './store';
 
@@ -30,6 +30,13 @@ export function withChatRequest<T>(request: ChatRequestContext, run: () => T): T
           ...request.turn.workOrderReadEvidence, ...update.workOrderReadEvidence,
           ids: [...new Set([...request.turn.workOrderReadEvidence.ids, ...update.workOrderReadEvidence.ids])],
         } };
+      }
+      if (update.invoiceReadEvidence != null && request.turn.invoiceReadEvidence != null) {
+        const previous = invoiceChatReadEvidenceSchema.parse(request.turn.invoiceReadEvidence);
+        const next = invoiceChatReadEvidenceSchema.parse(update.invoiceReadEvidence);
+        update = { ...update, invoiceReadEvidence: invoiceChatReadEvidenceSchema.parse({
+          ids: [...new Set([...previous.ids, ...next.ids])],
+        }) };
       }
       Object.assign(request.staged ??= {}, update);
       Object.assign(request.turn, update);

@@ -128,6 +128,18 @@ describe('OpenAI Responses adapter contract', () => {
     expect(instructions.match(/MATERIALS:/g)).toHaveLength(1);
     expect(instructions).not.toContain('ESTIMATES:');
   });
+  it('distinguishes invoice conversion from estimate-to-Job conversion in mixed answers', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValue(stream());
+    for await (const text of createConversationModel('fictional', request).answer(messages,
+      [{ type: 'estimate-result' }, { type: 'invoice-conversion-proposal' }], signal(),
+      ['estimates_propose_action', 'invoices_propose_action'], [], [], [],
+      ['estimates_propose_action', 'invoices_propose_action'])) void text;
+    const body = JSON.parse(request.mock.calls[0][1]!.body as string);
+    const instructions = JSON.stringify(body.input.filter((item: { role: string }) => ['system', 'developer'].includes(item.role)));
+    expect(instructions).toContain('Conversion only opens a separate Job form');
+    expect(instructions).toContain('Only browser confirmation can convert an accepted estimate to an invoice Draft');
+    expect(instructions).toContain('Estimate-to-invoice conversion creates no Job and does not change the estimate decision');
+  });
   it('preserves the report-only prompt even when execution provenance is supplied', async () => {
     const request = vi.fn<typeof fetch>().mockImplementation(async () => stream());
     const model = createConversationModel('fictional', request);
@@ -154,22 +166,22 @@ describe('OpenAI Responses adapter contract', () => {
     expect(sizes).toMatchInlineSnapshot(`
       [
         {
-          "compact": 5168,
-          "legacy": 44653,
+          "compact": 8036,
+          "legacy": 50390,
           "tools": [
             "search_help",
           ],
         },
         {
-          "compact": 6782,
-          "legacy": 44653,
+          "compact": 9650,
+          "legacy": 50390,
           "tools": [
             "estimates_propose_action",
           ],
         },
         {
-          "compact": 5583,
-          "legacy": 44653,
+          "compact": 8451,
+          "legacy": 50390,
           "tools": [
             "calendar_query",
             "work_orders_query",
@@ -356,11 +368,12 @@ describe('OpenAI Responses adapter contract', () => {
     expect(compact.length).toBeLessThan(ordinary.length * 0.4);
     expect({ compactCharacters: compact.length, ordinaryCharacters: ordinary.length }).toMatchInlineSnapshot(`
       {
-        "compactCharacters": 4043,
+        "compactCharacters": 4128,
         "ordinaryCharacters": 31993,
       }
     `);
     expect(compact).toContain('Missing costs are not zero');
+    expect(compact).toContain('Invoice payments are manually recorded, not processor-verified or revenue.');
     expect(compact).toContain('Natural-language yes never confirms');
     expect(compact).toContain('Current server-authorized tools:');
     expect(compact).toContain('leads_propose_action');
@@ -556,6 +569,27 @@ it("advertises strict decision preparation and explicit confirmation rules witho
   expect(instructions).toContain("Missing initial outcome/date/channel are null");
   expect(instructions).toContain("Empty note means explicitly clear the note");
   expect(instructions).toContain("Natural-language yes cannot confirm");
+});
+
+it("advertises invoice conversion as preparation without confirmation inputs", async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(response));
+  await createConversationModel("fictional", request).plan(messages, ["invoices_propose_action"], signal());
+  const body = JSON.parse(request.mock.calls[0][1]!.body as string);
+  const variant = body.tools[0].parameters.properties.request.anyOf.find(
+    (entry: { properties: { operation: { const?: string } } }) => entry.properties.operation.const === "convert",
+  );
+  expect(Object.keys(variant.properties).sort()).toEqual(["estimateRef", "operation"]);
+  expect(variant.required).toEqual(["operation", "estimateRef"]);
+  expect(variant.additionalProperties).toBe(false);
+  expect(body.tools[0].description).toContain("Only the explicit browser confirmation");
+});
+
+it("advertises the invoice read tool to the model", async () => {
+  const request = vi.fn<typeof fetch>().mockResolvedValue(Response.json(response));
+  await createConversationModel("fictional", request).plan(messages, ["invoices_query"], signal());
+  const body = JSON.parse(request.mock.calls[0][1]!.body as string);
+  expect(body.tools).toHaveLength(1);
+  expect(body.tools[0]).toMatchObject({ name: "invoices_query", strict: true });
 });
 
 it("advertises metadata-only Revise/Duplicate preparation with manual copy and explicit-confirmation boundaries", async () => {

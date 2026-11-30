@@ -412,7 +412,9 @@ function EstimateEditorContent({
       if (continueToReview) setStep("review");
       return true;
     } catch (caught) {
-      setError(messageOf(caught, record ? c.saveError : c.createError));
+      setError(!record && seed.creationCustomerId && [403, 404].includes(statusOf(caught) ?? 0)
+        ? c.creationContextUnavailable
+        : messageOf(caught, record ? c.saveError : c.createError));
       if (statusOf(caught) === 409 || codeOf(caught) === "conflict") setConflict(true);
       if (statusOf(caught) === 401) router.replace("/login");
       return false;

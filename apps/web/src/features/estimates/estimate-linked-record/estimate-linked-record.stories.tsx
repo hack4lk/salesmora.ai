@@ -33,6 +33,25 @@ export const Lead: Story = {
   },
 };
 export const Job: Story = { args: { record: copy.stories.job } };
+export const Customer: Story = {
+  args: { record: copy.stories.customer },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await expect(c.getByText(`${copy.kinds.customer} · ${copy.stories.customer.number}`)).toBeVisible();
+    await expect(c.getByRole("link", { name: copy.openLabel(copy.open.customer, copy.stories.customer.number) }))
+      .toHaveAttribute("href", copy.stories.customer.href);
+    await expect(c.queryByRole("note")).not.toBeInTheDocument();
+  },
+};
+export const FieldRejectsCustomer: Story = {
+  args: { record: copy.stories.customer, scope: "assigned-jobs" },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    await expect(c.getByText(copy.unavailable)).toBeVisible();
+    await expect(c.queryByText(copy.stories.customer.name)).not.toBeInTheDocument();
+    await expect(c.queryByRole("link")).not.toBeInTheDocument();
+  },
+};
 export const ExistingPublishedEstimate: Story = {
   args: { existingEstimates: [{ id: "published", number: "EST-2047", status: "published", href: "#published" }] },
   play: async ({ canvasElement }) => {

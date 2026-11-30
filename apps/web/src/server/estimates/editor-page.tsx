@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { estimateIdSchema } from "@salesmora/contracts";
+import { resolveAuthorizedCollectionScope } from "@salesmora/domain";
 import type { ChatSurfaceKey } from "@salesmora/contracts";
 import {
   AuthorizationAccessError,
@@ -11,7 +12,7 @@ import {
   readEstimateCreationSeed,
   readEstimateEditor,
   readEstimateSharingReview,
-  readEstimateCustomerSources,
+  readCustomer,
   readEstimateChatDraftEditor,
   type EstimateEditorSeed,
 } from "@salesmora/data";
@@ -25,7 +26,8 @@ import {
 } from "../authorization/permissions";
 import { database, findWorkspace } from "../workspaces/store";
 import { EstimateEditorRoute } from "../../features/estimates/estimate-editor-page/estimate-editor-route";
-import { EstimateParentPicker } from "../../features/estimates/estimate-parent-picker/estimate-parent-picker";
+import { EstimateIntakeRoute } from "../../features/documents/document-intake-page/estimate-intake-route";
+import type { DocumentIntakeKind } from "../../features/documents/document-intake/document-intake";
 import { EstimateDraftPreviewPage } from "../../features/estimates/estimate-draft-preview-page/estimate-draft-preview-page";
 import { estimateDraftPaperSource } from "../../features/estimates/estimate-draft-preview-page/estimate-draft-preview-page.preview";
 import { WorkspaceShell } from "../../features/workspace/workspace-shell/workspace-shell";
@@ -86,8 +88,8 @@ async function shell(
         role: context.membership.role,
       }}
       title={printChromeHidden ? undefined : "Estimates"}
-      description={printChromeHidden ? undefined : "Review scope, pricing and customer decisions across your leads and jobs."}
-      authorizedPages={workspaceNavigationPages(context)}
+      description={printChromeHidden ? undefined : "Review scope, pricing and customer decisions across your customers, leads and jobs."}
+      authorizedPages={await workspaceNavigationPages(context)}
       assistantAvailable={capabilities.assistant && !printChromeHidden}
       chatEnabled={await workspaceChatAvailable(workspace.id)}
       chatSurface={chatSurface}
@@ -108,47 +110,59 @@ async function shell(
 export async function renderNewEstimatePage(params: EstimateEditorSearchParams) {
   const page = await authorizedPage(params);
   if (params.proposal !== undefined) return renderProposalEditor(page, params, null);
-  const { session, workspace, capabilities } = page;
+  const { session, workspace, capabilities, context } = page;
   const leadId = params.leadId;
   const jobId = params.jobId;
   const customerId = params.customerId;
+  const directCustomer = params.parentType === "customer";
   if (
     (leadId !== undefined && typeof leadId !== "string") ||
     (jobId !== undefined && typeof jobId !== "string") ||
     (leadId !== undefined && jobId !== undefined) ||
+    (params.parentType !== undefined && !directCustomer) ||
+    (directCustomer && (leadId !== undefined || jobId !== undefined || customerId === undefined)) ||
     (customerId !== undefined && (typeof customerId !== "string" || !estimateIdSchema.safeParse(customerId).success))
   ) {
     notFound();
   }
-  const parentId = leadId ?? jobId;
+  const parentId = leadId ?? jobId ?? (directCustomer ? customerId : undefined);
   if (!parentId) {
-    if (typeof customerId === "string") {
-      const sources = await readEstimateCustomerSources(database(),
-        { userId: session.user.id, workspaceId: workspace.id }, enabledPermissions, customerId,
-      ).catch((error) => {
-        if (error instanceof AuthorizationAccessError) notFound();
-        throw error;
-      });
-      return shell(page, <EstimateParentPicker key={`${workspace.id}:${customerId}`} workspaceId={workspace.id}
-        viewerId={session.user.id} customerId={customerId} {...sources} />);
-    }
     const creation = await estimateCreationAvailability(
       database(),
       { userId: session.user.id, workspaceId: workspace.id },
       enabledPermissions,
     );
+    const estimateRead = resolveAuthorizedCollectionScope(context, "estimates.read");
+    const customerRead = resolveAuthorizedCollectionScope(context, "customers.read");
+    const allowedKinds: DocumentIntakeKind[] = [];
+    if (creation.workspace && estimateRead.allowed && estimateRead.scope === "workspace" && customerRead.allowed && customerRead.scope === "workspace") {
+      allowedKinds.push("customer");
+    }
+    if (capabilities.readJobs && (creation.workspace || creation.assignedJob)) allowedKinds.push("job");
+    if (capabilities.readLeads && creation.workspace && estimateRead.allowed && estimateRead.scope === "workspace") allowedKinds.push("lead");
+    const customer = typeof customerId === "string"
+      ? await readCustomer(database(), { userId: session.user.id, workspaceId: workspace.id }, enabledPermissions, customerId)
+        .then(result => {
+          if (result.customer.archived) notFound();
+          return { id: result.customer.id, name: result.customer.name, email: result.customer.email, serviceAddress: result.customer.location };
+        }).catch(error => {
+          if (error instanceof AuthorizationAccessError) notFound();
+          throw error;
+        })
+      : undefined;
     return shell(
       page,
-      <EstimateParentPicker
+      <EstimateIntakeRoute
         workspaceId={workspace.id}
         viewerId={session.user.id}
-        canReadLeads={capabilities.readLeads && creation.workspace}
-        canReadJobs={capabilities.readJobs && (creation.workspace || creation.assignedJob)}
+        allowedKinds={allowedKinds}
+        customer={customer}
+        selectionChanged={params.intakeError === "1"}
       />,
     );
   }
   if (!estimateIdSchema.safeParse(parentId).success) notFound();
-  const parentType = leadId ? "lead" : "job";
+  const parentType = directCustomer ? "customer" : leadId ? "lead" : "job";
   const seed: EstimateEditorSeed = await readEstimateCreationSeed(
     database(),
     { userId: session.user.id, workspaceId: workspace.id },
@@ -157,6 +171,9 @@ export async function renderNewEstimatePage(params: EstimateEditorSearchParams) 
     parentId,
     typeof customerId === "string" ? customerId : undefined,
   ).catch((error) => {
+    if (error instanceof AuthorizationAccessError && typeof customerId === "string") {
+      redirect(`/estimates/new?${new URLSearchParams({ workspace: workspace.id, intakeError: "1" })}`);
+    }
     if (error instanceof AuthorizationAccessError) notFound();
     throw error;
   });

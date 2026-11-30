@@ -26,7 +26,7 @@ export async function renderCalendarPage(params: Record<string, string | string[
     const initial = await readCalendar(database(), identity, enabledPermissions, calendarQueryFromURL(workspace.id, search));
     const initialVisit = search.has('visit') ? await readCalendarVisit(database(), identity, enabledPermissions, jobIdSchema.parse(search.get('visit'))) : undefined;
     return <WorkspaceShell currentPage="calendar" workspaceId={workspace.id} workspaceName={workspace.businessName}
-      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={workspaceNavigationPages(context)}
+      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={await workspaceNavigationPages(context)}
       jobNotificationsAvailable={caps.jobNotifications} permissionsAvailable={caps.permissions} ganttAvailable={caps.readGantt} billingAvailable={caps.billing} assistantAvailable={caps.assistant} chatEnabled={await workspaceChatAvailable(workspace.id)}
       chatSurface="calendar" contentWidth="full" onSignOut={signOut}>
       <CalendarRoute key={`calendar:${workspace.id}`} initial={initial} initialVisit={initialVisit} initialUpdatedAt={Date.now()}/>

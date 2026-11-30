@@ -58,7 +58,7 @@ export function EstimatesTable({
     members.find((member) => member.id === row.ownerId)?.name ??
     c.missingOwner;
   const relatedLabel = (row: EstimateRow) =>
-    `${row.parentType === "job" ? c.job : c.lead} · ${row.parentNumber}`;
+    `${row.parentType === "job" ? c.job : row.parentType === "lead" ? c.lead : c.customerParent} · ${row.parentNumber}`;
   const related = (row: EstimateRow) => {
     const openable = !!onOpenRelated && (canOpenRelated?.(row) ?? true);
     return openable ? (

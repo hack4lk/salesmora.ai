@@ -6,6 +6,7 @@ import {
 } from "@salesmora/contracts";
 import { estimateSharingAmounts, estimateSharingIssues, validEstimateFrozenSnapshot } from "@salesmora/domain";
 import type { EstimateEditorSeed } from "./drafts";
+import { estimateParentContexts } from "./parent-context";
 
 export function estimateDraftPaperContent(seed: EstimateEditorSeed) {
   const estimate = seed.estimate;
@@ -22,7 +23,7 @@ export function estimateDraftPaperContent(seed: EstimateEditorSeed) {
     estimateDate: seed.today,
     validUntil: values.terms.validUntil,
     preparedBy: seed.members.find(member => member.id === values.details.ownerId)?.name ?? "",
-    relatedRecord: `${estimate.parent.type === "lead" ? "Lead" : "Job"} ${estimate.parent.number} \u00b7 ${estimate.parent.name}`,
+    relatedRecord: `${estimateParentContexts[estimate.parent.type].label} ${estimate.parent.number} \u00b7 ${estimate.parent.name}`,
     scope: values.scope,
     message: values.terms.message,
     paymentTerms: values.terms.paymentTerms,

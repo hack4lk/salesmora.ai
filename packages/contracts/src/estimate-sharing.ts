@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { estimateAdjustmentSchema, estimatePaymentLinkSchema } from "./estimate";
 import { estimateRevisionSharingSchema } from "./estimate-revision";
+import { publicLinkTokenSchema } from "./public-sharing";
 
 export const estimatePaperContentSchema = z.object({
   number: z.string().max(80),
@@ -82,7 +83,7 @@ export const shareEstimateSchema = z.discriminatedUnion("mode", [
   z.object({ ...sharingFields, ...sendFields, mode: z.literal("resend") }).strict(),
 ]);
 export type ShareEstimateInput = z.infer<typeof shareEstimateSchema>;
-export const estimateShareTokenSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+export const estimateShareTokenSchema = publicLinkTokenSchema;
 
 export const estimateEmailInputSchema = z.object({
   baseURL: z.url(), token: estimateShareTokenSchema,

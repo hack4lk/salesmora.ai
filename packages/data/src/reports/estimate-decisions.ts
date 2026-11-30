@@ -16,7 +16,7 @@ const sourceRow = z.object({
   outcome: z.enum(['accepted', 'declined']), decisionDate: jobDateSchema, recordedDate: jobDateSchema,
   snapshotId: z.uuid(), decisionSnapshotId: z.uuid(), content: z.unknown(), contentHash: z.string(),
   snapshotTotalCents: z.string(), acceptedTotalCents: z.string().nullable(),
-  ownerKey: z.string(), parentType: z.enum(['lead', 'job']),
+  ownerKey: z.string(), parentType: z.enum(['lead', 'job', 'customer']),
 });
 
 export async function estimateDecisionsSource(

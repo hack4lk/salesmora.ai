@@ -66,10 +66,10 @@ test.beforeAll(async () => {
     headers, data: {
       workspaceId, submissionId: randomUUID(), customerId: (await customer.json()).customerId,
       completionDeadline: deadline.projectedDate, deadlineIntent: { mode: "workspace", revision: deadline.revision }, deadlinePreview: { revision: deadline.revision, createdDate: deadline.createdDate, resolvedDate: deadline.projectedDate, timezone: deadline.timezone },
-      title: "Sharing fixture job", primaryOwnerId: ownerId, teamUserIds: [], service: "Plumbing",
+      title: "Sharing fixture job", primaryOwnerId: ownerId, teamUserIds: [], service: "repairs", postalCode: "10001",
     },
   });
-  expect(job.status()).toBe(201);
+  expect(job.status(), await job.text()).toBe(201);
   jobId = (await job.json()).jobId;
   const settings = await (await owner.get(`/api/settings/estimates?workspace=${workspaceId}`)).json();
   const saved = await owner.put("/api/settings/estimates", {
@@ -1973,13 +1973,16 @@ test("customer Estimates creation chooses only linked parents and saves one pare
     await expect(card.getByText("Related customer lead fixture", { exact: true })).toBeVisible();
     await card.getByRole("button", { name: "Create estimate", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/estimates/new\\?workspace=${workspaceId}&customerId=${customerId}$`));
-    const parents = await (await owner.get(`/api/estimates/parents?workspace=${workspaceId}&customerId=${customerId}&type=lead`)).json();
+    const parents = await (await owner.get(`/api/estimates/intake?workspace=${workspaceId}&customerId=${customerId}&kind=lead`)).json();
     expect(parents.some((parent: { id: string }) => parent.id === leadId)).toBe(true);
     const unrelated = await relatedLead();
     expect(parents.some((parent: { id: string }) => parent.id === unrelated)).toBe(false);
     const parent = parents.find((parent: { id: string }) => parent.id === leadId);
-    await page.getByRole("button", { name: new RegExp(`Create estimate for lead ${parent.number}`) }).click();
-    await expect(page).toHaveURL(new RegExp(`leadId=${leadId}&customerId=${customerId}$`));
+    await page.getByRole("radio", { name: /Yes, connect/ }).check();
+    await page.getByRole("tab", { name: "Leads" }).click();
+    await page.getByRole("radio", { name: new RegExp(parent.number) }).check();
+    await page.getByRole("button", { name: "Continue to estimate details" }).click();
+    await expect(page).toHaveURL(url => url.searchParams.get("leadId") === leadId && url.searchParams.get("customerId") === customerId);
     await expect(page.getByText("This lead already has an open estimate")).toBeVisible();
     expect(Number((await db("estimates").where({ workspaceId }).count({ n: "*" }).first())?.n)).toBe(count);
     const name = `Customer-bound browser Draft ${randomUUID()}`;
@@ -2000,19 +2003,42 @@ test("customer creation rejects forged, unlinked and changed parent contexts wit
   const context = await browser.newContext({ storageState: await owner.storageState() });
   const page = await context.newPage();
   try {
-    expect((await anonymous.get(`/api/estimates/parents?workspace=${workspaceId}&customerId=${customerId}&type=lead`)).status()).toBe(401);
-    expect((await owner.get(`/api/estimates/parents?workspace=${workspaceId}&customerId=${randomUUID()}&type=lead`)).status()).toBe(404);
+    expect((await anonymous.get(`/api/estimates/intake?workspace=${workspaceId}&customerId=${customerId}&kind=lead`)).status()).toBe(401);
+    expect((await owner.get(`/api/estimates/intake?workspace=${workspaceId}&customerId=${randomUUID()}&kind=lead`)).status()).toBe(404);
     await page.goto(`${origin}/estimates/new?workspace=${workspaceId}&leadId=${leadId}&customerId=${customerId}`);
     const name = `Unlinked customer Draft ${randomUUID()}`;
     await page.getByRole("textbox", { name: /^Estimate name/ }).fill(name);
     await db("leads").where({ id: leadId }).update({ customerId: null });
     await page.getByRole("button", { name: "Save draft", exact: true }).click();
-    await expect(page.getByText("This estimate or workspace is unavailable.", { exact: true })).toBeVisible();
+    await expect(page.getByText("The selected record or customer is no longer available. Return to Estimates and choose a record again; your changes have not been saved.", { exact: true })).toBeVisible();
     expect(await db("estimates").where({ workspaceId, name })).toHaveLength(0);
-    const response = await page.goto(`${origin}/estimates/new?workspace=${workspaceId}&leadId=${leadId}&customerId=${customerId}`);
-    expect(response?.status()).toBe(404);
+    await page.goto(`${origin}/estimates/new?workspace=${workspaceId}&leadId=${leadId}&customerId=${customerId}`);
+    await expect(page.getByText("The selected record or customer is no longer available. Choose a record again.", { exact: true })).toBeVisible();
     const forged = await page.goto(`${origin}/estimates/new?workspace=${workspaceId}&customerId=forged`);
     expect(forged?.status()).toBe(404);
+  } finally { await context.close(); }
+});
+
+test("customer-only intake opens without a Draft and saves a customer-parent estimate", async ({ browser }) => {
+  const { customerId } = await db("jobs").where({ id: jobId }).first("customerId");
+  const count = Number((await db("estimates").where({ workspaceId }).count({ n: "*" }).first())?.n);
+  const context = await browser.newContext({ storageState: await owner.storageState() });
+  const page = await context.newPage();
+  try {
+    await page.goto(`${origin}/estimates/new?workspace=${workspaceId}`);
+    await page.getByRole("radio", { name: /No, choose/ }).check();
+    await page.getByRole("radio", { name: /Fixture Customer/ }).check();
+    await page.getByRole("button", { name: "Continue to estimate details" }).click();
+    await expect(page.getByRole("textbox", { name: /^Estimate name/ })).toBeVisible();
+    expect(Number((await db("estimates").where({ workspaceId }).count({ n: "*" }).first())?.n)).toBe(count);
+    const name = `Direct customer browser Draft ${randomUUID()}`;
+    await page.getByRole("textbox", { name: /^Estimate name/ }).fill(name);
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await expect(page).toHaveURL(/\/estimates\/[0-9a-f-]+\?workspace=/);
+    const row = await db("estimates").where({ workspaceId, name }).first();
+    expect(row).toMatchObject({ parentType: "customer", customerId, leadId: null, jobId: null });
+    await page.reload();
+    await expect(page.getByRole("textbox", { name: /^Estimate name/ })).toHaveValue(name);
   } finally { await context.close(); }
 });
 

@@ -24,6 +24,12 @@ import { estimateShareChatTicketSchema } from "./estimate-share-chat";
 import { estimateDecisionChatTicketSchema } from "./estimate-decision-chat";
 import { estimateDraftActionChatTicketSchema } from "./estimate-draft-action-chat";
 import { estimateVoidChatTicketSchema } from "./estimate-void-chat";
+import { invoiceVoidChatTicketSchema } from "./invoice-void-chat";
+import { invoicePaymentChatTicketSchema } from "./invoice-payment-chat";
+import { invoiceIssueChatTicketSchema } from "./invoice-issue-chat";
+import { invoiceSendChatTicketSchema } from "./invoice-send-chat";
+import { invoiceConversionChatTicketSchema } from "./invoice-conversion-chat";
+import { invoiceDraftChatTicketSchema } from "./invoice-draft-chat";
 import { estimateArchiveChatTicketSchema } from "./estimate-archive-chat";
 import { estimateDraftDeleteChatTicketSchema } from "./estimate-draft-delete-chat";
 import { estimateConversionChatTicketSchema } from "./estimate-conversion-chat";
@@ -48,6 +54,8 @@ export const chatSurfaceKeys = [
   "estimates.list",
   "estimate.editor",
   "estimate.detail",
+  "invoices.list",
+  "invoice.detail",
   "home",
   "reports",
   "calendar",
@@ -76,13 +84,15 @@ export const chatToolIds = [
   ...leadToolNames,
   "estimates_query",
   "estimates_propose_action",
+  "invoices_query",
+  "invoices_propose_action",
 ] as const;
 export const chatToolIdSchema = z.enum(chatToolIds);
 export type ChatToolId = z.infer<typeof chatToolIdSchema>;
 
 export const chatRecordRefsSchema = z
   .array(
-    z.object({ type: z.enum(["lead", "customer", "work_order", "estimate"]), id: z.uuid() }).strict(),
+    z.object({ type: z.enum(["lead", "customer", "work_order", "estimate", "invoice"]), id: z.uuid() }).strict(),
   )
   .max(1);
 export const chatUIStateSchema = z
@@ -154,7 +164,7 @@ export const chatTurnRequestSchema = z
     if (value.calendarFilters && value.surfaceKey !== "calendar") ctx.addIssue({ code: "custom", path: ["calendarFilters"], message: "Invalid Calendar context." });
     if (
       value.recordRefs?.length &&
-      !["lead.detail", "customer.detail", "work_order.detail", "estimate.detail", "estimate.editor"].includes(
+      !["lead.detail", "customer.detail", "work_order.detail", "estimate.detail", "estimate.editor", "invoice.detail"].includes(
         value.surfaceKey,
       )
     )
@@ -167,7 +177,9 @@ export const chatTurnRequestSchema = z
       value.recordRefs?.some(
         (ref) =>
           ref.type !==
-          (value.surfaceKey === "customer.detail"
+          (value.surfaceKey === "invoice.detail"
+            ? "invoice"
+            : value.surfaceKey === "customer.detail"
             ? "customer"
             : value.surfaceKey === "work_order.detail"
               ? "work_order"
@@ -284,6 +296,12 @@ export const chatStreamEventSchema = z.discriminatedUnion("type", [
   z.object({ ...envelope, type: z.literal("capture.result"), messageId: z.uuid(), result: captureChatTicketSchema }).strict(),
   z.object({ ...envelope, type: z.literal("calendar.result"), messageId: z.uuid(), result: calendarChatResultSchema }).strict(),
   z.object({ ...envelope, type: z.literal("report.result"), messageId: z.uuid(), result: reportAssistantTicketSchema }).strict(),
+  z.object({ ...envelope, type: z.literal("invoices.void"), messageId: z.uuid(), result: invoiceVoidChatTicketSchema }).strict(),
+  z.object({ ...envelope, type: z.literal("invoices.payment"), messageId: z.uuid(), result: invoicePaymentChatTicketSchema }).strict(),
+  z.object({ ...envelope, type: z.literal("invoices.issue"), messageId: z.uuid(), result: invoiceIssueChatTicketSchema }).strict(),
+  z.object({ ...envelope, type: z.literal("invoices.send"), messageId: z.uuid(), result: invoiceSendChatTicketSchema }).strict(),
+  z.object({ ...envelope, type: z.literal("invoices.convert"), messageId: z.uuid(), result: invoiceConversionChatTicketSchema }).strict(),
+  z.object({ ...envelope, type: z.literal("invoices.draft"), messageId: z.uuid(), result: invoiceDraftChatTicketSchema }).strict(),
   z.object({
     ...envelope,
     type: z.literal("estimates.void"),
@@ -448,6 +466,12 @@ export const chatHistoryResponseSchema = z
             estimateDraftAction: estimateDraftActionChatTicketSchema.optional(),
             estimateDraftActionEvidence: estimateDraftActionEvidenceSchema.optional(),
             estimateVoid: estimateVoidChatTicketSchema.optional(),
+            invoiceVoid: invoiceVoidChatTicketSchema.optional(),
+            invoicePayment: invoicePaymentChatTicketSchema.optional(),
+            invoiceIssue: invoiceIssueChatTicketSchema.optional(),
+            invoiceSend: invoiceSendChatTicketSchema.optional(),
+            invoiceConversion: invoiceConversionChatTicketSchema.optional(),
+            invoiceDraft: invoiceDraftChatTicketSchema.optional(),
             estimateVoidEvidence: estimateVoidEvidenceSchema.optional(),
             estimateArchive: estimateArchiveChatTicketSchema.optional(),
             estimateArchiveEvidence: estimateArchiveEvidenceSchema.optional(),

@@ -76,7 +76,7 @@ export type EstimateDraftChatInput = z.infer<typeof estimateDraftChatProposeSche
 export const estimateDraftChatToolParameters = z.toJSONSchema(estimateDraftChatProposeSchema);
 
 const parent = z.object({
-  type: z.enum(["lead", "job"]), id: z.uuid(), number: z.string().max(80), name: z.string().max(200),
+  type: z.enum(["lead", "job", "customer"]), id: z.uuid(), number: z.string().max(80), name: z.string().max(200),
   version: z.number().int().positive(),
 }).strict();
 const base = {
@@ -102,7 +102,7 @@ export const estimateDraftChatProposalSchema = z.discriminatedUnion("actionType"
 export const estimateDraftChatRequestSchema = z.object({
   proposalId: z.uuid(), inputHash: hash, authorizationVersion: hash,
   actionType: z.enum(["estimate.create", "estimate.update"]),
-  parentType: z.enum(["lead", "job"]), parentId: z.uuid(), parentVersion: z.number().int().positive(),
+  parentType: z.enum(["lead", "job", "customer"]), parentId: z.uuid(), parentVersion: z.number().int().positive(),
   estimateId: z.uuid().nullable(), expectedVersion: z.number().int().positive().nullable(),
 }).strict().superRefine((value, context) => {
   if (value.actionType === "estimate.create"

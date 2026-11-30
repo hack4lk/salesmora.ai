@@ -23,13 +23,13 @@ function rowValid(row: unknown): row is EstimateSummaryRow {
     && (candidate.totalCents === null || (typeof candidate.totalCents === "number" && Number.isSafeInteger(candidate.totalCents) && candidate.totalCents >= 0))
     && estimateStatuses.some((status) => status === candidate.status)
     && Number.isSafeInteger(candidate.revision) && typeof candidate.revision === "number" && candidate.revision > 0
-    && (candidate.parentType === "lead" || candidate.parentType === "job")
+    && (candidate.parentType === "lead" || candidate.parentType === "job" || candidate.parentType === "customer")
     && typeof candidate.parentId === "string" && !!candidate.parentId.trim()
     && typeof candidate.parentNumber === "string" && !!candidate.parentNumber.trim()
     && (candidate.validUntil === null || (typeof candidate.validUntil === "string" && isEstimateLocalDate(candidate.validUntil)));
 }
 function relatedLabel(row: EstimateSummaryRow) {
-  return `${row.parentType === "lead" ? "Lead" : "Job"} · ${row.parentNumber}`;
+  return `${row.parentType === "lead" ? "Lead" : row.parentType === "job" ? "Job" : "Customer"} · ${row.parentNumber}`;
 }
 export function formatEstimateSummaryDate(value: string | null): string | null {
   return typeof value === "string" && isEstimateLocalDate(value) ? date.format(new Date(`${value}T00:00:00Z`)) : null;

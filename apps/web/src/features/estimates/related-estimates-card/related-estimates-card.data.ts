@@ -16,7 +16,7 @@ export const relatedEstimatesCardData = {
   open: "Open estimate",
   openLabel: (number: string, revision: number) => `Open estimate ${number}, revision ${revision}`,
   identity: (number: string, revision: number) => `${number} · Revision ${revision}`,
-  parent: (type: "lead" | "job", number: string) => `${type === "lead" ? "Lead" : "Job"} · ${number}`,
+  parent: (type: "lead" | "job" | "customer", number: string) => `${type === "lead" ? "Lead" : type === "job" ? "Job" : "Customer"} · ${number}`,
   total: "Estimate total",
   totalUnavailable: "Total unavailable",
   empty: "No estimates to show in your permitted scope.",

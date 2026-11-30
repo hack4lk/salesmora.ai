@@ -4,6 +4,15 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
 [
   {
     "hashes": [
+      "802dac306a953eb003eaec1544de8e762c1a8172999479b62b6512ec83583c6c",
+      "30e34fbc2fc10ccd07a75fd05c423a79c23f31fea215d9ba4bcb66b37f7cfe5c",
+    ],
+    "tools": [
+      "invoices_query",
+    ],
+  },
+  {
+    "hashes": [
       "78cae0c4f1a25bc266bc8c4d16a6a4ad4cfe11ac1c578f473862b8bf0c4c2b8c",
       "9bc76d626cb9a9dedb88c246a82341a9be21dbe6d198e3c13de4531d8d177e81",
     ],
@@ -85,8 +94,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "9bf13862f1b9a6555a40e5dda645f0e155f2aef94e86f941fdf23dec11f02c48",
-      "0075d6e6432586b646f36b336edc4ab2d8e91d4471675a9b2dd298f02d32bfe4",
+      "f8466a9a8c38ce94270ce7d53ee7dc81340ce70bd6b7f8d164c149081bcd5214",
+      "0ca87207f77a0b7b325cb1a63f8487ea208d3baf252bd991eea94abc68f08d1b",
     ],
     "tools": [
       "workflows_prepare",
@@ -117,6 +126,15 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
     ],
     "tools": [
       "estimates_propose_action",
+    ],
+  },
+  {
+    "hashes": [
+      "0eb38e9cf06e957411948afbd1239d23e2ebc10bb0aef758791f44ea5e708a10",
+      "9d7b49f2a9f50e26ccb082d65b94cccdcad37d97d0cffa3a0580e690f134d63a",
+    ],
+    "tools": [
+      "invoices_propose_action",
     ],
   },
   {
@@ -157,10 +175,11 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "dfe8b006c85357b3769c1f1e8d9b30ee8d736019b747dfa3f8496ca91ee98b1c",
-      "60e0f131d03ae6ef6503ab2fabacf1c45251c5bc0150e3c91656cb57ac1e41a1",
+      "3b12509a03391f3964ac4187c717ca43651c12f62654263d206b339d77cbd018",
+      "a99143a78c996cafba1a2515f68f4b01c8470072d334f2d48632efdf77b366de",
     ],
     "tools": [
+      "invoices_query",
       "reports_query",
       "lead_capture_query",
       "calendar_query",
@@ -174,6 +193,7 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
       "lead_capture_propose_action",
       "calendar_propose_action",
       "estimates_propose_action",
+      "invoices_propose_action",
       "customers_propose_action",
       "work_orders_propose_action",
       "materials_propose_action",

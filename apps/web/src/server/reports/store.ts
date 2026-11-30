@@ -8,6 +8,9 @@ import { readLeadReportWithAuthorityInTransaction, readLeadSourceReportWithAutho
   initialEstimateReportWithAuthorityInTransaction, readActivityReportWithAuthorityInTransaction,
   initialActivityReportWithAuthorityInTransaction, readFinancialReportWithAuthorityInTransaction,
   initialFinancialReportWithAuthorityInTransaction } from '@salesmora/data';
+import { readInvoiceReportWithAuthorityInTransaction, initialInvoiceReportWithAuthorityInTransaction } from '@salesmora/data';
+import { invoiceReportQuerySchema, type InvoiceReportQuery } from '@salesmora/contracts';
+import { requireDefaultInvoiceWorkspace } from './invoice-workspace';
 import { leadReportQuerySchema, leadSourceQuerySchema, businessOverviewQuerySchema,
   calendarReportQuerySchema, jobReportQuerySchema, type LeadReportQuery, type LeadSourceQuery,
   type BusinessOverviewQuery, type CalendarReportQuery, type JobReportQuery,
@@ -98,4 +101,14 @@ export async function workspaceFinancialReport(userId: string, rawQuery: Financi
 }
 export async function initialWorkspaceFinancialReport(userId: string, workspaceId: string) {
   return authorizedWorkspace(userId, workspaceId, false, initialFinancialReportWithAuthorityInTransaction);
+}
+export async function workspaceInvoiceReport(userId: string, rawQuery: InvoiceReportQuery) {
+  const query = invoiceReportQuerySchema.parse(rawQuery);
+  await requireDefaultInvoiceWorkspace(userId, query.workspaceId);
+  return authorizedWorkspace(userId, query.workspaceId, false,
+    (trx, context) => readInvoiceReportWithAuthorityInTransaction(trx, context, query));
+}
+export async function initialWorkspaceInvoiceReport(userId: string, workspaceId: string) {
+  await requireDefaultInvoiceWorkspace(userId, workspaceId);
+  return authorizedWorkspace(userId, workspaceId, false, initialInvoiceReportWithAuthorityInTransaction);
 }

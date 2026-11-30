@@ -4,7 +4,7 @@ import { formatMoney } from '@salesmora/ui/money';
 
 type Metric = ReportAssistantResult['sections'][number]['metrics'][number];
 type Section = ReportAssistantResult['sections'][number];
-type ReportView = Exclude<ReportNativeRead, { area: 'overview' | 'financial' }>['read']['report']['view'];
+type ReportView = Exclude<ReportNativeRead, { area: 'overview' | 'financial' | 'invoices' }>['read']['report']['view'];
 const count = (id: string, label: string, value: number): Metric => ({ id, label, value: { kind: 'count', value } });
 const unavailable = (id: string, label: string, reason: string): Metric => ({ id, label, value: { kind: 'unavailable', reason } });
 const money = (id: string, label: string, value: { kind: 'available'; preTaxCents: number } |
@@ -140,6 +140,31 @@ export function reportResultResponse(raw: ReportAssistantReadSnapshot) {
     filterLabels.push(`Evidence: ${read.query.selected}`);
     coverage.push('Frozen pre-tax quote commitments and recorded material costs are separate bases, not revenue, payments or profit.',
       'Independent native snapshots. Missing material costs are never treated as zero.');
+  } else if (native.area === 'invoices') {
+    const report = native.read.report;
+    timezone = report.timezone;
+    const metric = (id: string, label: string, value: { count: number;
+      money: { kind: 'available'; cents: number } | { kind: 'unavailable'; explanation: string } }): Metric[] => [
+      count(`${id}-count`, label, value.count),
+      value.money.kind === 'available'
+        ? { id: `${id}-amount`, label: `${label} amount`, value: { kind: 'formatted', displayValue: formatMoney(value.money.cents) } }
+        : unavailable(`${id}-amount`, `${label} amount`, value.money.explanation),
+    ];
+    const metrics = report.view === 'invoiced'
+      ? [...metric('issued', 'Issued invoices', report.issued), ...metric('voided', 'Void invoices', report.voided)]
+      : report.view === 'outstanding' ? metric('outstanding', 'Outstanding invoices', report.outstanding)
+        : report.view === 'overdue' ? metric('overdue', 'Overdue invoices', report.overdue)
+          : metric('paid', 'Manually paid invoices', report.paid);
+    const label = report.view === 'invoiced' ? 'Invoiced'
+      : report.view === 'outstanding' ? 'Outstanding'
+        : report.view === 'overdue' ? 'Overdue' : 'Manually paid';
+    const basisLabel = report.view === 'invoiced' ? 'Issuance date / selected period'
+      : report.view === 'paid' ? 'Recorded payment date / selected period'
+        : 'Current unpaid invoices / not historical';
+    filterLabels.push(`View: ${label}`, `Evidence: ${report.evidence.kind}`);
+    section(report.view, label, { asOf: native.read.asOf, scopeLabel: report.scopeLabel }, basisLabel, metrics);
+    coverage.push('Manually recorded payments are not processor-verified settlement or revenue.',
+      'Voided invoices are excluded from issued totals; current outstanding and overdue amounts are not historical snapshots.');
   } else {
     const report = native.read.report;
     timezone = report.timezone;
@@ -224,7 +249,8 @@ export function reportResultResponse(raw: ReportAssistantReadSnapshot) {
     retrievedAt: binding.retrievedAt,
     snapshot: { selection: binding.selection, result: {
       id: binding.id, area: native.area, timezone,
-      period: 'period' in binding.selection.query ? binding.selection.query.period : null,
+      period: native.area === 'invoices' && (native.read.report.view === 'outstanding' || native.read.report.view === 'overdue')
+        ? null : 'period' in binding.selection.query ? binding.selection.query.period : null,
       filterLabels, sections, coverage,
     } },
   });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportAssistantReadSnapshotSchema, reportSelectionSchema, type ReportNativeRead } from '@salesmora/contracts';
+import { reportAssistantReadSnapshotSchema, reportNativeReadSchema, reportSelectionSchema, type ReportNativeRead } from '@salesmora/contracts';
 import { reportResultResponse } from './report-result';
 import { reportSelectionExamples } from '../../../../../packages/contracts/src/reports/assistant-query.fixtures';
 import { leadReportBackendResponse } from '../../features/reports/lead-report-workspace/lead-report.adapter.fixtures';
@@ -12,6 +12,7 @@ import { estimateReadResponse } from '../../features/reports/estimate-report-wor
 import { activityReadResponse } from '../../features/reports/activity-report/activity-read.fixtures';
 import { financialReadResponse } from '../../features/reports/financial-report/financial-read.fixtures';
 import { formatMoney } from '@salesmora/ui/money';
+import { invoiceReportResponse } from '../../features/reports/invoice-report-workspace/invoice-report-workspace.fixtures';
 
 const id = '00000000-0000-4000-8000-000000000022';
 function present(native: ReportNativeRead) {
@@ -40,6 +41,7 @@ describe('canonical report card projection', () => {
       case 'estimates': native = { area: 'estimates', read: estimateReadResponse(selection.query) }; break;
       case 'activity': native = { area: 'activity', read: activityReadResponse(selection.query) }; break;
       case 'financial': native = { area: 'financial', read: financialReadResponse(selection.query) }; break;
+      case 'invoices': throw new Error('Invoice fixtures are tested separately.');
     }
     const snapshot = present(native);
     expect(snapshot.selection).toEqual({ area: native.area, query: native.read.query });
@@ -62,6 +64,21 @@ describe('canonical report card projection', () => {
     });
     expect(result.sections.length).toBeGreaterThan(3);
   });
+  it.each(['invoiced', 'outstanding', 'overdue', 'paid'] as const)(
+    'projects invoice %s using the native scope and hides amounts without financial access', view => {
+      const period = { from: '2026-11-01', to: '2026-11-28' };
+      const query = { workspaceId: id, view, selected: view === 'invoiced' ? 'issued' : view,
+        period, page: 1, pageSize: 25 };
+      const report = invoiceReportResponse({ view, empty: true, canReadMoney: false });
+      const result = present(reportNativeReadSchema.parse({ area: 'invoices', read: { workspaceId: id,
+        viewerId: id, policyRevision: 1, asOf: '2026-11-28T10:00:00.000Z', query,
+        canReadMoney: false, canExport: false, report } })).result;
+      expect(result.period).toEqual(view === 'outstanding' || view === 'overdue' ? null : period);
+      expect(result.sections[0]?.scopeLabel).toBe(report.scopeLabel);
+      expect(result.sections[0]?.metrics.some(item => item.value.kind === 'unavailable')).toBe(true);
+      expect(result.coverage.join(' ')).toContain('not processor-verified');
+    },
+  );
   it('retains unavailable values and material-cost incompleteness independently of estimate commitments', () => {
     const read = financialReadResponse();
     const result = present({ area: 'financial', read }).result;

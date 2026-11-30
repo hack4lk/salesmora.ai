@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8fc">
+  <title>Document intake review · SalesMora</title>
+  <style>
+    :root{font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;color:#23384d;background:#f4f8fc;--ink:#23384d;--muted:#52677b;--primary:#3b6fa5;--line:#e2eaf1;--seafoam:#b2e9db}
+    *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}a{color:var(--primary)}button,input,select,a{outline-offset:4px}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--primary)}button:disabled{cursor:not-allowed;opacity:.55}
+    .skip{position:absolute;top:-100px;left:16px;z-index:5;background:white;padding:12px}.skip:focus{top:12px}
+    .review-bar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px;background:#e7eff7;border-bottom:1px solid #c6d8e8;font-size:14px}.review-bar p{margin:4px 0 0;color:var(--muted)}.review-controls{display:flex;flex-wrap:wrap;gap:12px;margin-left:auto}.review-controls label{display:grid;gap:4px;font-size:12px;font-weight:600}select{max-width:100%;min-height:40px;padding:8px 10px;border:1px solid #a7bccf;border-radius:8px;background:white;color:var(--ink)}
+    .review-controls select{width:100%;min-width:0}
+    .app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:calc(100vh - 100px)}.sidebar{display:flex;flex-direction:column;gap:24px;padding:28px 16px;background:white;border-right:1px solid var(--line)}.wordmark{font-size:24px;font-weight:700;letter-spacing:-1px;text-decoration:none;color:var(--ink)}.wordmark span{color:var(--primary)}.workspace{padding:12px;border:1px solid var(--line);border-radius:12px;font-size:14px}.workspace small,.sidebar-foot small{display:block;color:var(--muted);margin-top:5px}.nav{display:grid;gap:4px}.nav a{display:flex;align-items:center;min-height:44px;padding:10px 14px;text-decoration:none;color:var(--muted);border-radius:10px;font-size:14px;font-weight:600}.nav a:hover{background:#f4f8fc}.nav a[aria-current]{background:#d4f3e9;color:var(--ink)}.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:20px;font-size:14px}
+    main{min-width:0;padding:36px 40px 48px}.content{max-width:1080px;margin:auto}h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.025em}h2{margin:0;font-size:20px;font-weight:600}p{line-height:1.55}.subtitle{margin:8px 0 24px;color:var(--muted);font-size:15px}.steps{display:flex;flex-wrap:wrap;gap:20px;margin:0 0 24px;padding:0;list-style:none;color:var(--muted);font-size:14px}.steps li{display:flex;gap:8px;align-items:center}.step-number{display:grid;place-items:center;width:28px;height:28px;border:1px solid #b8cad9;border-radius:50%;font-size:13px}.steps [aria-current]{color:var(--ink);font-weight:600}.steps [aria-current] .step-number{background:var(--seafoam);border-color:var(--seafoam)}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px;align-items:start}.card{min-width:0;padding:24px;border:1px solid var(--line);border-radius:16px;background:white}.card+.card{margin-top:20px}.card-intro{margin:8px 0 20px;color:var(--muted);font-size:14px}.context{padding:14px 16px;margin-bottom:20px;border:1px solid #c6d8e8;border-radius:12px;background:#edf4fa;font-size:14px}.context p{margin:4px 0 0;color:var(--muted)}
+    fieldset{margin:0;padding:0;border:0;min-width:0}legend{margin-bottom:8px;font-size:20px;font-weight:600}.help{margin:0 0 20px;color:var(--muted);font-size:14px}.choices{display:grid;grid-template-columns:1fr 1fr;gap:12px}.choice{display:flex;align-items:flex-start;gap:10px;padding:16px;border:1px solid #b8cad9;border-radius:12px;cursor:pointer;line-height:1.5}.choice:has(input:checked){border-color:var(--primary);background:#edf4fa;box-shadow:inset 0 0 0 1px var(--primary)}input[type=radio]{accent-color:var(--primary);width:18px;height:18px;flex-shrink:0;margin:3px 0}.choice strong{display:block;font-size:15px;font-weight:600}.choice small{display:block;margin-top:4px;font-size:13px;color:var(--muted)}
+    .picker{margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}.types{display:flex;gap:24px;margin:16px 0 20px}.types label{display:flex;align-items:center;gap:8px;min-height:36px;font-size:14px;cursor:pointer}.types legend{font-size:14px}.field-label{display:block;margin:0 0 8px;font-size:14px;font-weight:600}input[type=search]{width:100%;min-height:44px;padding:10px 12px;border:1px solid #a7bccf;border-radius:10px;color:var(--ink);background:white}.result-count{margin:12px 0;color:var(--muted);font-size:13px}.results{display:grid;gap:10px}.record{display:flex;align-items:flex-start;gap:12px;padding:16px;border:1px solid var(--line);border-radius:12px;cursor:pointer}.record:has(input:checked){border-color:var(--primary);background:#f0f7fc;box-shadow:inset 0 0 0 1px var(--primary)}.record-copy{min-width:0;flex:1;overflow-wrap:anywhere}.record-title{display:block;font-weight:600;font-size:15px}.record-meta{display:block;margin-top:5px;color:var(--muted);font-size:13px;line-height:1.5}.badge{display:inline-block;margin-top:8px;padding:3px 8px;border-radius:16px;background:#edf4fa;color:#345a7a;font-size:12px}.badge.warning{background:#fff4df;color:#755014}.empty{padding:24px 16px;border:1px dashed #b8cad9;border-radius:12px;background:#fafcfe;font-size:14px}.empty p{margin:6px 0 0;color:var(--muted)}.empty .button{margin-top:12px}.error{border-color:#edc2bf;background:#fff8f7}.error strong{color:#99251f}
+    .record{align-items:center;min-height:44px;padding:12px 16px}.record-copy{display:flex;align-items:center;gap:12px}.record-title,.record-meta{min-width:0;margin:0;font-size:14px}.record .badge{flex-shrink:0;margin:0}
+    @media(max-width:639px){.record-copy{flex-direction:column;align-items:flex-start;gap:4px}}
+    .types[role=tablist]{gap:0;border-bottom:1px solid var(--line)}.types button{min-height:48px;padding:12px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-size:14px;font-weight:600}.types button[aria-selected=true]{border-bottom-color:var(--primary);color:var(--primary)}
+    .summary h2{font-size:17px}.summary dl{margin:8px 0 0}.summary dl>div{padding:14px 0;border-bottom:1px solid var(--line)}.summary dt{font-size:12px;color:var(--muted)}.summary dd{margin:5px 0 0;font-size:14px;font-weight:600;overflow-wrap:anywhere}.summary p{font-size:13px;color:var(--muted)}.privacy{padding-top:4px}.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.button{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:10px 16px;border:1px solid var(--line);border-radius:12px;background:white;color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}.button:hover{background:#edf4fa}.button.primary{background:linear-gradient(110deg,#d4f3e9,#b2e9db);border-color:#9dd6c8}.button.primary:hover{background:var(--seafoam)}.continue-help{margin:12px 0 0;color:var(--muted);font-size:13px}.review-note{margin-top:24px;color:var(--muted);font-size:13px}.review-note a{display:inline-block;padding:6px 0}
+    dialog{width:min(540px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;padding:24px;border:1px solid var(--line);border-radius:16px;color:var(--ink)}dialog::backdrop{background:#23384d70}dialog p{font-size:15px;color:var(--muted)}dialog dl{background:#f4f8fc;padding:16px;border-radius:12px}dialog dt{font-size:13px;color:var(--muted);margin-top:12px}dialog dt:first-child{margin-top:0}dialog dd{margin:4px 0 0;font-size:15px;font-weight:600}dialog .actions{justify-content:flex-end}
+    @media(max-width:1100px){main{padding:28px 24px}.layout{grid-template-columns:minmax(0,1fr)}.summary{order:2}.summary dl{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}}
+    @media(max-width:750px){.app{display:block}.sidebar{padding:16px;border-right:0;border-bottom:1px solid var(--line);gap:12px}.workspace,.sidebar-foot{display:none}.nav{display:flex;gap:4px;flex-wrap:wrap}.nav a{min-height:40px;padding:8px 12px}.review-bar{padding:12px 16px}.review-controls{margin-left:0;width:100%}.review-controls label{flex:1;min-width:130px}main{padding:24px 16px 40px}.card{padding:20px}.choices{grid-template-columns:1fr}.steps{gap:12px;font-size:13px}.summary dl{grid-template-columns:1fr}h1{font-size:28px}.actions{flex-wrap:wrap}.actions .button{flex:1}}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to document intake</a>
+  <header class="review-bar" aria-label="Prototype review controls">
+    <div><strong>Document intake / Slice 1</strong><p>Static review prototype. Fictional data. Nothing is saved or sent.</p></div>
+    <div class="review-controls">
+      <label>Document<select id="document-type"><option value="estimate">Estimate</option><option value="invoice">Invoice</option></select></label>
+      <label>Entry point<select id="entry-point"><option value="list">Document list</option><option value="customer">Jordan Lee's customer profile</option></select></label>
+      <label>Picker state<select id="preview-state"><option value="ready">Ready</option><option value="empty">No records</option><option value="loading">Loading</option><option value="error">Load error</option><option value="denied">Access unavailable</option></select></label>
+      <button class="button" type="button" id="reset">Reset intake</button>
+    </div>
+  </header>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="wordmark" href="prototype-screen-45-home-review.html">Sales<span>Mora</span></a>
+      <div class="workspace"><strong>Harbor Home Services</strong><small>Sample workspace</small></div>
+      <nav class="nav" aria-label="Workspace navigation">
+        <a href="prototype-screen-45-home-review.html">Home</a>
+        <a href="prototype-screen-05-leads.html">Leads</a>
+        <a href="prototype-screen-08-customers.html">Customers</a>
+        <a href="?document=estimate" id="estimate-nav">Estimates</a>
+        <a href="?document=invoice" id="invoice-nav">Invoices</a>
+        <a href="prototype-screen-09-jobs.html">Jobs</a>
+        <a href="prototype-screen-30-scheduling-calendar.html">Calendar</a>
+        <a href="prototype-screen-13-reports.html">Reports</a>
+      </nav>
+      <div class="sidebar-foot"><strong>Ava Morgan</strong><small>Owner / Prototype</small></div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <div class="content">
+        <h1 id="page-title">Create estimate</h1>
+        <p class="subtitle">Start with who this is for and how it connects to your work.</p>
+        <ol class="steps" aria-label="Creation progress">
+          <li aria-current="step"><span class="step-number">1</span>Details / Customer</li>
+          <li><span class="step-number">2</span>Review</li>
+          <li><span class="step-number">3</span>Send</li>
+        </ol>
+        <div class="context" id="customer-context" hidden><strong>Creating for Jordan Lee</strong><p>Started from this customer's profile. Only their Jobs and Leads are shown.</p></div>
+        <div class="layout">
+          <section class="card" aria-label="Document context">
+            <form id="intake-form">
+              <fieldset>
+                <legend>Is this tied to a Job or Lead?</legend>
+                <p class="help">Choose a connection, or prepare this directly for an existing customer.</p>
+                <div class="choices">
+                  <label class="choice"><input type="radio" name="connection" value="linked"><span><strong>Yes, connect to existing work</strong><small>Select a Job or Lead and use its customer details.</small></span></label>
+                  <label class="choice"><input type="radio" name="connection" value="customer"><span><strong>No, choose a customer</strong><small>No Job or Lead needed. Continue in this document's form.</small></span></label>
+                </div>
+              </fieldset>
+              <section class="picker" id="picker" hidden aria-labelledby="picker-title">
+                <h2 id="picker-title">Choose a record</h2>
+                <div class="types" id="record-types" role="tablist" aria-label="Record type" hidden>
+                  <button type="button" id="job-tab" role="tab" data-type="job" aria-selected="true" aria-controls="record-panel">Jobs</button>
+                  <button type="button" id="lead-tab" role="tab" data-type="lead" aria-selected="false" tabindex="-1" aria-controls="record-panel">Leads</button>
+                </div>
+                <div id="record-panel">
+                <p class="card-intro" id="picker-help"></p>
+                <label class="field-label" for="record-search" id="search-label">Search</label>
+                <input type="search" id="record-search" autocomplete="off" placeholder="Search by name or number">
+                <p class="result-count" id="result-count" role="status" aria-live="polite"></p>
+                <fieldset>
+                  <legend class="field-label" id="results-label">Available records</legend>
+                  <div class="results" id="results"></div>
+                </fieldset>
+                <div class="empty" id="picker-message" hidden><strong id="message-title"></strong><p id="message-body"></p><button class="button" id="retry" type="button" hidden>Try again</button></div>
+                </div>
+              </section>
+              <div class="actions"><button class="button" type="button" id="start-over">Start over</button><button class="button primary" type="submit" id="continue" disabled>Continue to estimate details</button></div>
+              <p class="continue-help" id="continue-help">Choose whether this is tied to a Job or Lead to continue.</p>
+            </form>
+          </section>
+          <aside class="card summary" aria-labelledby="summary-title">
+            <h2 id="summary-title">Your starting point</h2>
+            <dl>
+              <div><dt>Document</dt><dd id="summary-document">Estimate</dd></div>
+              <div><dt>Connection</dt><dd id="summary-connection">Not selected</dd></div>
+              <div><dt>Customer</dt><dd id="summary-customer">Not selected</dd></div>
+              <div><dt>Contact</dt><dd id="summary-contact">Select a record first</dd></div>
+            </dl>
+            <p id="summary-next">Next, add the estimate details and line items.</p>
+            <p class="privacy">No record is created here. You will review the document before anything is sent.</p>
+          </aside>
+        </div>
+        <footer class="review-note">
+          <strong>Review boundary:</strong> Intake only. Continue shows the proposed handoff, not an implemented editor.
+          <br>Compare <a href="?document=estimate">estimate intake</a> / <a href="?document=invoice">invoice intake</a> / <a href="?document=invoice&amp;entry=customer">customer-profile entry</a>.
+          Use the review controls to inspect empty, loading, error and access-unavailable states.
+        </footer>
+      </div>
+    </main>
+  </div>
+  <dialog id="handoff" aria-labelledby="handoff-title" aria-describedby="handoff-description">
+    <h2 id="handoff-title">Continue to estimate details</h2>
+    <p id="handoff-description">This is the end of the intake prototype. In the application, these details would carry into the document form.</p>
+    <dl id="handoff-details"></dl>
+    <p>No Draft has been created. Editing contact details in the next step would not change the customer record.</p>
+    <form method="dialog" class="actions"><button class="button primary">Back to intake review</button></form>
+  </dialog>
+  <script>
+    const customers = [
+      { id: 'jordan', name: 'Jordan Lee', email: 'jordan@example.test', address: '14 Harbor Lane', detail: 'Kitchen refresh' },
+      { id: 'priya', name: 'Priya Shah', email: 'priya@example.test', address: '82 Bay Street', detail: 'Water heater replacement' },
+      { id: 'elena', name: 'Elena Ruiz', email: 'elena@example.test', address: '36 Oak Avenue', detail: 'Gutter replacement' }
+    ];
+    const records = [
+      { id: 'job-1048', type: 'job', number: 'J-1048', title: 'Kitchen refresh', customerId: 'jordan', status: 'In progress' },
+      { id: 'job-1040', type: 'job', number: 'J-1040', title: 'Water heater replacement', customerId: 'priya', status: 'Scheduled' },
+      { id: 'lead-2084', type: 'lead', number: 'LD-2084', title: 'Kitchen cabinet refinishing', customerId: 'jordan', status: 'Qualified' },
+      { id: 'lead-2085', type: 'lead', number: 'LD-2085', title: 'Gutter replacement', customerId: 'elena', status: 'New' },
+      { id: 'lead-2086', type: 'lead', number: 'LD-2086', title: 'Bathroom repair inquiry', customerId: null, status: 'New' }
+    ];
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    $('document-type').value = params.get('document') === 'invoice' ? 'invoice' : 'estimate';
+    $('entry-point').value = params.get('entry') === 'customer' ? 'customer' : 'list';
+    const state = { branch: '', recordType: 'job', selectedId: '' };
+    const documentName = () => $('document-type').value;
+    const fromCustomer = () => $('entry-point').value === 'customer';
+    const customerFor = (id) => customers.find((customer) => customer.id === id);
+    function selectedRecord() {
+      if (!state.branch || $('preview-state').value !== 'ready') return undefined;
+      return state.branch === 'customer' ? customers.find((row) => row.id === state.selectedId)
+        : records.find((row) => row.id === state.selectedId && row.type === state.recordType);
+    }
+    function selectionCustomer() {
+      const record = selectedRecord();
+      return record && (state.branch === 'customer' ? record : customerFor(record.customerId));
+    }
+    function syncSummary() {
+      const name = documentName(), selected = selectedRecord(), customer = selectionCustomer();
+      $('continue').textContent = `Continue to ${name} details`;
+      $('continue').disabled = !customer;
+      $('summary-document').textContent = name === 'invoice' ? 'Invoice' : 'Estimate';
+      $('summary-connection').textContent = !state.branch ? 'Not selected' : state.branch === 'customer'
+        ? 'Customer only / No Job or Lead' : selected ? `${selected.number} / ${selected.title}` : `Choose a ${state.recordType === 'job' ? 'Job' : 'Lead'}`;
+      $('summary-customer').textContent = customer ? customer.name : selected ? 'No linked customer' : fromCustomer() ? 'Jordan Lee / Profile context' : 'Not selected';
+      $('summary-contact').textContent = customer ? customer.email : 'Select a record first';
+      $('summary-next').textContent = `Next, add the ${name} details and line items.`;
+      $('continue-help').textContent = customer ? `Ready to continue with ${customer.name}. Nothing will be saved or sent yet.`
+        : selected ? 'This Lead has no linked customer. Link an existing customer on the Lead, or choose the customer-only path. This proposed safeguard needs review.'
+        : !state.branch ? 'Choose whether this is tied to a Job or Lead to continue.'
+        : $('preview-state').value !== 'ready' ? 'A readable record with an existing customer is required to continue.'
+        : `Select a ${state.branch === 'customer' ? 'customer' : state.recordType === 'job' ? 'Job' : 'Lead'} to continue.`;
+    }
+    function showMessage(title, body, retry = false, error = false) {
+      $('picker-message').hidden = false;
+      $('picker-message').classList.toggle('error', error);
+      $('message-title').textContent = title;
+      $('message-body').textContent = body;
+      $('retry').hidden = !retry;
+    }
+    function renderResults() {
+      const previewState = $('preview-state').value;
+      const kind = state.branch === 'customer' ? 'customer' : state.recordType;
+      const plural = kind === 'customer' ? 'customers' : kind === 'job' ? 'Jobs' : 'Leads';
+      $('results').replaceChildren();
+      $('picker-message').hidden = true;
+      $('record-search').disabled = previewState !== 'ready';
+      $('results').setAttribute('aria-busy', String(previewState === 'loading'));
+      $('result-count').textContent = '';
+      if (!state.branch) { syncSummary(); return; }
+      if (previewState === 'loading') {
+        showMessage(`Loading ${plural}...`, 'Waiting for available records. Use the review controls to return to Ready.');
+      } else if (previewState === 'error') {
+        showMessage(`Could not load ${plural}`, 'Your connection choice is kept. Try again to view the sample records.', true, true);
+      } else if (previewState === 'denied') {
+        showMessage('Access unavailable', 'You do not have access to this selection. Ask a workspace administrator or choose another permitted connection.');
+      } else {
+        const query = $('record-search').value.trim().toLowerCase();
+        const available = previewState === 'empty' ? [] : kind === 'customer' ? customers : records.filter((row) => row.type === kind);
+        const matching = available.filter((row) => {
+          const customer = kind === 'customer' ? row : customerFor(row.customerId);
+          if (fromCustomer() && customer?.id !== 'jordan') return false;
+          return [row.number, row.title, customer?.name, customer?.email, customer?.address]
+            .filter(Boolean).join(' ').toLowerCase().includes(query);
+        });
+        const countLabel = matching.length === 1 ? kind === 'customer' ? 'customer' : kind === 'job' ? 'Job' : 'Lead' : plural;
+        $('result-count').textContent = `${matching.length} ${countLabel} shown${fromCustomer() ? ' for Jordan Lee' : ''}.`;
+        for (const row of matching) {
+          const customer = kind === 'customer' ? row : customerFor(row.customerId);
+          const label = document.createElement('label');
+          label.className = 'record';
+          const radio = document.createElement('input');
+          radio.type = 'radio'; radio.name = 'selected-record'; radio.value = row.id;
+          radio.checked = state.selectedId === row.id;
+          const copy = document.createElement('span'); copy.className = 'record-copy';
+          const title = document.createElement('span'); title.className = 'record-title';
+          title.textContent = kind === 'customer' ? row.name : `${row.number} / ${row.title}`;
+          const meta = document.createElement('span'); meta.className = 'record-meta';
+          meta.textContent = customer ? `${kind === 'customer' ? customer.email : customer.name} / ${customer.address}` : 'No existing customer linked';
+          copy.append(title, meta);
+          label.append(radio, copy);
+          if (kind !== 'customer') {
+            const badge = document.createElement('span');
+            badge.className = customer ? 'badge' : 'badge warning';
+            badge.textContent = customer ? row.status : 'Customer link needed / Proposed';
+            label.append(badge);
+          }
+          radio.addEventListener('change', () => { state.selectedId = row.id; syncSummary(); });
+          $('results').append(label);
+        }
+        if (!matching.length) showMessage(query ? 'No matching records' : `No ${plural} available`,
+          query ? 'Try another name or number. Your selected record, if any, is kept until you choose a different one.'
+            : fromCustomer() ? 'There are no records in this selection for Jordan Lee. Try another connection.'
+            : 'Try another connection or choose an existing customer directly.');
+      }
+      syncSummary();
+    }
+    function render() {
+      const name = documentName(), customerBranch = state.branch === 'customer';
+      $('page-title').textContent = `Create ${name}`;
+      document.title = `Create ${name} / Intake prototype / SalesMora`;
+      $('estimate-nav').removeAttribute('aria-current'); $('invoice-nav').removeAttribute('aria-current');
+      $(`${name}-nav`).setAttribute('aria-current', 'page');
+      $('customer-context').hidden = !fromCustomer();
+      $('picker').hidden = !state.branch;
+      $('record-types').hidden = customerBranch;
+      if (customerBranch) {
+        $('record-panel').removeAttribute('role'); $('record-panel').removeAttribute('aria-labelledby'); $('record-panel').removeAttribute('tabindex');
+      } else {
+        $('record-panel').setAttribute('role', 'tabpanel');
+        $('record-panel').setAttribute('aria-labelledby', `${state.recordType}-tab`);
+        $('record-panel').tabIndex = 0;
+      }
+      document.querySelectorAll('#record-types [role=tab]').forEach(tab => {
+        const selected = tab.dataset.type === state.recordType;
+        tab.setAttribute('aria-selected', String(selected)); tab.tabIndex = selected ? 0 : -1;
+      });
+      $('picker-title').textContent = customerBranch ? 'Who is this for?' : 'Connect to existing work';
+      $('picker-help').textContent = customerBranch ? `Choose an existing customer. No Lead or Job will be created for this ${name}.`
+        : `The selected ${state.recordType === 'job' ? 'Job' : 'Lead'} supplies the customer and service context. You can review document details next.`;
+      $('search-label').textContent = customerBranch ? 'Search customers' : `Search ${state.recordType === 'job' ? 'Jobs' : 'Leads'}`;
+      $('record-search').placeholder = customerBranch ? 'Name, email or address' : 'Number, project or customer';
+      $('results-label').textContent = customerBranch ? 'Available customers' : `Available ${state.recordType === 'job' ? 'Jobs' : 'Leads'}`;
+      renderResults();
+    }
+    function resetIntake() {
+      $('intake-form').reset();
+      state.branch = ''; state.recordType = 'job'; state.selectedId = '';
+      render();
+    }
+    document.querySelectorAll('input[name=connection]').forEach((input) => input.addEventListener('change', () => {
+      state.branch = input.value; state.selectedId = ''; $('record-search').value = '';
+      if (state.branch === 'customer' && fromCustomer() && $('preview-state').value === 'ready') state.selectedId = 'jordan';
+      render();
+    }));
+    const tabs = [...document.querySelectorAll('#record-types [role=tab]')];
+    tabs.forEach((tab, index) => {
+      tab.addEventListener('click', () => {
+        state.recordType = tab.dataset.type; state.selectedId = ''; $('record-search').value = ''; render();
+      });
+      tab.addEventListener('keydown', event => {
+        const target = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft'
+          ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
+        if (target !== null) { event.preventDefault(); tabs[target].focus(); }
+      });
+    });
+    $('document-type').addEventListener('change', render);
+    $('entry-point').addEventListener('change', resetIntake);
+    $('preview-state').addEventListener('change', () => { state.selectedId = ''; render(); });
+    $('record-search').addEventListener('input', renderResults);
+    $('retry').addEventListener('click', () => { $('preview-state').value = 'ready'; render(); });
+    $('reset').addEventListener('click', resetIntake);
+    $('start-over').addEventListener('click', () => { resetIntake(); document.querySelector('input[name=connection]').focus(); });
+    $('handoff').addEventListener('keydown', (event) => {
+      if (event.key === 'Escape') { event.preventDefault(); $('handoff').close(); }
+    });
+    $('intake-form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const customer = selectionCustomer(), record = selectedRecord();
+      if (!customer || !record) { syncSummary(); return; }
+      $('handoff-title').textContent = `Continue to ${documentName()} details`;
+      $('handoff-details').replaceChildren();
+      for (const [label, value] of [
+        ['Document', documentName() === 'invoice' ? 'Invoice Draft / Not created' : 'Estimate Draft / Not created'],
+        ['Connection', state.branch === 'customer' ? 'Customer only / No Job or Lead' : `${record.number} / ${record.title}`],
+        ['Customer', customer.name], ['Contact', customer.email], ['Service address', customer.address]
+      ]) {
+        const term = document.createElement('dt'), detail = document.createElement('dd');
+        term.textContent = label; detail.textContent = value; $('handoff-details').append(term, detail);
+      }
+      $('handoff').showModal();
+    });
+    render();
+  </script>
+</body>
+</html>

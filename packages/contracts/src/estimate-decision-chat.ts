@@ -58,7 +58,7 @@ const review = z.object({
     catch (error) { if (error instanceof RangeError) return false; throw error; }
   }),
   canDecide: z.boolean(), canCorrectDecision: z.boolean(),
-  parent: z.object({ type: z.enum(["lead", "job"]), id: z.uuid(), version: z.number().int().positive() }).strict(),
+  parent: z.object({ type: z.enum(["lead", "job", "customer"]), id: z.uuid(), version: z.number().int().positive() }).strict(),
 }).strict();
 const value = z.object({
   estimateId: z.uuid(), expectedVersion: z.number().int().positive(),

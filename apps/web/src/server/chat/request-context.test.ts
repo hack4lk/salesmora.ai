@@ -103,4 +103,15 @@ describe('one admitted authority for the complete answer', () => {
     });
     expect(queries).toHaveLength(0);
   });
+  it('retains all invoice read IDs when later reads find another invoice or no result', async () => {
+    const turn = makeTurn();
+    const second = '00000000-0000-4000-8000-000000000002';
+    await withChatRequest({ authority, turn, sessionId: 'fictional-session' }, async () => {
+      stageAdmittedChatTurn(identity, id, { invoiceReadEvidence: { ids: [id] } });
+      stageAdmittedChatTurn(identity, id, { invoiceReadEvidence: { ids: [second, id] } });
+      stageAdmittedChatTurn(identity, id, { invoiceReadEvidence: { ids: [] } });
+      expect(turn.invoiceReadEvidence).toEqual({ ids: [id, second] });
+      expect(admittedChatRequest(identity, id)?.staged?.invoiceReadEvidence).toEqual(turn.invoiceReadEvidence);
+    });
+  });
 });

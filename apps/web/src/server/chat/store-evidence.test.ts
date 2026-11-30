@@ -186,6 +186,15 @@ describe('consolidated turn admission', () => {
     expect(queries.some(query => query.sql.includes('accepted_turn AS'))).toBe(false);
     await expect(acceptTurn(identity, { ...request, message: 'Changed question.' })).rejects.toBeInstanceOf(ChatConflictError);
   });
+
+  it('reauthorizes inherited evidence before replaying an answer', async () => {
+    const inherited = { ...storedTurn(), requestHash: createHash('sha256').update(JSON.stringify(request)).digest('hex'),
+      historyEvidence: [sourceId] };
+    previous = inherited;
+    mocks.historical.mockResolvedValue(false);
+    await expect(acceptTurn(identity, request)).rejects.toBeInstanceOf(AuthorizationAccessError);
+    expect(mocks.historical).toHaveBeenCalledOnce();
+  });
 });
 
 const cases = [

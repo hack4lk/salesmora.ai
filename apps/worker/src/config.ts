@@ -17,11 +17,11 @@ export interface WorkerConfiguration {
   databaseURL: string;
   queueName: string;
   connection: { host: string; port: number; username?: string; password?: string; db?: number; tls?: { servername: string }; connectTimeout?: number };
-  tasks?: 'all' | 'retention' | 'gmail';
+  tasks?: 'all' | 'retention' | 'gmail' | 'invoice';
 }
-function workerTasks(value?: string): 'all' | 'retention' | 'gmail' {
+function workerTasks(value?: string): 'all' | 'retention' | 'gmail' | 'invoice' {
   if (value === undefined || value === 'all') return 'all';
-  if (value === 'retention' || value === 'gmail') return value;
+  if (value === 'retention' || value === 'gmail' || value === 'invoice') return value;
   throw Error('Invalid worker tasks');
 }
 function serviceURL(value: string | undefined, protocols: string[]) {
@@ -38,6 +38,7 @@ export function productionConfiguration(env: NodeJS.ProcessEnv, args: readonly s
   const database = serviceURL(env.DATABASE_URL, ['postgres:', 'postgresql:']);
   if (!database.pathname || database.pathname === '/' || database.pathname.endsWith('_test')) throw Error('Invalid production worker database');
   const tasks = workerTasks(env.WORKER_TASKS);
+  if (tasks === 'invoice') throw Error('The isolated invoice worker is local development only');
   if (tasks === 'gmail') return { databaseURL: env.DATABASE_URL!, tasks, queueName: '', connection: { host: '', port: 0 } };
   const redis = serviceURL(env.REDIS_URL, ['redis:', 'rediss:']);
   if (redis.search || !/^\/(?:\d+)?$/.test(redis.pathname || '/') || (redis.port && Number(redis.port) < 1)) throw Error('Invalid worker Redis configuration');
@@ -59,7 +60,8 @@ export function workerConfiguration(): WorkerConfiguration {
   // A long-running test worker connects as the runtime role; one-off scripts keep the owner URL.
   const isTest = process.argv.includes('--test');
   let databaseURL = isTest ? process.env.TEST_APP_DATABASE_URL || local.databaseURL : local.databaseURL;
-  if (!isTest && (process.env.ADMIN_WORKSPACE_EXPORTS_ENABLED === 'true' || process.env.WORKER_TASKS === 'gmail')) {
+  if ((!isTest && (process.env.ADMIN_WORKSPACE_EXPORTS_ENABLED === 'true' ||
+      process.env.WORKER_TASKS === 'gmail')) || process.env.WORKER_TASKS === 'invoice') {
     const workerPassword = process.env.DB_WORKER_PASSWORD;
     if (!workerPassword) throw Error('DB_WORKER_PASSWORD is required for this local worker task.');
     const workerURL = new URL(databaseURL);

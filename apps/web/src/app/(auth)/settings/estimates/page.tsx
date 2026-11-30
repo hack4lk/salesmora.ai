@@ -63,7 +63,7 @@ export default async function EstimateSettingsPageRoute({
     workspaceName={workspace.businessName}
     user={{ name: session.user.name, email: session.user.email, role: context.membership.role }}
     onSignOut={signOut}
-    authorizedPages={workspaceNavigationPages(context)}
+    authorizedPages={await workspaceNavigationPages(context)}
     billingAvailable={capabilities.billing}
     jobNotificationsAvailable={capabilities.jobNotifications}
     permissionsAvailable={capabilities.permissions}

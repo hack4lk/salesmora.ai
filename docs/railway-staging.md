@@ -223,3 +223,40 @@ The user requested enabling staging email for testing. Web `589ba322-c154-4466-9
 ## Public Lead Capture hosting preparation — November 1, 2026
 
 The user selected `forms-staging.salesmora.ai` first, reserving `forms.salesmora.ai` for production. The [4f rollout proposal](lead-capture-integration-step-4f-rollout.md) prepares a small forms gateway, trusted-edge handling, additive variables, migration review and live verification. Read-only Railway plans show no baseline changes and only gateway creation in the candidate; nothing has been applied. Existing web/worker deployments, domains, variables, database and storage remain unchanged. Publication remains disabled.
+
+
+## Invoice and reporting staging release — December 2, 2026
+
+The frozen invoice/reporting source snapshot contained 4,295 files (about 39
+MB). Its sorted SHA-256 manifest digest is
+`e14173f850046142f7a0f51a0f1676ed661f3a2a66bb11185f8e0d159f8e9a28`.
+Web deployment `f4f79a37-32ff-4d38-b5f9-1ff43702e382` and worker deployment
+`5d4312af-84d7-4756-9aa8-6706a7c1a986` both reached SUCCESS. The web pre-deploy
+runner reported `Migrations complete (deployment)`. The deployed source and
+live ledger agree on all 25 migration files, with no missing or unknown
+entries; there was no reset, rebuild, or rollback. The web image needed a 4 GiB
+Node heap during compilation only; runtime memory configuration is unchanged.
+
+Invoice and reports are explicitly enabled by server-side staging gates.
+Invoice sharing and email runtime flags are enabled in staging, and the shared
+`invoice.sharing.enabled` flag has `enabled=true` and `defaultEnabled=false`.
+Invoice permission grants are present for Owner/Admin and absent for Field in
+the three existing workspaces. The worker is `ready` in retention-only mode;
+its status check showed no waiting or failed jobs in the inspected queues.
+The configured email provider is Resend, but no invoice email was sent and no
+real invoice or customer flow was exercised.
+
+Post-deployment HTTPS checks returned 200 for `/api/health` and `/login`;
+health returns `Cache-Control: no-store`. Unauthenticated `/reports` redirects
+to `/login` (307). A synthetic nonexistent token returned 404 from
+`/api/public/invoices/{token}`; `/i/{token}` returned the public page shell
+(200), whose customer data loads client-side. These checks do not establish an
+authenticated invoice/report workflow or provider-backed invoice delivery.
+
+Before migration, a custom-format backup was created on the existing staging
+PostgreSQL volume at
+`/var/lib/postgresql/data/release-backups/before-invoice-cutover-20261202.dump`
+(mode 600, 756,540 bytes). It was restored successfully into a disposable
+database and verified; the scratch database was dropped. This is a same-volume
+backup, not off-volume disaster recovery. No production service, database, or
+infrastructure was changed.

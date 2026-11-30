@@ -24,7 +24,7 @@ export const estimateArchiveCardData = {
   },
   source: "Estimate",
   reference: (number: string, revision: number) => `${number} \u00b7 Revision ${revision}`,
-  parent: { lead: "Linked Lead", job: "Linked Job" },
+  parent: { lead: "Linked Lead", job: "Linked Job", customer: "Linked Customer" },
   recipient: "Prepared for",
   notSpecified: "Not specified",
   status: "Reviewed status",

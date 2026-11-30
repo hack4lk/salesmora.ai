@@ -1,0 +1,370 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F4F8FC">
+  <title>Invoice reporting | SalesMora prototype</title>
+  <style>
+    @font-face { font-family: "Source Sans 3"; src: url("../apps/web/public/fonts/source-sans-3/source-sans-3-variable.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
+    :root { font-family: "Source Sans 3", "Segoe UI", Arial, sans-serif; color: #23384D; background: #F4F8FC; --blue: #3B6FA5; --line: #E2EAF1; --muted: #64778A; }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; font-size: 16px; line-height: 1.625; }
+    button, input, select { font: inherit; color: inherit; }
+    button, a, select { cursor: pointer; }
+    button, input, select { min-height: 44px; border: 1px solid #64778A; border-radius: 10px; background: white; }
+    button { padding: 8px 16px; font-weight: 600; }
+    input, select { width: 100%; padding: 8px 12px; }
+    button:hover { background: #F4F8FC; }
+    button:disabled { cursor: not-allowed; color: var(--muted); background: #E2EAF1; border-color: #E2EAF1; }
+    .primary { background: var(--blue); border-color: var(--blue); color: white; }
+    .primary:hover { background: #315C8A; }
+    a { color: var(--blue); }
+    :focus-visible { outline: 3px solid #8DB5D5; outline-offset: 3px; }
+    .skip { position: absolute; top: -100px; left: 16px; padding: 12px; background: white; z-index: 3; }
+    .skip:focus { top: 8px; }
+    header { background: white; border-bottom: 1px solid var(--line); padding: 16px 24px; display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .logo { width: 224px; height: auto; max-width: 100%; }
+    .badge { display: inline-block; font-size: 14px; padding: 4px 12px; border-radius: 24px; background: #E8F5F0; }
+    .app { display: grid; grid-template-columns: 224px minmax(0, 1fr); min-height: calc(100vh - 88px); }
+    aside { padding: 24px 16px; background: white; border-right: 1px solid var(--line); }
+    .workspace { border: 1px solid var(--line); border-radius: 12px; padding: 16px; margin-bottom: 24px; }
+    .workspace strong, .workspace small { display: block; }
+    .workspace small { color: var(--muted); font-size: 14px; }
+    aside nav { display: grid; gap: 8px; }
+    .nav-link { display: block; padding: 12px 16px; border-radius: 12px; text-decoration: none; }
+    .nav-link.active { background: #EDF3F9; font-weight: 600; }
+    .nav-label { padding: 8px 16px; color: var(--muted); }
+    main { min-width: 0; width: 100%; max-width: 1440px; margin: auto; padding: 32px; align-self: start; }
+    h1 { font-size: 34px; line-height: 1.25; letter-spacing: -.025em; margin: 0 0 8px; font-weight: 600; }
+    h2 { font-size: 22px; line-height: 1.3; margin: 0; font-weight: 600; }
+    p { margin: 0 0 12px; }
+    .muted, .hint { color: var(--muted); }
+    .hint, small { font-size: 14px; }
+    .notice { padding: 16px; border-left: 4px solid #7CCBB7; background: white; margin-bottom: 24px; }
+    .notice p { margin: 0; }
+    .review { margin-bottom: 24px; border: 1px dashed #64778A; border-radius: 12px; padding: 16px; }
+    .review summary { cursor: pointer; min-height: 44px; font-weight: 600; }
+    .review-controls { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 12px; }
+    .review-controls label { display: grid; gap: 4px; min-width: 190px; }
+    .heading-row, .toolbar, .tabs { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .heading-row { margin-bottom: 20px; }
+    .toolbar { padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: white; margin-bottom: 20px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(150px, 220px)); gap: 12px; }
+    label { display: grid; gap: 4px; font-weight: 600; }
+    .tab-list { display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px; margin: 0 0 20px; border-bottom: 1px solid var(--line); }
+    .tab-list button { flex: 0 0 auto; border: 0; border-bottom: 3px solid transparent; border-radius: 8px 8px 0 0; background: transparent; }
+    .tab-list button[aria-selected="true"] { border-bottom-color: var(--blue); color: #23384D; background: #EDF3F9; }
+    .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .metric { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: white; }
+    .metric strong { display: block; font-size: 28px; line-height: 1.3; margin: 8px 0; overflow-wrap: anywhere; }
+    .metric .count { color: var(--blue); }
+    .basis { padding: 14px 16px; border-radius: 12px; background: #EDF3F9; margin-bottom: 20px; }
+    .basis p { margin: 0; }
+    .section { padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: white; margin-bottom: 20px; }
+    .section-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+    .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+    table { border-collapse: collapse; width: 100%; text-align: left; }
+    th { font-size: 14px; background: #F4F8FC; font-weight: 600; }
+    th, td { padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    td { white-space: nowrap; }
+    caption { text-align: left; padding: 12px 14px; font-size: 14px; color: var(--muted); }
+    .detail { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 12px; }
+    .detail summary { min-height: 44px; cursor: pointer; font-weight: 600; }
+    .state { text-align: center; padding: 36px 16px; border: 1px dashed var(--line); border-radius: 12px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    dialog { border: 1px solid var(--line); border-radius: 16px; padding: 24px; width: min(520px, calc(100% - 32px)); max-height: calc(100vh - 32px); overflow: auto; color: #23384D; }
+    dialog::backdrop { background: #23384D88; }
+    @media (max-width: 899px) { .app { grid-template-columns: minmax(0, 1fr); } aside { padding: 12px 24px; border-right: 0; border-bottom: 1px solid var(--line); } .workspace, .nav-label { display: none; } aside nav { display: flex; flex-wrap: wrap; } }
+    @media (max-width: 599px) { main { padding: 24px 16px; } header { padding: 16px; } h1 { font-size: 29px; } .metrics, .fields { grid-template-columns: minmax(0, 1fr); } .toolbar { align-items: stretch; } .toolbar > *, .fields, .actions button { width: 100%; } .section { padding: 16px; } }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to invoice reports</a>
+  <header>
+    <img class="logo" src="../branding/assets/salesmora-logo.svg" alt="SalesMora.ai">
+    <span class="badge">Reporting prototype</span>
+  </header>
+  <div class="app">
+    <aside>
+      <div class="workspace"><strong>Example Services</strong><small>Fictional review workspace</small></div>
+      <nav aria-label="Workspace">
+        <span class="nav-label">Workspace navigation</span>
+        <a class="nav-link active" href="#reports" aria-current="page">Reports</a>
+        <a class="nav-link" href="prototype-screen-44-reporting-flow.html">Report area overview</a>
+      </nav>
+    </aside>
+    <main id="main">
+      <details class="review">
+        <summary>Prototype review controls / not part of the application</summary>
+        <p>Fictional rows only. This static prototype saves no data, calls no API, and does not determine report permissions or final CSV behavior. The proposed invoiced view excludes invoices that are currently void and shows their count/value separately; this is a current-survivor report, not a historical ledger. Please review this definition.</p>
+        <div class="review-controls">
+          <label for="result-state">Preview state
+            <select id="result-state">
+              <option value="ready">Available sample rows</option>
+              <option value="empty">Empty authorized result</option>
+              <option value="loading">Loading</option>
+              <option value="error">Temporary error</option>
+              <option value="denied">Unavailable under current access</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      <div class="notice"><p><strong>Static review prototype.</strong> Sample snapshot: November 28, 2026 at 11:00, Europe/Warsaw. Values are fictional and not financial records.</p></div>
+      <div class="heading-row">
+        <div><h1>Invoice reporting</h1><p class="muted">Issued invoices and manually recorded payments, separate from estimate commitments.</p></div>
+        <button class="primary" id="download" type="button">Preview CSV</button>
+      </div>
+      <div class="toolbar" id="period-controls">
+        <div class="fields">
+          <label for="from">Period from<input id="from" type="date" value="2026-11-01"></label>
+          <label for="to">Period to<input id="to" type="date" value="2026-11-28"></label>
+        </div>
+        <div>
+          <strong>Workspace-local date range</strong>
+          <p class="hint muted" id="date-caption">November 1–28, 2026 · both dates included</p>
+        </div>
+      </div>
+      <div class="toolbar" id="snapshot-controls" hidden>
+        <div><strong>Current snapshot</strong><p class="hint muted">Outstanding and overdue views are independent of the selected report period.</p></div>
+        <strong>November 28, 2026 at 11:00 · Europe/Warsaw</strong>
+      </div>
+      <div class="tab-list" role="tablist" aria-label="Invoice report views">
+        <button type="button" role="tab" id="tab-invoiced" aria-controls="report-panel" aria-selected="true" data-view="invoiced">Invoiced</button>
+        <button type="button" role="tab" id="tab-outstanding" aria-controls="report-panel" aria-selected="false" tabindex="-1" data-view="outstanding">Outstanding</button>
+        <button type="button" role="tab" id="tab-overdue" aria-controls="report-panel" aria-selected="false" tabindex="-1" data-view="overdue">Overdue</button>
+        <button type="button" role="tab" id="tab-paid" aria-controls="report-panel" aria-selected="false" tabindex="-1" data-view="paid">Manually paid</button>
+      </div>
+      <div id="report-panel" role="tabpanel" aria-labelledby="tab-invoiced" tabindex="0">
+        <div class="basis" id="basis"><p>Issue date in selected workspace-local period. Current voids are excluded from issued totals; this report is not a historical ledger.</p></div>
+        <div class="metrics" id="metrics"></div>
+        <section class="section" aria-labelledby="evidence-heading">
+          <div class="section-heading"><div><h2 id="evidence-heading">Supporting invoices</h2><p class="hint muted" id="evidence-description">Rows supporting the displayed count and amount.</p></div>
+            <div class="actions"><button type="button" id="previous" disabled>Previous</button><button type="button" id="next" disabled>Next</button></div>
+          </div>
+          <div id="evidence"></div>
+          <details class="detail" id="void-details">
+            <summary>Voided invoices excluded from current issued totals (1)</summary>
+            <p><strong>INV-1044 · Deck repairs</strong> · $2,450.00 · Issued Nov 12 · Voided Nov 21</p>
+            <p class="hint muted">Shown separately for reconciliation. This does not reconstruct historical totals as they appeared on an earlier date.</p>
+          </details>
+        </section>
+      </div>
+      <p class="hint muted">Estimate decisions, invoice issuance and manually recorded payments are distinct measures; they are not combined into a revenue total.</p>
+    </main>
+  </div>
+  <dialog id="record-dialog" aria-labelledby="record-heading">
+    <h2 id="record-heading">Fictional supporting record</h2>
+    <div id="record-content"></div>
+    <form method="dialog"><button class="primary">Close</button></form>
+  </dialog>
+  <script>
+    const reportViews = {
+      invoiced: {
+        title: "Invoiced",
+        basis: "Issue date in selected workspace-local period. Current voids are excluded from issued totals; this report is not a historical ledger.",
+        metrics: [
+          ["Issued invoices", "3", "Count of surviving issued invoices in the selected issue-date period."],
+          ["Invoiced value", "$6,250.00", "Frozen customer totals at issuance. Not revenue or collected cash."],
+          ["Currently void", "1 · $2,450.00 excluded", "Issued in the selected period but void now; shown separately, not subtracted from history."]
+        ],
+        rows: [
+          ["INV-1048", "Hall renovation", "Jordan Lee", "Nov 25, 2026", "Unpaid", "$3,800.00"],
+          ["INV-1047", "Kitchen repair", "Morgan Lee", "Nov 18, 2026", "Paid", "$1,950.00"],
+          ["INV-1046", "Door replacement", "Elena Ruiz", "Nov 8, 2026", "Overdue", "$500.00"]
+        ],
+        headers: ["Invoice", "Work", "Customer", "Issued", "Current status", "Issued total"],
+        description: "Current, non-void issued invoices whose issue date falls in the selected period."
+      },
+      outstanding: {
+        title: "Outstanding",
+        basis: "Current issued invoices with a balance due, as of Nov 28, 2026 at 11:00 Europe/Warsaw. Independent of the selected issue-date period.",
+        metrics: [
+          ["Invoices outstanding", "2", "Current unpaid and overdue issued invoices."],
+          ["Full amount due", "$4,300.00", "Full issued totals for invoices without a current recorded payment."],
+          ["As of", "Nov 28, 2026", "Snapshot date uses workspace-local time."]
+        ],
+        rows: [
+          ["INV-1048", "Hall renovation", "Jordan Lee", "Nov 25, 2026", "Unpaid", "$3,800.00"],
+          ["INV-1046", "Door replacement", "Elena Ruiz", "Nov 8, 2026", "Overdue", "$500.00"]
+        ],
+        headers: ["Invoice", "Work", "Customer", "Issued", "Current status", "Full amount due"],
+        description: "Current non-void invoices with no active recorded full payment."
+      },
+      overdue: {
+        title: "Overdue",
+        basis: "Outstanding invoices whose due date is before Nov 28, 2026 in the workspace timezone. Independent of the selected issue-date period.",
+        metrics: [
+          ["Invoices overdue", "1", "Overdue subset of current outstanding invoices."],
+          ["Full amount overdue", "$500.00", "Full amount due; no partial payments are modeled."],
+          ["As of", "Nov 28, 2026", "Due-date cutoff uses workspace-local today."]
+        ],
+        rows: [
+          ["INV-1046", "Door replacement", "Elena Ruiz", "Nov 8, 2026", "Nov 20, 2026", "$500.00"]
+        ],
+        headers: ["Invoice", "Work", "Customer", "Issued", "Due date", "Full amount overdue"],
+        description: "Outstanding invoices with a due date before workspace-local today."
+      },
+      paid: {
+        title: "Manually paid",
+        basis: "Effective payment date in selected workspace-local period. Only currently valid, non-reversed staff payment records are counted.",
+        metrics: [
+          ["Invoices manually paid", "2", "Full-payment records currently active."],
+          ["Recorded payments", "$4,150.00", "Not processor-verified settlement, recognized revenue or profit."],
+          ["Payment date", "Selected period", "Reversals change current valid-payment reporting; they do not erase event history."]
+        ],
+        rows: [
+          ["INV-1047", "Kitchen repair", "Morgan Lee", "Nov 27, 2026", "Ava Morgan", "$1,950.00"],
+          ["INV-1041", "Fence repair", "Jordan Lee", "Nov 12, 2026", "Ava Morgan", "$2,200.00"]
+        ],
+        headers: ["Invoice", "Work", "Customer", "Payment date", "Recorded by", "Full payment"],
+        description: "Currently valid full-payment records by effective payment date."
+      }
+    };
+    const metrics = document.querySelector("#metrics");
+    const evidence = document.querySelector("#evidence");
+    const basis = document.querySelector("#basis");
+    const panel = document.querySelector("#report-panel");
+    const evidenceHeading = document.querySelector("#evidence-heading");
+    const evidenceDescription = document.querySelector("#evidence-description");
+    const voidDetails = document.querySelector("#void-details");
+    const periodControls = document.querySelector("#period-controls");
+    const snapshotControls = document.querySelector("#snapshot-controls");
+    const dialog = document.querySelector("#record-dialog");
+    let activeView = "invoiced";
+    function render(view) {
+      activeView = view;
+      const report = reportViews[view];
+      const periodBased = view === "invoiced" || view === "paid";
+      periodControls.hidden = !periodBased;
+      snapshotControls.hidden = periodBased;
+      document.querySelectorAll('[role="tab"]').forEach(tab => {
+        const selected = tab.dataset.view === view;
+        tab.setAttribute("aria-selected", String(selected));
+        tab.tabIndex = selected ? 0 : -1;
+      });
+      panel.setAttribute("aria-labelledby", `tab-${view}`);
+      basis.innerHTML = `<p>${report.basis}</p>`;
+      metrics.replaceChildren(...report.metrics.map(([label, value, note]) => {
+        const article = document.createElement("article");
+        article.className = "metric";
+        const heading = document.createElement("span");
+        heading.textContent = label;
+        const strong = document.createElement("strong");
+        strong.textContent = value;
+        if (label.includes("invoices") || label.includes("Invoices")) strong.className = "count";
+        const description = document.createElement("p");
+        description.className = "hint muted";
+        description.textContent = note;
+        article.append(heading, strong, description);
+        return article;
+      }));
+      evidenceHeading.textContent = `${report.title} evidence`;
+      evidenceDescription.textContent = report.description;
+      voidDetails.hidden = view !== "invoiced";
+      const table = document.createElement("table");
+      const caption = document.createElement("caption");
+      caption.textContent = `${report.rows.length} fictional supporting records`;
+      const thead = document.createElement("thead");
+      const headingRow = document.createElement("tr");
+      report.headers.forEach(label => {
+        const th = document.createElement("th");
+        th.scope = "col";
+        th.textContent = label;
+        headingRow.append(th);
+      });
+      thead.append(headingRow);
+      const tbody = document.createElement("tbody");
+      report.rows.forEach(row => {
+        const tr = document.createElement("tr");
+        row.forEach((value, index) => {
+          const td = document.createElement("td");
+          if (index === 0) {
+            const button = document.createElement("button");
+            button.type = "button";
+            button.className = "record-link";
+            button.textContent = value;
+            button.addEventListener("click", () => {
+              document.querySelector("#record-content").textContent = `${value} · ${row[1]} · ${row[2]}`;
+              dialog.showModal();
+            });
+            td.append(button);
+          } else {
+            td.textContent = value;
+          }
+          tr.append(td);
+        });
+        tbody.append(tr);
+      });
+      table.append(caption, thead, tbody);
+      evidence.replaceChildren();
+      const wrap = document.createElement("div");
+      wrap.className = "table-wrap";
+      wrap.append(table);
+      evidence.append(wrap);
+      document.querySelector("#previous").disabled = true;
+      document.querySelector("#next").disabled = true;
+    }
+    document.querySelectorAll('[role="tab"]').forEach(tab => {
+      tab.addEventListener("click", () => render(tab.dataset.view));
+      tab.addEventListener("keydown", event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const tabs = [...document.querySelectorAll('[role="tab"]')];
+        const index = tabs.indexOf(tab);
+        const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+        tabs[next].focus();
+        render(tabs[next].dataset.view);
+      });
+    });
+    const resultState = document.querySelector("#result-state");
+    resultState.addEventListener("change", () => {
+      if (resultState.value === "ready") {
+        render(activeView);
+        return;
+      }
+      const message = {
+        empty: "No matching records",
+        loading: "Loading report evidence…",
+        error: "Report data could not be loaded. Try again.",
+        denied: "Invoice reports are unavailable under this access."
+      }[resultState.value];
+      metrics.replaceChildren();
+      evidence.replaceChildren();
+      const state = document.createElement("div");
+      state.className = "state";
+      state.setAttribute("role", resultState.value === "error" || resultState.value === "denied" ? "alert" : "status");
+      const text = document.createElement("p");
+      text.textContent = message;
+      state.append(text);
+      if (resultState.value === "error") {
+        const retry = document.createElement("button");
+        retry.type = "button";
+        retry.className = "primary";
+        retry.textContent = "Try again";
+        retry.addEventListener("click", () => { resultState.value = "ready"; render(activeView); });
+        state.append(retry);
+      }
+      evidence.append(state);
+    });
+    ["from", "to"].forEach(id => document.querySelector(`#${id}`).addEventListener("change", () => {
+      const from = document.querySelector("#from").value;
+      const to = document.querySelector("#to").value;
+      document.querySelector("#date-caption").textContent = `${from} to ${to} · both dates included`;
+    }));
+    document.querySelector("#download").addEventListener("click", () => {
+      const report = reportViews[activeView];
+      const rows = [report.headers, ...report.rows];
+      const csv = rows.map(row => row.map(value => `"${String(value).replaceAll('"', '""')}"`).join(",")).join("\r\n");
+      const anchor = document.createElement("a");
+      anchor.href = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+      anchor.download = `fictional-${activeView}-invoice-report.csv`;
+      anchor.click();
+      URL.revokeObjectURL(anchor.href);
+    });
+    render(activeView);
+  </script>
+</body>
+</html>

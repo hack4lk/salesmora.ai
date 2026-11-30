@@ -9,6 +9,7 @@ export type ReportAreaCatalogItem = {
   label: string;
   description: string;
   modeLabel: string;
+  direct?: boolean;
   /** Counts are current-user/workspace configuration counts, never result counts. */
   access:
     | { allowed: true; templateCount: number }
@@ -127,17 +128,17 @@ export function ReportAreaCatalog({
                     <SeafoamButton
                       size={14}
                       className="ml-auto shrink-0"
-                      label={copy.templates}
-                      aria-label={copy.action(area.label)}
+                      label={area.direct ? "Open report" : copy.templates}
+                      aria-label={area.direct ? `Open report: ${area.label}` : copy.action(area.label)}
                       disabled={pending || !area.access.allowed}
                       onClick={() => open(area)}
                     />
                   </div>
-                  <p className="m-0 text-sm text-muted wrap-anywhere">
+                  {(!area.direct || !area.access.allowed) && <p className="m-0 text-sm text-muted wrap-anywhere">
                     {area.access.allowed
                       ? copy.count(area.access.templateCount)
                       : area.access.reason}
-                  </p>
+                  </p>}
                 </article>
               ))}
             </div>

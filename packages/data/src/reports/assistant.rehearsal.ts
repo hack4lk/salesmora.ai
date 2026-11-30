@@ -17,6 +17,9 @@ import { readLeadReportInTransaction } from './leads';
 import { readJobLifecycleReportInTransaction } from './job-lifecycle';
 import { readJobCompletionReportInTransaction } from './job-completion';
 import { readJobWorkloadReportInTransaction } from './jobs';
+import { createInvoiceDraft } from '../invoices/drafts';
+import { readInvoiceForAssistant, invoiceChatReadEvidenceAllowed } from '../invoices/assistant-read';
+import { issueInvoice, readInvoiceIssuanceReview } from '../invoices/issuance';
 
 process.loadEnvFile(fileURLToPath(new URL('../../../../.env.local', import.meta.url)));
 const connection = process.env.TEST_DATABASE_URL;
@@ -99,6 +102,7 @@ try {
     assert.equal(new Set(examples.map(example => example.query.view)).size, 21);
     await check('all 25 configurations / 21 views dispatch to native readers with exact query and template parity', async () => {
       for (const selection of examples) {
+        if (selection.area === 'invoices') throw new Error('Invoice reports do not use report templates.');
         const native = await read(explicit(selection));
         assert.equal(native.area, selection.area);
         assert.deepEqual(native.read.query, selection.query);
@@ -121,6 +125,99 @@ try {
           ? { from: today, to: addCalendarDays(today, 6) } : period);
         else assert.equal(area, 'team');
       }
+    });
+    await check('invoice assistant reports require current invoice scope and preserve financial authorization', async () => {
+      const request = { request: { mode: 'default', area: 'invoices', period: null } };
+      const result = await read(request);
+      assert.equal(result.area, 'invoices');
+      if (result.area !== 'invoices') throw new Error('Expected invoice report.');
+      assert.equal(result.read.query.view, 'invoiced');
+      assert.equal(result.read.canReadMoney, true);
+      const redacted = await read(request, identity, enabled.filter(value => value !== 'reports.financial.read'));
+      if (redacted.area !== 'invoices') throw new Error('Expected invoice report.');
+      assert.equal(redacted.read.canReadMoney, false);
+      await assert.rejects(read(request, identity, enabled.filter(value => value !== 'invoices.read')), AuthorizationAccessError);
+      const snapshot = await readReportSnapshotForAssistant(trx, identity, enabled, request, undefined, new AbortController().signal);
+      const current = await read({ request: { mode: 'current_report' } }, identity, enabled,
+        { selection: snapshot.binding.selection, period: { preset: 'last30days' } });
+      assert.deepEqual(current.read.query, snapshot.native.read.query);
+      await withWorkspaceAuthorization(trx, identity, enabled, false, async (transaction, authority) => {
+        assert.equal(await reportAssistantEvidenceAllowed(transaction, authority, [snapshot.binding]), true);
+        const revoked = { ...authority, enabledPermissions: authority.enabledPermissions.filter(value => value !== 'invoices.read') };
+        assert.equal(await reportAssistantEvidenceAllowed(transaction, revoked, [snapshot.binding]), false);
+        const revokedFinancial = { ...authority, enabledPermissions: authority.enabledPermissions.filter(value => value !== 'reports.financial.read') };
+        assert.equal(await reportAssistantEvidenceAllowed(transaction, revokedFinancial, [snapshot.binding]), false);
+      });
+      await check('individual invoice reads omit private fields and reauthorize captured invoice evidence', async () => {
+        const customerId = randomUUID();
+        await trx('customers').insert({ id: customerId, workspaceId, name: 'Fictional customer', type: 'person',
+          companyName: '', email: '', phone: '', location: '', internalNotes: '' });
+        await trx('workspaceEstimateSettings').insert({ workspaceId, businessName: 'Fixture business',
+          address: '123 Main St', phone: '555-0100', replyToEmail: 'office@example.test', requireServiceAddress: false });
+        const invoice = await createInvoiceDraft(trx, identity, enabled, { workspaceId, customerId,
+          parentType: 'customer', parentId: customerId, submissionId: randomUUID(), values: {
+            details: { name: 'Assistant invoice', recipientName: 'Private recipient', recipientEmail: '', serviceAddress: '', ownerId: owner },
+            items: [{ description: 'Repair', quantity: '1', unitPrice: '10', taxable: false, included: false }],
+            totals: { discount: { type: 'none' }, taxRate: '0' },
+            terms: { message: '', paymentTerms: '', termsNote: '', issueDate: '', dueDate: '9999-12-31' },
+            scope: '', internalNotes: 'PRIVATE_INVOICE_NOTE', paymentLink: 'https://example.test/pay',
+          } });
+        await withWorkspaceAuthorization(trx, identity, enabled, false, async (transaction, authority) => {
+          const result = await readInvoiceForAssistant(transaction, authority, invoice.id);
+          assert.deepEqual(result, { id: invoice.id, number: null, name: 'Assistant invoice', status: 'draft',
+            delivery: 'notSent', dueDate: '9999-12-31', totalCents: 1000 });
+          assert(!JSON.stringify(result).includes('PRIVATE_'));
+          assert(!JSON.stringify(result).includes('example.test'));
+          assert(!JSON.stringify(result).includes('Private recipient'));
+          assert.equal(await readInvoiceForAssistant(transaction, authority, randomUUID()), null);
+          const evidence = { ids: [invoice.id] };
+          assert.equal(await invoiceChatReadEvidenceAllowed(transaction, authority, evidence), true);
+          const revoked = { ...authority, enabledPermissions: authority.enabledPermissions.filter(value => value !== 'invoices.read') };
+          assert.equal(await invoiceChatReadEvidenceAllowed(transaction, revoked, evidence), false);
+          await assert.rejects(readInvoiceForAssistant(transaction, revoked, invoice.id), AuthorizationAccessError);
+          assert.equal(await invoiceChatReadEvidenceAllowed(transaction, authority, { ids: [randomUUID()] }), false);
+        });
+        const query = { workspaceId, invoiceId: invoice.id };
+        const review = await readInvoiceIssuanceReview(trx, identity, enabled, query);
+        assert(review.canIssue && review.reviewHash);
+        const issued = await issueInvoice(trx, identity, enabled, { ...query, expectedVersion: review.version,
+          reviewHash: review.reviewHash, submissionId: randomUUID() });
+        await withWorkspaceAuthorization(trx, identity, enabled, false, async (transaction, authority) => {
+          const result = await readInvoiceForAssistant(transaction, authority, issued.number);
+          assert.equal(result?.id, invoice.id);
+          assert.equal(result?.number, issued.number);
+          assert.equal(result?.status, 'unpaid');
+          assert.equal(result?.totalCents, 1000);
+          assert(!JSON.stringify(result).includes('PRIVATE_'));
+        });
+        const rollbackDefault = new Error('Rollback changed default workspace.');
+        await assert.rejects(trx.transaction(async other => {
+          const otherId = randomUUID();
+          await other('workspaces').insert({ id: otherId, ownerId: outsider, businessName: 'Earlier workspace',
+            businessType: 'test', postalCode: '', serviceRange: '', timezone: 'UTC',
+            createdAt: other.raw("CURRENT_TIMESTAMP - interval '1 day'") });
+          await other('workspaceMemberships').insert({ workspaceId: otherId, userId: owner, role: 'field' });
+          await withWorkspaceAuthorization(other, identity, enabled, false, async (transaction, authority) => {
+            assert.equal(await invoiceChatReadEvidenceAllowed(transaction, authority, { ids: [invoice.id] }), false);
+            await assert.rejects(readInvoiceForAssistant(transaction, authority, invoice.id), AuthorizationAccessError);
+          });
+          throw rollbackDefault;
+        }), error => error === rollbackDefault);
+      });
+      const rollbackWorkspace = new Error('Rollback other default workspace.');
+      await assert.rejects(trx.transaction(async other => {
+        const otherId = randomUUID();
+        await other('workspaces').insert({ id: otherId, ownerId: outsider, businessName: 'Earlier workspace',
+          businessType: 'test', postalCode: '', serviceRange: '', timezone: 'UTC',
+          createdAt: other.raw("CURRENT_TIMESTAMP - interval '1 day'") });
+        await other('workspaceMemberships').insert({ workspaceId: otherId, userId: owner, role: 'field' });
+        await assert.rejects(readReportForAssistant(other, identity, enabled, request, undefined, new AbortController().signal),
+          AuthorizationAccessError);
+        await withWorkspaceAuthorization(other, identity, enabled, false, async (transaction, authority) => {
+          assert.equal(await reportAssistantEvidenceAllowed(transaction, authority, [snapshot.binding]), false);
+        });
+        throw rollbackWorkspace;
+      }), error => error === rollbackWorkspace);
     });
     await check('Overview aggregates match full native Lead and Job readers for workspace and assigned access', async () => {
       const fixtureRollback = new Error('Rollback aggregate parity fixtures.');

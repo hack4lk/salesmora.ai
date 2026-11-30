@@ -9,6 +9,7 @@ import {
   type EstimateExportPreview,
   type EstimateExportRequest,
   type PermissionId,
+  type EstimateParentType,
 } from "@salesmora/contracts";
 import { resolveAuthorizedCollectionScope } from "@salesmora/domain";
 import {
@@ -172,7 +173,7 @@ type ExportRow = {
   name: string;
   status: string;
   customerName: string;
-  parentType: "lead" | "job";
+  parentType: EstimateParentType;
   parentId: string;
   ownerName: string | null;
   totalCents: number | string | null;
@@ -306,7 +307,7 @@ export async function createEstimateCSVExport(
           trx.raw(
             `COALESCE(c.name, l.name, j."customerName", '') AS "customerName"`,
           ),
-          trx.raw(`COALESCE(e."leadId", e."jobId")::text AS "parentId"`),
+          trx.raw(`COALESCE(e."leadId", e."jobId", e."customerId")::text AS "parentId"`),
           trx.raw(
             `to_char(e."validUntil", 'YYYY-MM-DD') AS "validUntil"`,
           ),

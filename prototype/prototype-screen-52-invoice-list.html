@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8fc">
+  <title>Invoice list prototype · SalesMora</title>
+  <style>
+    :root{font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;color:#23384d;background:#f4f8fc;--ink:#23384d;--muted:#52677b;--primary:#3b6fa5;--line:#e2eaf1;--seafoam:#b2e9db}
+    *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}a{color:var(--primary)}button,input,select,a{outline-offset:3px}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--primary)}
+    .skip{position:absolute;top:-100px;left:16px;z-index:5;background:white;padding:12px}.skip:focus{top:12px}
+    .review-bar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px;background:#e7eff7;border-bottom:1px solid #c6d8e8;font-size:14px}.review-bar p{margin:4px 0 0;color:var(--muted)}.review-controls{display:flex;flex-wrap:wrap;gap:12px;margin-left:auto}.review-controls label{display:grid;gap:4px;font-size:12px;font-weight:600}.review-controls select{min-height:44px;padding:10px 12px;border:1px solid #a7bccf;border-radius:10px;background:white;color:var(--ink)}
+    .app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:calc(100vh - 100px)}.sidebar{display:flex;flex-direction:column;gap:24px;padding:28px 16px;background:white;border-right:1px solid var(--line)}.wordmark{font-size:24px;font-weight:700;letter-spacing:-1px;text-decoration:none;color:var(--ink)}.wordmark span{color:var(--primary)}.workspace{padding:12px;border:1px solid var(--line);border-radius:12px;font-size:14px}.workspace small,.sidebar-foot small{display:block;color:var(--muted);margin-top:5px}.nav{display:grid;gap:4px}.nav a{display:flex;align-items:center;min-height:44px;padding:10px 14px;text-decoration:none;color:var(--muted);border-radius:10px;font-size:14px;font-weight:600}.nav a:hover{background:#f4f8fc}.nav a[aria-current]{background:#d4f3e9;color:var(--ink)}.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:20px;font-size:14px}
+    main{min-width:0;padding:36px 40px 48px}.content{max-width:1280px;margin:auto}.page-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:24px}h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.025em}h2{font-size:20px;font-weight:600}p{line-height:1.55}.subtitle{margin:8px 0 0;color:var(--muted);font-size:15px}.button{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:10px 16px;border:1px solid #b8cad9;border-radius:12px;background:white;color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}.button:hover{background:#edf4fa}.button.primary{background:linear-gradient(110deg,#d4f3e9,#b2e9db);border-color:#9dd6c8}
+    .panel{min-width:0;padding:24px;border:1px solid var(--line);border-radius:16px;background:white}.panel h2{margin:0}.panel-intro{margin:4px 0 0;color:var(--muted);font-size:14px}.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 0;border-bottom:1px solid var(--line)}.tab{min-height:44px;padding:10px 14px;border:0;border-bottom:3px solid transparent;background:transparent;color:var(--muted);font-weight:600}.tab[aria-selected="true"]{border-bottom-color:var(--primary);color:var(--ink)}.tab:hover{background:#f4f8fc}
+    .toolbar{display:flex;flex-wrap:wrap;gap:12px;margin:20px 0}.field{display:grid;gap:6px;min-width:0}.field label{font-size:14px;font-weight:600}.field.search{flex:1 1 260px}.field select,.field input{min-width:0;min-height:44px;padding:10px 12px;border:1px solid #a7bccf;border-radius:10px;color:var(--ink);background:white}.field input{width:100%}.count,.footer-note{margin:0 0 12px;color:var(--muted);font-size:14px}
+    .table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px}.table{width:100%;border-collapse:collapse}.table th,.table td{padding:14px 16px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle;font-size:14px}.table th{background:#f4f8fc;color:var(--muted);font-size:13px;font-weight:600}.table tbody tr:last-child td{border-bottom:0}.name{display:block;font-weight:600;color:var(--ink)}.hint{display:block;margin-top:3px;color:var(--muted);font-size:13px}.badge{display:inline-block;padding:4px 10px;border-radius:20px;background:#edf4fa;color:#345a7a;font-size:13px;font-weight:600}.badge.overdue{background:#fff1e7;color:#87410c}.badge.paid{background:#e2f5ed;color:#1c6248}.amount{font-variant-numeric:tabular-nums;white-space:nowrap}.empty{padding:24px 12px;text-align:center}.empty h3{margin:0;font-size:18px}.empty p{color:var(--muted)}.footer-note{margin:16px 0 0;font-size:13px}
+    @media(max-width:900px){main{padding:28px 24px}.table-wrap{overflow:visible}.table,.table tbody,.table tr,.table td{display:block;width:100%}.table thead{display:none}.table tr{padding:16px;border-bottom:1px solid var(--line)}.table tr:last-child{border-bottom:0}.table td{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:7px 0;border:0;text-align:right}.table td::before{content:attr(data-label);color:var(--muted);font-weight:600;text-align:left}.table td:first-child{display:block;text-align:left}.table td:first-child::before{content:none}}
+    @media(max-width:750px){.app{display:block}.sidebar{padding:16px;border-right:0;border-bottom:1px solid var(--line);gap:12px}.workspace,.sidebar-foot{display:none}.nav{display:flex;gap:4px;flex-wrap:wrap}.nav a{min-height:40px;padding:8px 12px}.review-bar{padding:12px 16px}.review-controls{margin-left:0;width:100%}.review-controls label{flex:1;min-width:130px}main{padding:24px 16px 40px}.panel{padding:20px}.page-heading{flex-direction:column}h1{font-size:28px}}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to invoices</a>
+  <header class="review-bar" aria-label="Prototype review controls">
+    <div><strong>Tabbed invoice list / Review prototype</strong><p>Fictional data. Nothing is saved, issued, sent or paid.</p></div>
+    <div class="review-controls"><label for="review-state">Review state
+      <select id="review-state"><option value="ready">Invoices available</option><option value="empty">No invoices yet</option><option value="loading">Loading</option><option value="error">Load failure</option><option value="readonly">Read only</option><option value="denied">Access unavailable</option></select>
+    </label></div>
+  </header>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="wordmark" href="prototype-screen-45-home-review.html">Sales<span>Mora</span></a>
+      <div class="workspace"><strong>Harbor Home Services</strong><small>Sample workspace</small></div>
+      <nav class="nav" aria-label="Workspace navigation">
+        <a href="prototype-screen-45-home-review.html">Home</a><a href="prototype-screen-05-leads.html">Leads</a><a href="prototype-screen-08-customers.html">Customers</a><a href="prototype-screen-34-estimates.html">Estimates</a><a href="prototype-screen-52-invoice-list.html" aria-current="page">Invoices</a><a href="prototype-screen-09-jobs.html">Jobs</a><a href="prototype-screen-30-scheduling-calendar.html">Calendar</a><a href="prototype-screen-13-reports.html">Reports</a>
+      </nav>
+      <div class="sidebar-foot"><strong>Ava Morgan</strong><small>Owner / Prototype</small></div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <div class="content">
+        <header class="page-heading"><div><h1>Invoices</h1><p class="subtitle">Find drafts and follow issued invoices through delivery and payment.</p></div>
+          <a class="button primary" id="create" href="prototype-screen-48-invoice-details.html">Create invoice</a></header>
+        <section class="panel" aria-labelledby="list-heading">
+          <h2 id="list-heading">Invoice list</h2>
+          <div id="list-content">
+            <div class="tabs" role="tablist" aria-label="Invoice views">
+              <button class="tab" type="button" role="tab" id="tab-all" aria-controls="invoice-panel" aria-selected="true" tabindex="0" data-view="all">All</button>
+              <button class="tab" type="button" role="tab" id="tab-drafts" aria-controls="invoice-panel" aria-selected="false" tabindex="-1" data-view="drafts">Drafts</button>
+              <button class="tab" type="button" role="tab" id="tab-sent" aria-controls="invoice-panel" aria-selected="false" tabindex="-1" data-view="sent">Sent</button>
+              <button class="tab" type="button" role="tab" id="tab-unpaid" aria-controls="invoice-panel" aria-selected="false" tabindex="-1" data-view="unpaid">Unpaid</button>
+              <button class="tab" type="button" role="tab" id="tab-paid" aria-controls="invoice-panel" aria-selected="false" tabindex="-1" data-view="paid">Paid</button>
+            </div>
+            <div role="tabpanel" id="invoice-panel" aria-labelledby="tab-all" tabindex="0">
+              <div class="toolbar">
+                <div class="field search"><label for="search">Search invoices</label><input id="search" type="search" placeholder="Search invoice or customer" autocomplete="off"></div>
+                <div class="field"><label for="parent">Linked to</label><select id="parent"><option value="all">All records</option><option value="customer">Customer</option><option value="job">Job</option><option value="lead">Lead</option></select></div>
+              </div>
+              <p class="count" id="count" role="status"></p>
+              <div class="table-wrap" id="table-wrap"><table class="table"><thead><tr><th scope="col">Invoice</th><th scope="col">Customer</th><th scope="col">Linked record</th><th scope="col">Response</th><th scope="col">Payment</th><th scope="col">Email</th><th scope="col">Total</th><th scope="col">Due</th><th scope="col">Action</th></tr></thead><tbody id="rows"></tbody></table></div>
+              <div class="empty" id="no-results" hidden><h3>No matching invoices</h3><p>Try a different view, search or linked-record filter.</p><button class="button" type="button" id="clear">Clear search and filters</button></div>
+              <p class="footer-note" id="open-feedback" role="status"></p>
+            </div>
+          </div>
+          <div class="empty" id="empty" hidden><h3>No invoices yet</h3><p>Start an invoice for an existing customer, Job or Lead.</p></div>
+          <div class="empty" id="loading" role="status" hidden><p>Loading invoices...</p></div>
+          <div class="empty" id="error" role="alert" hidden><h3>Invoices could not be loaded</h3><p>Try again. Your view and filters will be kept.</p><button class="button" type="button" id="retry">Try again</button></div>
+          <div class="empty" id="denied" role="alert" hidden><h3>Invoices are unavailable</h3><p>You do not have access to invoices in this workspace.</p></div>
+          <p class="footer-note">Prototype only: statuses, dates and amounts are examples. Zero-total issued invoices require no payment and are not marked Paid.</p>
+        </section>
+      </div>
+    </main>
+  </div>
+  <script>
+    const records = [
+      {name:"Kitchen remodel",number:null,customer:"Jordan Lee",parent:"job",related:"Job · J-1048",response:"Not published",payment:"Draft",email:"Not sent",total:"$8,655.56",due:"Not set"},
+      {name:"Cabinet refinishing",number:"INV-0001",customer:"Morgan Lee",parent:"lead",related:"Lead · LD-2084",response:"Accepted",payment:"Unpaid",email:"Sent",total:"$1,360.94",due:"Dec 20, 2026"},
+      {name:"Maintenance visit",number:"INV-0002",customer:"Elena Ruiz",parent:"customer",related:"Customer",response:"Declined",payment:"Overdue",email:"Sent",total:"$420.00",due:"Nov 10, 2026"},
+      {name:"Exterior repairs",number:"INV-0003",customer:"Alex Chen",parent:"job",related:"Job · J-1049",response:"Awaiting response",payment:"Unpaid",email:"Not sent",total:"$740.00",due:"Dec 30, 2026"},
+      {name:"Garden service",number:"INV-0004",customer:"Taylor Reed",parent:"customer",related:"Customer",response:"Accepted",payment:"Paid",email:"Sent",total:"$300.00",due:"Nov 25, 2026"},
+      {name:"Courtesy visit",number:"INV-0005",customer:"Sam Diaz",parent:"customer",related:"Customer",response:"Awaiting response",payment:"No payment required",email:"Not sent",total:"$0.00",due:"Dec 5, 2026"},
+    ];
+    const state = document.querySelector("#review-state"), search = document.querySelector("#search"), parent = document.querySelector("#parent");
+    const rows = document.querySelector("#rows"), count = document.querySelector("#count"), table = document.querySelector("#table-wrap");
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+    let view = "all";
+    function selectView(next) {
+      view = next.dataset.view;
+      for (const tab of tabs) { const selected = tab === next; tab.setAttribute("aria-selected", String(selected)); tab.tabIndex = selected ? 0 : -1; }
+      document.querySelector("#invoice-panel").setAttribute("aria-labelledby", next.id);
+      render();
+    }
+    for (const tab of tabs) {
+      tab.addEventListener("click", () => selectView(tab));
+      tab.addEventListener("keydown", event => {
+        const index = tabs.indexOf(tab);
+        const target = event.key === "ArrowRight" ? tabs[(index + 1) % tabs.length]
+          : event.key === "ArrowLeft" ? tabs[(index + tabs.length - 1) % tabs.length]
+            : event.key === "Home" ? tabs[0] : event.key === "End" ? tabs[tabs.length - 1] : null;
+        if (target) { event.preventDefault(); target.focus(); selectView(target); }
+      });
+    }
+    function render() {
+      const current = state.value, showList = current === "ready" || current === "readonly";
+      document.querySelector("#create").hidden = current === "readonly" || current === "denied";
+      for (const id of ["empty","loading","error","denied"]) document.querySelector(`#${id}`).hidden = current !== id;
+      document.querySelector("#list-content").hidden = !showList;
+      if (!showList) return;
+      const query = search.value.trim().toLowerCase();
+      const matching = records.filter(record => {
+        const inView = view === "all" || (view === "drafts" && record.payment === "Draft") ||
+          (view === "sent" && record.email === "Sent") ||
+          (view === "unpaid" && (record.payment === "Unpaid" || record.payment === "Overdue")) ||
+          (view === "paid" && record.payment === "Paid");
+        return inView && `${record.name} ${record.customer} ${record.number || ""}`.toLowerCase().includes(query) &&
+          (parent.value === "all" || parent.value === record.parent);
+      });
+      count.textContent = `${matching.length} ${matching.length === 1 ? "invoice" : "invoices"}`;
+      rows.replaceChildren();
+      for (const record of matching) {
+        const row = document.createElement("tr");
+        const cells = [
+          ["Invoice", `<span><span class="name">${record.name}</span><span class="hint">${record.number || "Number assigned when issued"}</span></span>`],
+          ["Customer", record.customer], ["Linked record", record.related],
+          ["Response", `<span class="badge">${record.response}</span>`],
+          ["Payment", `<span class="badge ${record.payment.toLowerCase()}">${record.payment}</span>`],
+          ["Email", `<span class="badge">${record.email}</span>`], ["Total", record.total], ["Due", record.due],
+          ["Action", `<button class="button" type="button" aria-label="Open ${record.name}">Open</button>`],
+        ];
+        for (const [label, value] of cells) {
+          const cell = document.createElement("td"); cell.dataset.label = label; cell.innerHTML = value;
+          if (label === "Total") cell.className = "amount";
+          if (label === "Action") cell.querySelector("button").addEventListener("click", () => {
+            document.querySelector("#open-feedback").textContent = `Prototype only: ${record.name} would open here.`;
+          });
+          row.append(cell);
+        }
+        rows.append(row);
+      }
+      table.hidden = matching.length === 0;
+      document.querySelector("#no-results").hidden = matching.length !== 0;
+    }
+    state.addEventListener("change", render); search.addEventListener("input", render); parent.addEventListener("change", render);
+    document.querySelector("#clear").addEventListener("click", () => { search.value = ""; parent.value = "all"; render(); search.focus(); });
+    document.querySelector("#retry").addEventListener("click", () => { state.value = "ready"; render(); });
+    render();
+  </script>
+</body>
+</html>

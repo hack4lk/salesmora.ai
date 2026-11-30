@@ -22,7 +22,7 @@ export type ReportEvidenceRow = {
 };
 export type ReportEvidenceTableProps = {
   viewLabel: string;
-  contextLabel: string;
+  contextLabel?: string;
   /** Put detailed projection context in the header help instead of a visible paragraph. */
   contextInTooltip?: boolean;
   columns: readonly ReportEvidenceColumn[];
@@ -120,11 +120,11 @@ export function ReportEvidenceTable({
               </p>
               <HelpTooltip
                 label={copy.exportHelpLabel}
-                paragraphs={contextInTooltip ? [contextLabel, copy.exportHelp] : [copy.exportHelp]}
+                paragraphs={contextInTooltip && contextLabel ? [contextLabel, copy.exportHelp] : [copy.exportHelp]}
               />
             </div>
           </div>
-          {!contextInTooltip && (
+          {!contextInTooltip && contextLabel && (
             <p className="m-0 text-sm text-muted wrap-anywhere">{contextLabel}</p>
           )}
         </div>

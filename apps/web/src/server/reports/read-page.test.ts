@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ session: vi.fn(), workspace: vi.fn(), context: vi.fn(), reports: vi.fn(), authorize: vi.fn(), authorized: vi.fn(), templates: vi.fn(),
+const mocks = vi.hoisted(() => ({ session: vi.fn(), workspace: vi.fn(), defaultWorkspace: vi.fn(), context: vi.fn(), reports: vi.fn(), invoiceScope: vi.fn(), authorize: vi.fn(), authorized: vi.fn(), templates: vi.fn(),
   selectedSource: vi.fn(), selectedOverview: vi.fn(), selectedTeam: vi.fn(), selectedEstimates: vi.fn(), selectedActivity: vi.fn(), selectedFinancial: vi.fn(), chat: vi.fn(),
-  initialFinancial: vi.fn(), selectedLead: vi.fn(), selectedJob: vi.fn(), selectedCalendar: vi.fn(), initial: vi.fn(), initialSource: vi.fn(), initialOverview: vi.fn(), initialCalendar: vi.fn(), initialJobs: vi.fn(), initialTeam: vi.fn(), initialEstimates: vi.fn(), initialActivity: vi.fn(), capabilities: vi.fn(),
+  initialFinancial: vi.fn(), initialInvoice: vi.fn(), selectedInvoice: vi.fn(), selectedLead: vi.fn(), selectedJob: vi.fn(), selectedCalendar: vi.fn(), initial: vi.fn(), initialSource: vi.fn(), initialOverview: vi.fn(), initialCalendar: vi.fn(), initialJobs: vi.fn(), initialTeam: vi.fn(), initialEstimates: vi.fn(), initialActivity: vi.fn(), capabilities: vi.fn(),
   notFound: vi.fn(() => { throw new Error('NOT_FOUND'); }), redirect: vi.fn((url: string) => { throw new Error(`REDIRECT:${url}`); }) }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({ notFound: mocks.notFound, redirect: mocks.redirect }));
@@ -9,7 +9,7 @@ vi.mock('next/headers', () => ({ headers: vi.fn() }));
 vi.mock('../auth/session', () => ({ getSession: mocks.session }));
 vi.mock('../chat/config', () => ({ workspaceChatAvailable: mocks.chat }));
 vi.mock('../auth/auth', () => ({ auth: { api: { signOut: vi.fn() } } }));
-vi.mock('../workspaces/store', () => ({ findWorkspace: mocks.workspace }));
+vi.mock('../workspaces/store', () => ({ findWorkspace: mocks.workspace, findWorkspaceRecord: mocks.defaultWorkspace }));
 vi.mock('../authorization/permissions', () => ({ workspaceAuthorization: mocks.context, authorizedWorkspace: mocks.authorized, workspaceCapabilities: mocks.capabilities, workspaceNavigationPages: vi.fn() }));
 vi.mock('@salesmora/data', async original => ({ ...await original<typeof import('@salesmora/data')>(), listReportTemplatesInTransaction: mocks.templates }));
 vi.mock('./store', () => ({ workspaceLeadReport: mocks.selectedLead, workspaceJobReport: mocks.selectedJob, workspaceCalendarReport: mocks.selectedCalendar,
@@ -20,9 +20,10 @@ vi.mock('./store', () => ({ workspaceLeadReport: mocks.selectedLead, workspaceJo
   initialWorkspaceLeadReport: mocks.initial, initialWorkspaceLeadSourceReport: mocks.initialSource,
   initialWorkspaceBusinessOverview: mocks.initialOverview, initialWorkspaceCalendarReport: mocks.initialCalendar,
   initialWorkspaceJobReport: mocks.initialJobs, initialWorkspaceTeamReport: mocks.initialTeam,
-  initialWorkspaceEstimateReport: mocks.initialEstimates, initialWorkspaceActivityReport: mocks.initialActivity }));
+  initialWorkspaceEstimateReport: mocks.initialEstimates, initialWorkspaceActivityReport: mocks.initialActivity,
+  initialWorkspaceInvoiceReport: mocks.initialInvoice, workspaceInvoiceReport: mocks.selectedInvoice }));
 vi.mock('@salesmora/domain', async original => ({ ...await original<typeof import('@salesmora/domain')>(), resolveAuthorizedCollectionScope: mocks.reports,
-  authorize: mocks.authorize }));
+  resolveInvoiceReportScope: mocks.invoiceScope, authorize: mocks.authorize }));
 vi.mock('../../features/workspace/workspace-shell/workspace-shell', () => ({ WorkspaceShell: vi.fn() }));
 vi.mock('../../features/reports/lead-report-workspace/lead-report-route', () => ({ LeadReportRoute: vi.fn() }));
 vi.mock('../../features/reports/lead-source-report/lead-source-route', () => ({ LeadSourceRoute: vi.fn() }));
@@ -33,7 +34,7 @@ vi.mock('../../features/reports/team-report-workspace/team-report-page', () => (
 vi.mock('../../features/reports/estimate-report-workspace/estimate-report-page', () => ({ EstimateReportRoute: vi.fn() }));
 vi.mock('../../features/reports/activity-report/activity-report-page', () => ({ ActivityReportRoute: vi.fn() }));
 vi.mock('../../features/reports/financial-report/financial-report-page', () => ({ FinancialReportRoute: vi.fn() }));
-import { renderLeadReportsPage, renderSourcesReportsPage, renderBusinessOverviewPage, renderCalendarReportsPage, renderJobReportsPage, renderTeamReportsPage, renderEstimateReportsPage, renderActivityReportsPage, renderFinancialReportsPage, renderReportCatalogPage } from './read-page';
+import { renderLeadReportsPage, renderSourcesReportsPage, renderBusinessOverviewPage, renderCalendarReportsPage, renderJobReportsPage, renderTeamReportsPage, renderEstimateReportsPage, renderActivityReportsPage, renderFinancialReportsPage, renderInvoiceReportsPage, renderReportCatalogPage } from './read-page';
 import { AuthorizationAccessError } from '@salesmora/data';
 import { initialLeadReportQuery, leadReportBackendResponse } from '../../features/reports/lead-report-workspace/lead-report.adapter.fixtures';
 import { initialLeadSourceQuery, sourceReadResponse } from '../../features/reports/lead-source-report/lead-source-read.fixtures';
@@ -49,6 +50,8 @@ const workspaceId = '00000000-0000-4000-8000-000000000001';
 beforeEach(() => { vi.clearAllMocks(); mocks.session.mockResolvedValue({ user: { id: 'session-user' } });
   mocks.workspace.mockResolvedValue({ id: workspaceId }); mocks.context.mockResolvedValue({});
   mocks.reports.mockReturnValue({ allowed: false }); mocks.capabilities.mockReturnValue({ assistant: false });
+  mocks.invoiceScope.mockReturnValue({ allowed: false });
+  mocks.defaultWorkspace.mockResolvedValue({ id: workspaceId, suspendedAt: null });
   mocks.chat.mockResolvedValue(false);
   mocks.authorize.mockReturnValue({ allowed: false });
   mocks.initial.mockResolvedValue(leadReportBackendResponse(initialLeadReportQuery));
@@ -183,10 +186,35 @@ describe('direct Activity report page authorization', () => {
       const page = await renderReportCatalogPage({ workspace: workspaceId });
       expect(mocks.authorized).toHaveBeenCalledWith('session-user', workspaceId, false, expect.any(Function));
       const areas = page.props.children.props.areas;
-      expect(areas).toHaveLength(9);
+      expect(areas).toHaveLength(10);
       expect(areas.find((area: { id: string }) => area.id === 'leads').access).toEqual({ allowed: true, templateCount: 2 });
       expect(areas.find((area: { id: string }) => area.id === 'jobs').access.allowed).toBe(false);
       expect(areas.find((area: { id: string }) => area.id === 'financial').access.allowed).toBe(false);
+      expect(areas.find((area: { id: string }) => area.id === 'invoices')).toMatchObject({ direct: true, access: { allowed: false } });
+    });
+    describe('Invoice report page authorization', () => {
+      it('requires its dedicated workspace-wide scope without requiring Lead or Job access', async () => {
+        mocks.context.mockResolvedValue({ membership: { role: 'owner' } });
+        await expect(renderInvoiceReportsPage({ workspace: workspaceId })).rejects.toThrow('NOT_FOUND');
+        expect(mocks.initialInvoice).not.toHaveBeenCalled();
+        mocks.invoiceScope.mockReturnValue({ allowed: true, scope: 'workspace' });
+        mocks.initialInvoice.mockResolvedValue({ fixture: true });
+        const page = await renderInvoiceReportsPage({ workspace: workspaceId });
+        expect(mocks.initialInvoice).toHaveBeenCalledWith('session-user', workspaceId);
+        expect(page.props.children.props.initial).toEqual({ fixture: true });
+        await expect(renderBusinessOverviewPage({ workspace: workspaceId })).rejects.toThrow('NOT_FOUND');
+      });
+      it('shows the direct invoice card only for the default workspace', async () => {
+        const context = { membership: { role: 'owner' } };
+        mocks.context.mockResolvedValue(context);
+        mocks.invoiceScope.mockReturnValue({ allowed: true, scope: 'workspace' });
+        mocks.authorized.mockImplementation(async (_user, _workspace, _write, callback) => callback({}, context));
+        const page = await renderReportCatalogPage({ workspace: workspaceId });
+        const invoice = page.props.children.props.areas.find((area: { id: string }) => area.id === 'invoices');
+        expect(invoice).toMatchObject({ direct: true, access: { allowed: true } });
+        mocks.defaultWorkspace.mockResolvedValue({ id: '00000000-0000-4000-8000-000000000002', suspendedAt: null });
+        await expect(renderReportCatalogPage({ workspace: workspaceId })).rejects.toThrow('NOT_FOUND');
+      });
     });
   });
   it('allows partial native domain coverage without forcing Lead, Job or financial access', async () => {

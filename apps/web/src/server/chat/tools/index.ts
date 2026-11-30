@@ -15,12 +15,15 @@ import { materialsPropose } from "../materials-actions";
 import { workOrdersPropose } from "../work-orders-actions";
 import type { ChatToolRequestContext } from "./types";
 import { reportsQuery } from "./reports";
+import { invoicesQuery, invoicesPropose } from "./invoices";
 import { executeChatTool, type ChatToolDefinition } from './runner';
 
 /** Keep this explicit and exhaustive: a definition requires a server handler to execute. */
 const handlers = {
   workflows_prepare: { execute: workflowsPrepare },
   reports_query: { execute: reportsQuery },
+  invoices_query: { execute: invoicesQuery },
+  invoices_propose_action: { execute: invoicesPropose },
   lead_capture_query: { execute: captureQuery },
   lead_capture_propose_action: { execute: capturePropose },
   calendar_query: { execute: calendarQuery },
