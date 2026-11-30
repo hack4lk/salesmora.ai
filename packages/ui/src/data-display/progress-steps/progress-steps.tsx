@@ -68,6 +68,7 @@ export function ProgressSteps({
                 >
                   {index + 1}
                 </span>
+                {' '}
                 <span className="wrap-anywhere">{step.label}</span>
               </button>
               {step.id !== currentStep && <span className="sr-only">{isPast ? 'completed' : 'upcoming'}</span>}

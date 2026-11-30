@@ -19,6 +19,8 @@ import {
   estimateChatEvidenceAllowed, readHelpArticle,
   AuthorizationAccessError, readWorkOrders,
   reportAssistantEvidenceAllowed, reportAssistantSnapshotMatches,
+  invoiceChatReadEvidenceAllowed,
+  visibleInvoiceChatVoid, visibleInvoiceChatPayment, visibleInvoiceChatIssue, visibleInvoiceChatSend, visibleInvoiceChatConversion, visibleInvoiceChatDraft,
   visibleEstimateChatDraftDelete,
   readProposalEvidence, type AssistantCapturedRecords, type Knex,
 } from '@salesmora/data';
@@ -46,6 +48,7 @@ export interface HistoricalEvidenceTurn {
   captureResult?: unknown;
   reportSnapshot?: unknown;
   reportEvidence?: unknown;
+  invoiceReadEvidence?: unknown;
   captureSetupEvidence?: unknown;
   captureSourceEvidence?: unknown;
   calendarProposalEvidence?: unknown;
@@ -94,8 +97,8 @@ function collectExplicitRecords(records: RecordSets, value: unknown) {
     ['leadId', 'lead'], ['jobId', 'job'], ['customerId', 'customer'], ['estimateId', 'estimate'],
     ['workOrderId', 'work_order'], ['sourceId', 'capture_source'], ['visitId', 'calendar_visit'],
   ] as const) add(records, kind, row[field]);
-  if (row.type === 'lead' || row.type === 'job' || row.type === 'work_order') add(records, row.type, row.id);
-  if (row.parentType === 'lead' || row.parentType === 'job') add(records, row.parentType, row.parentId);
+  if (row.type === 'lead' || row.type === 'job' || row.type === 'customer' || row.type === 'work_order') add(records, row.type, row.id);
+  if (row.parentType === 'lead' || row.parentType === 'job' || row.parentType === 'customer') add(records, row.parentType, row.parentId);
   if (row.domain === 'lead' || row.domain === 'job' || row.domain === 'customer' || row.domain === 'estimate') {
     add(records, row.domain, row.recordId);
   } else if (row.domain === 'work-order') add(records, 'work_order', row.recordId);
@@ -112,7 +115,7 @@ function collectExplicitRecords(records: RecordSets, value: unknown) {
   }
 }
 
-function collectReportRecords(records: RecordSets, raw: unknown) {
+function collectReportRecords(records: RecordSets, invoices: Set<string>, raw: unknown) {
   const parsed = reportAssistantReadSnapshotSchema.safeParse(raw);
   if (!parsed.success || !reportAssistantSnapshotMatches(parsed.data)) return false;
   const { native } = parsed.data;
@@ -136,6 +139,7 @@ function collectReportRecords(records: RecordSets, raw: unknown) {
       break;
     }
     case 'estimates': native.read.report.rows.forEach(row => add(records, 'estimate', row.recordId)); break;
+    case 'invoices': native.read.report.evidence.rows.forEach(row => invoices.add(row.invoiceId)); break;
     case 'overview':
     case 'activity':
     case 'financial': break;
@@ -189,7 +193,7 @@ async function validateHistoricalEvidence(
 ): Promise<boolean> {
   if (!authorize(authority, { permission: 'assistant.use' }).allowed) return false;
   const owned = { workspaceId: authority.workspaceId, userId: authority.userId, threadId: turn.threadId };
-  const complete = 'leadEvidence' in turn && 'sources' in turn && 'accessHash' in turn &&
+  const complete = 'leadEvidence' in turn && 'sources' in turn && 'accessHash' in turn && 'invoiceReadEvidence' in turn &&
     (!turn.customerStamp || 'customerResult' in turn) && (!turn.estimateStamp || 'estimateResult' in turn) &&
     (!turn.calendarStamp || 'calendarResult' in turn) && (!turn.captureStamp || 'captureResult' in turn);
   const saved = complete
@@ -199,6 +203,7 @@ async function validateHistoricalEvidence(
   const pending = [root], visited = new Map<string, HistoricalEvidenceTurn>();
   const reports = new Map<string, unknown>();
   const records = recordSets();
+  const invoiceIds = new Set<string>();
   const searchTargets = new Set<string>();
   const proposalIds = new Map<string, Set<string>>();
   const familyRefs = new Map<string, Set<string>>();
@@ -217,6 +222,25 @@ async function validateHistoricalEvidence(
       const history = referencesSchema.safeParse(source.historyEvidence ?? []);
       if (!history.success) return false;
       history.data.forEach(id => { if (!visited.has(id)) nextIds.add(id); });
+      if (source.invoiceReadEvidence != null &&
+          !await invoiceChatReadEvidenceAllowed(trx, authority, source.invoiceReadEvidence)) return false;
+      if (source.state === 'completed') {
+        const families = source.proposalFamilies;
+        const presence = Array.isArray(families) ? undefined :
+          proposalPresence?.covers(source.id) ? proposalPresence :
+            await readHistoryProposalPresence(trx, authority, [source.id], new Map([[source.id, families]]), authority);
+        for (const [family, visible] of [
+          ['invoiceVoid', visibleInvoiceChatVoid], ['invoicePayment', visibleInvoiceChatPayment], ['invoiceIssue', visibleInvoiceChatIssue],
+          ['invoiceSend', visibleInvoiceChatSend],
+        ] as const) {
+          const present = Array.isArray(families) ? families.includes(family) : presence?.(source.id, family);
+          if (present && (source.invoiceReadEvidence == null || !await visible(trx, authority, source.id))) return false;
+        }
+        const conversionPresent = Array.isArray(families) ? families.includes('invoiceConversion') : presence?.(source.id, 'invoiceConversion');
+        if (conversionPresent && !await visibleInvoiceChatConversion(trx, authority, source.id)) return false;
+        const draftPresent = Array.isArray(families) ? families.includes('invoiceDraft') : presence?.(source.id, 'invoiceDraft');
+        if (draftPresent && !await visibleInvoiceChatDraft(trx, authority, source.id)) return false;
+      }
       if (source.workOrderReadEvidence) {
         const evidence = object(source.workOrderReadEvidence);
         if (!evidence || !Array.isArray(evidence.ids) || evidence.ids.length > 400 ||
@@ -248,7 +272,7 @@ async function validateHistoricalEvidence(
       if (!evidence.success || !await reportAssistantEvidenceAllowed(trx, authority, evidence.data)) return false;
       if (source.reportSnapshot) {
         const snapshot = reportAssistantReadSnapshotSchema.safeParse(source.reportSnapshot);
-        if (!snapshot.success || !collectReportRecords(records, snapshot.data) ||
+        if (!snapshot.success || !collectReportRecords(records, invoiceIds, snapshot.data) ||
           !evidence.data.some(binding => captureDraftFingerprint(binding) === captureDraftFingerprint(snapshot.data.binding))) return false;
         reports.set(snapshot.data.binding.id, snapshot.data);
       }
@@ -364,6 +388,11 @@ async function validateHistoricalEvidence(
     if (!pending.length && reportIds.size) return false;
   }
   if ([...searchTargets].some(id => !visited.get(id)?.leadSearchSnapshot)) return false;
+  if (invoiceIds.size) {
+    const rows = await trx('invoiceIssuances').where({ workspaceId: authority.workspaceId })
+      .whereIn('invoiceId', [...invoiceIds]).select('invoiceId');
+    if (new Set(rows.map(row => row.invoiceId)).size !== invoiceIds.size) return false;
+  }
   for (const source of visited.values()) {
     const bindings = reportAssistantEvidenceSchema.parse(source.reportEvidence ?? []);
     if (bindings.some(binding => {

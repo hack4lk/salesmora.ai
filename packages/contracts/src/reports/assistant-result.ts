@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { jobDateSchema } from '../job';
 import { reportTemplateAreaSchema } from './template';
 
+export const reportAssistantAreaSchema = z.union([reportTemplateAreaSchema, z.literal('invoices')]);
 const text = z.string().trim().min(1).max(4000);
 const date = jobDateSchema.refine(value => !value.startsWith('0000'));
 const count = z.number().int().nonnegative().refine(Number.isSafeInteger);
@@ -24,7 +25,7 @@ const section = z.object({
 /** Presentation snapshot only; server evidence/query binding belongs to the chat integration. */
 export const reportAssistantResultSchema = z.object({
   id: text,
-  area: reportTemplateAreaSchema,
+  area: reportAssistantAreaSchema,
   timezone: text.refine(value => {
     try { new Intl.DateTimeFormat('en-GB', { timeZone: value }); return true; }
     catch (error) { if (!(error instanceof RangeError)) throw error; return false; }

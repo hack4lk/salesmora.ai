@@ -5,7 +5,7 @@ import { chatTurnRequestSchema, chatHistoryResponseSchema, chatStreamEventSchema
   reportAssistantTicket, reportAssistantReadSnapshotSchema, reportTemplateAreas, type ReportAssistantReadSnapshot } from '@salesmora/contracts';
 import { createDatabase, initializeWorkspacePolicy, withWorkspaceAuthorization, AuthorizationAccessError,
   readReportSnapshotForAssistant, reportAssistantEvidenceAllowed, reportAssistantSnapshotMatches,
-  ReportAssistantStaleError, ReportAssistantLimitError } from '@salesmora/data';
+  ReportAssistantLimitError } from '@salesmora/data';
 import type { Knex } from '@salesmora/data';
 
 process.loadEnvFile(fileURLToPath(new URL('../../../../../.env.local', import.meta.url)));
@@ -79,6 +79,16 @@ try {
           (transaction, context) => reportAssistantEvidenceAllowed(transaction, context, [result.binding])));
       }
     });
+    await check('invoice reporting produces a bound ticket, current snapshot and exact navigation', async () => {
+      const result = await readReportSnapshotForAssistant(trx, identity, enabled,
+        { request: { mode: 'default', area: 'invoices', period: null } }, undefined, new AbortController().signal);
+      assert.equal(reportAssistantTicket(result.binding).area, 'invoices');
+      const presentation = reportResultResponse(result);
+      assert.equal(presentation.snapshot.result.area, 'invoices');
+      assert(reportHref(presentation.snapshot.selection).startsWith('/reports/invoices?'));
+      assert(await withWorkspaceAuthorization(trx, identity, enabled, false,
+        (transaction, context) => reportAssistantEvidenceAllowed(transaction, context, [result.binding])));
+    });
     await check('all 25 configurations / 21 native views project exact selections, totals and timestamps into cards', async () => {
       for (const example of reportSelectionExamples) {
         const query: Record<string, unknown> = { ...example.query };
@@ -100,54 +110,48 @@ try {
         }
       }
     });
-    await check('a mutation between fingerprint and native read cannot acquire a valid snapshot', async () => {
-      const undo = new Error('Rollback capture race.');
+    await check('ordinary edits preserve saved evidence while fresh reads capture current facts', async () => {
+      const undo = new Error('Rollback report edit.');
       await assert.rejects(trx.transaction(async nested => {
         globals.workspaceDatabase = nested;
-        let mutation: Promise<number> | undefined;
-        const changeAfterFingerprint = (_response: unknown, query: { sql: string }) => {
-          if (!mutation && query.sql.includes(') report_evidence')) {
-            mutation = nested('leads').where({ id: leadId }).update({ name: 'Raced report label' }).then(count => count);
-          }
-        };
-        nested.on('query-response', changeAfterFingerprint);
-        try {
-          await assert.rejects(read(), ReportAssistantStaleError);
-          assert(mutation);
-          assert.equal(await mutation, 1);
-        } finally {
-          nested.removeListener('query-response', changeAfterFingerprint);
-        }
+        await nested('leads').where({ id: leadId }).update({ name: 'Changed report label' });
+        const fresh = await read();
+        assert(reportAssistantSnapshotMatches(snapshot));
+        assert(reportAssistantSnapshotMatches(fresh));
+        assert(JSON.stringify(snapshot.native).includes('PRIVATE_REPORT_LABEL'));
+        assert(JSON.stringify(fresh.native).includes('Changed report label'));
+        assert(await withWorkspaceAuthorization(nested, identity, enabled, false,
+          (transaction, context) => reportAssistantEvidenceAllowed(transaction, context, [snapshot.binding])));
         throw undo;
       }), error => error === undo);
       globals.workspaceDatabase = trx;
     });
-    await check('fingerprinting participates in cancellation and the exact 14,999/15,000 ms delivery deadline', async () => {
+    await check('native reads honor cancellation and the exact 14,999/15,000 ms delivery deadline', async () => {
       const cancellation = new AbortController();
-      const abortAfterFingerprint = (_response: unknown, query: { sql: string }) => {
-        if (query.sql.includes(') report_evidence')) cancellation.abort(new Error('Cancelled during fingerprint.'));
+      const abortAfterClock = (_response: unknown, query: { sql: string }) => {
+        if (query.sql.includes('to_char(CURRENT_TIMESTAMP AT TIME ZONE timezone')) cancellation.abort(new Error('Cancelled during report read.'));
       };
-      trx.on('query-response', abortAfterFingerprint);
+      trx.on('query-response', abortAfterClock);
       try {
         await assert.rejects(read(cancellation.signal), error => error === cancellation.signal.reason);
       } finally {
-        trx.removeListener('query-response', abortAfterFingerprint);
+        trx.removeListener('query-response', abortAfterClock);
       }
       const now = Date.now;
       for (const duration of [14_999, 15_000]) {
         const start = now();
         let elapsed = 0;
-        const delayAfterFingerprint = (_response: unknown, query: { sql: string }) => {
-          if (query.sql.includes(') report_evidence')) elapsed = duration;
+        const delayAfterClock = (_response: unknown, query: { sql: string }) => {
+          if (query.sql.includes('to_char(CURRENT_TIMESTAMP AT TIME ZONE timezone')) elapsed = duration;
         };
         Date.now = () => start + elapsed;
-        trx.on('query-response', delayAfterFingerprint);
+        trx.on('query-response', delayAfterClock);
         try {
           if (duration === 15_000) await assert.rejects(read(), ReportAssistantLimitError);
           else assert(reportAssistantSnapshotMatches(await read()));
         } finally {
           Date.now = now;
-          trx.removeListener('query-response', delayAfterFingerprint);
+          trx.removeListener('query-response', delayAfterClock);
         }
       }
     });
@@ -236,20 +240,33 @@ try {
         await store.validateTurnEvidence(identity, active.id);
       });
     };
-    await mutationCheck('assignment changes block subsequent deltas, cards, replay and inherited private-history prose',
-      nested => nested('leads').where({ id: leadId }).update({ ownerId: field }));
-    await mutationCheck('permanent deletion invalidates complete population evidence, not just displayed rows',
+    await mutationCheck('permanent deletion invalidates captured record evidence',
       nested => nested('leads').where({ id: leadId }).delete());
     await mutationCheck('monetary revocation invalidates direct and transitive report turns',
       nested => nested('workspaceRolePolicies').where({ workspaceId, role: 'owner', permission: 'workorders.view_costs' }).delete());
     await mutationCheck('Financial gate revocation invalidates report-derived answers',
       nested => nested('workspaceRolePolicies').where({ workspaceId, role: 'owner', permission: 'reports.financial.read' }).delete());
-    await mutationCheck('member label changes invalidate saved snapshots',
-      nested => nested('users').where({ id: field }).update({ name: 'Changed label' }));
-    await mutationCheck('native material changes invalidate conservative all-area report evidence',
-      nested => nested('workOrderMaterials').where({ id: materialId }).update({ costCents: 200 }));
-    await mutationCheck('workspace timezone changes invalidate relative/current snapshot history',
-      nested => nested('workspaces').where({ id: workspaceId }).update({ timezone: 'UTC' }));
+    await check('ordinary edits retain authorized historical report facts and inherited narrative', async () => {
+      for (const mutate of [
+        (nested: Knex.Transaction) => nested('leads').where({ id: leadId }).update({ ownerId: field }),
+        (nested: Knex.Transaction) => nested('users').where({ id: field }).update({ name: 'Changed label' }),
+        (nested: Knex.Transaction) => nested('workOrderMaterials').where({ id: materialId }).update({ costCents: 200 }),
+        (nested: Knex.Transaction) => nested('workspaces').where({ id: workspaceId }).update({ timezone: 'UTC' }),
+      ]) {
+        const undo = new Error('Rollback ordinary edit.');
+        await assert.rejects(trx.transaction(async nested => {
+          globals.workspaceDatabase = nested;
+          await mutate(nested);
+          await store.validateTurnEvidence(identity, active.id);
+          assert.deepEqual(await store.readReportChatSnapshot(identity, turn.id, snapshot.binding.id), snapshot);
+          const history = await store.readThreads(identity, turn.threadId);
+          assert(JSON.stringify(history).includes('PRIVATE_REPORT_NARRATIVE'));
+          assert(JSON.stringify(history).includes('PRIVATE_INHERITED_NARRATIVE'));
+          throw undo;
+        }), error => error === undo);
+        globals.workspaceDatabase = trx;
+      }
+    });
     await check('a real Financial snapshot loses both its saved money and narrative when costs are revoked', async () => {
       const undo = new Error('Rollback Financial revocation.');
       await assert.rejects(trx.transaction(async nested => {

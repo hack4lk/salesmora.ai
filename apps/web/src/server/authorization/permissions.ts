@@ -1,11 +1,34 @@
 import 'server-only';
-import { authorize, canViewGantt, resolveAuthorizedCollectionScope } from '@salesmora/domain';
+import { authorize, canViewGantt, resolveAuthorizedCollectionScope, resolveInvoiceReportScope } from '@salesmora/domain';
 import { isFeatureFlagEnabled, loadWorkspaceAuthorization, withWorkspaceAuthorization, workspaceAuthoritySnapshot, type Knex } from '@salesmora/data';
-import { permissionCatalog, type AuthorizationContext, type PermissionDefinition, type PermissionId } from '@salesmora/contracts';
-import { database } from '../workspaces/store';
+import { type AuthorizationContext, type PermissionId } from '@salesmora/contracts';
+import { database, findWorkspaceRecord } from '../workspaces/store';
 import { configuredEstimateSharingAvailable } from '../estimates/sharing-availability';
+
+function localInvoiceAppAvailable() {
+  const origin = process.env.BETTER_AUTH_URL;
+  if (process.env.NODE_ENV !== 'development' || process.env.INVOICE_APP_ENABLED !== 'true' ||
+      !origin || !URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  return ['http:', 'https:'].includes(url.protocol) &&
+    ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash;
+}
+
+function stagingApplicationAvailable(enabled: string | undefined) {
+  const origin = process.env.BETTER_AUTH_URL;
+  if (enabled !== 'true' || process.env.NODE_ENV !== 'production' ||
+      process.env.RAILWAY_ENVIRONMENT_NAME !== 'staging' || !origin || !URL.canParse(origin)) return false;
+  const url = new URL(origin);
+  return url.protocol === 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+    !url.username && !url.password && url.pathname === '/' && !url.search && !url.hash;
+}
+
+const invoiceAppAvailable = localInvoiceAppAvailable() || stagingApplicationAvailable(process.env.INVOICE_APP_ENABLED);
+const reportsAppAvailable = process.env.NODE_ENV === 'development' || stagingApplicationAvailable(process.env.REPORTS_APP_ENABLED);
+
 // Server-owned implemented surface. Future modules stay disabled even if saved templates grant them.
-export const enabledPermissions: readonly PermissionId[] = ['customers.email.send', 'workflows.publish', 'workflows.read', 'workflows.manage', 'intake.read', 'intake.update', 'intake.approve', 'intake.dismiss', 'leadCapture.pause', 'leadCapture.archive', 'leadCapture.activate', 'leadCapture.read', 'leadCapture.create', 'leadCapture.update', 'calendar.read', 'materials.read', 'materials.propose', 'materials.manage', 'workorders.read', 'workorders.view_prices', 'workorders.view_costs', 'workorders.create', 'workorders.update', 'workorders.schedule.update', 'workorders.issue', 'workorders.progress', 'workorders.complete', 'workorders.reopen', 'workorders.cancel', 'workorders.archive', 'workorders.delete', 'workorders.export', 'jobs.read', 'jobs.create', 'jobs.update', 'jobs.assign', 'jobs.status.update', 'jobs.progress.create', 'jobs.complete', 'jobs.cancel', 'jobs.reopen', 'jobs.schedule.update', 'customers.read', 'customers.related.read', 'customers.create', 'customers.update', 'customers.archive', 'customers.delete', 'customers.export', 'workspace.delete', 'home.access', 'assistant.use', 'leads.read', 'leads.update', 'leads.stage.update', 'leads.archive', 'leads.delete', 'leads.export', 'leads.create', 'leads.assign', 'estimates.read', 'estimates.create', 'estimates.update', 'estimates.delete', 'estimates.void', 'estimates.decide', 'estimates.archive', 'estimates.export', ...(configuredEstimateSharingAvailable() ? ['estimates.send'] as const : []), 'team.invite', 'permissions.read', 'permissions.manage', 'settings.business.read', 'settings.business.update', ...(process.env.NODE_ENV === 'development' ? ['reports.read', 'reports.export', 'reports.financial.read', 'jobs.export'] as const : []), ...(process.env.BILLING_SANDBOX_ENABLED === 'true' ? ['billing.read', 'billing.manage'] as const : [])];
+export const enabledPermissions: readonly PermissionId[] = ['customers.email.send', 'workflows.publish', 'workflows.read', 'workflows.manage', 'intake.read', 'intake.update', 'intake.approve', 'intake.dismiss', 'leadCapture.pause', 'leadCapture.archive', 'leadCapture.activate', 'leadCapture.read', 'leadCapture.create', 'leadCapture.update', 'calendar.read', 'materials.read', 'materials.propose', 'materials.manage', 'workorders.read', 'workorders.view_prices', 'workorders.view_costs', 'workorders.create', 'workorders.update', 'workorders.schedule.update', 'workorders.issue', 'workorders.progress', 'workorders.complete', 'workorders.reopen', 'workorders.cancel', 'workorders.archive', 'workorders.delete', 'workorders.export', 'jobs.read', 'jobs.create', 'jobs.update', 'jobs.assign', 'jobs.status.update', 'jobs.progress.create', 'jobs.complete', 'jobs.cancel', 'jobs.reopen', 'jobs.schedule.update', 'customers.read', 'customers.related.read', 'customers.create', 'customers.update', 'customers.archive', 'customers.delete', 'customers.export', 'workspace.delete', 'home.access', 'assistant.use', 'leads.read', 'leads.update', 'leads.stage.update', 'leads.archive', 'leads.delete', 'leads.export', 'leads.create', 'leads.assign', 'estimates.read', 'estimates.create', 'estimates.update', 'estimates.delete', 'estimates.void', 'estimates.decide', 'estimates.archive', 'estimates.export', ...(configuredEstimateSharingAvailable() ? ['estimates.send'] as const : []), ...(invoiceAppAvailable ? ['invoices.read', 'invoices.create', 'invoices.update', 'invoices.issue', 'invoices.send', 'invoices.paymentRecord', 'invoices.void', 'invoices.decide'] as const : []), 'team.invite', 'permissions.read', 'permissions.manage', 'settings.business.read', 'settings.business.update', ...(reportsAppAvailable ? ['reports.read', 'reports.export', 'reports.financial.read', 'jobs.export'] as const : []), ...(process.env.BILLING_SANDBOX_ENABLED === 'true' ? ['billing.read', 'billing.manage'] as const : [])];
 async function permissionsForWorkspace(workspaceId: string, db = database()) {
   if (!configuredEstimateSharingAvailable()) return enabledPermissions;
   const allowed = await isFeatureFlagEnabled(database(), 'estimate.sharing.enabled', workspaceId,
@@ -49,20 +72,13 @@ export function workspaceCapabilities(context: AuthorizationContext) {
     estimateBusinessSettings: authorize(context, { permission: 'settings.business.read' }).allowed,
   };
 }
-const upcomingNavigation = [
-  { page: 'reports', permissions: ['reports.read'] },
-] as const;
-
-/** Navigation presentation only, using the current validated repository context.
- * Upcoming entries reflect saved grants but remain disabled by WorkspaceShell.availablePages.
- * Never use this projection to authorize routes, data, actions, or assistant tools.
- */
-export function workspaceNavigationPages(context: AuthorizationContext) {
+/** Navigation presentation only; routes and actions reauthorize independently. */
+export async function workspaceNavigationPages(context: AuthorizationContext) {
   const capabilities = workspaceCapabilities(context);
-  const upcoming = upcomingNavigation.filter(item => item.permissions.some(permission => {
-    const definition: PermissionDefinition = permissionCatalog[permission];
-    return definition.reviewed && definition.eligibleRoles.includes(context.membership.role) &&
-      context.policy.grants.some(grant => grant.role === context.membership.role && grant.permission === permission);
-  })).map(item => item.page);
-  return [...(capabilities.readIntake ? ['intake' as const] : []), ...(capabilities.readCaptureSources ? ['campaigns' as const] : []), ...(capabilities.home ? ['home' as const] : []), ...(capabilities.readWorkflows ? ['workflows' as const] : []), ...(capabilities.readLeads ? ['leads' as const] : []), ...(capabilities.readCalendar ? ['calendar' as const] : []), ...(capabilities.readJobs ? ['jobs' as const] : []), ...(capabilities.readWorkOrders ? ['work-orders' as const] : []), ...(capabilities.materials ? ['materials' as const] : []), ...(capabilities.readCustomers ? ['customers' as const] : []), ...(capabilities.readEstimates ? ['estimates' as const] : []), ...(capabilities.estimateBusinessSettings ? ['estimate-settings' as const] : []), ...(capabilities.leadSettings ? ['lead-settings' as const, 'service-settings' as const, 'team-settings' as const] : []), ...upcoming, ...((capabilities.settings || capabilities.billing) ? ['settings' as const] : [])];
+  const invoiceRead = resolveAuthorizedCollectionScope(context, 'invoices.read');
+  const defaultWorkspace = invoiceRead.allowed && invoiceRead.scope === 'workspace'
+    ? await findWorkspaceRecord(context.userId)
+    : undefined;
+  const reports = resolveAuthorizedCollectionScope(context, 'reports.read').allowed || resolveInvoiceReportScope(context).allowed;
+  return [...(capabilities.readIntake ? ['intake' as const] : []), ...(capabilities.readCaptureSources ? ['campaigns' as const] : []), ...(capabilities.home ? ['home' as const] : []), ...(capabilities.readWorkflows ? ['workflows' as const] : []), ...(capabilities.readLeads ? ['leads' as const] : []), ...(capabilities.readCalendar ? ['calendar' as const] : []), ...(capabilities.readJobs ? ['jobs' as const] : []), ...(capabilities.readWorkOrders ? ['work-orders' as const] : []), ...(capabilities.materials ? ['materials' as const] : []), ...(capabilities.readCustomers ? ['customers' as const] : []), ...(capabilities.readEstimates ? ['estimates' as const] : []), ...(defaultWorkspace?.id === context.workspaceId && !defaultWorkspace.suspendedAt ? ['invoices' as const] : []), ...(capabilities.estimateBusinessSettings ? ['estimate-settings' as const] : []), ...(capabilities.leadSettings ? ['lead-settings' as const, 'service-settings' as const, 'team-settings' as const] : []), ...(reports ? ['reports' as const] : []), ...((capabilities.settings || capabilities.billing) ? ['settings' as const] : [])];
 }

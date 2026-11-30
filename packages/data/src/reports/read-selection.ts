@@ -10,10 +10,11 @@ import { readTeamReportWithAuthorityInTransaction } from './team-read';
 import { readEstimateReportWithAuthorityInTransaction } from './estimate-read';
 import { readActivityReportWithAuthorityInTransaction } from './activity-read';
 import { readFinancialReportWithAuthorityInTransaction } from './financial-read';
+import { readInvoiceReportWithAuthorityInTransaction } from './invoice-read';
 
 /** Templates and assistant reads share exact native dispatch and selected-capability checks. */
 export async function readReportSelectionInTransaction(
-  trx: Knex.Transaction, context: AuthorizationContext, raw: ReportSelection,
+  trx: Knex.Transaction, context: AuthorizationContext, raw: ReportSelection, checkActive?: () => void,
 ): Promise<ReportNativeRead> {
   const selection = reportSelectionSchema.parse(raw);
   if (selection.query.workspaceId !== context.workspaceId) throw new AuthorizationAccessError();
@@ -37,6 +38,7 @@ export async function readReportSelectionInTransaction(
       return { area: selection.area, read };
     }
     case 'activity': return { area: selection.area, read: await readActivityReportWithAuthorityInTransaction(trx, context, selection.query) };
+    case 'invoices': return { area: selection.area, read: await readInvoiceReportWithAuthorityInTransaction(trx, context, selection.query, checkActive) };
     case 'financial': {
       const read = await readFinancialReportWithAuthorityInTransaction(trx, context, selection.query);
       if (selection.query.selected === 'materials' ? read.reports.materials.costs.kind === 'unavailable'

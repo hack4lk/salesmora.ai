@@ -9,6 +9,10 @@ import {
   permissionIds,
   estimateChatFilterSchema,
   estimateDraftChatProposeSchema,
+  estimateEditorSeedSchema,
+  estimateListResultSchema,
+  relatedEstimatesResultSchema,
+  estimateReportQuerySchema,
   type EstimateDraftChatView,
   type EstimateDecisionChatInput,
 } from "@salesmora/contracts";
@@ -17,7 +21,7 @@ import { createDatabase } from "../database";
 import { initializeWorkspacePolicy, AuthorizationAccessError } from "../authorization/store";
 import { cleanupStagedEstimateBusinessLogos, readEstimateBusinessLogo, uploadEstimateBusinessLogo } from "./business-profile";
 import { StorageAdapter, type StorageObject } from "../files/storage-adapter";
-import { readEstimates, readEstimatesForChat, readEstimateAgingForChat, readRelatedEstimates, readEstimateCustomerParents, readEstimateCustomerSources } from "./read";
+import { readEstimates, readEstimatesForChat, readEstimateAgingForChat, readRelatedEstimates, readEstimateCustomerParents, readEstimateCustomerSources, readEstimateIntake } from "./read";
 import {
   createEstimateCSVExport,
   EstimateExportEmptyError,
@@ -93,7 +97,10 @@ import {
   readEstimateRevisionFamily,
   reviseEstimate,
   updateEstimateDraft,
+  readEstimateDraftActionReviewInTransaction,
+  readEstimateDraftDeletionReviewInTransaction,
 } from "./drafts";
+import { readEstimateReportWithAuthorityInTransaction } from "../reports/estimate-read";
 import {
   EstimateBusinessProfileConflict,
   readEstimateBusinessProfile,
@@ -186,7 +193,7 @@ function localDate(offset: number) {
   return date.toISOString().slice(0, 10);
 }
 
-async function sharingDraft(recipientEmail = "", paymentLink = "", parent: { type: "lead" | "job"; id: string } = { type: "job", id: jobId }) {
+async function sharingDraft(recipientEmail = "", paymentLink = "", parent: { type: "lead" | "job" | "customer"; id: string } = { type: "job", id: jobId }) {
   return createEstimateDraft(db, identity(), enabled, {
     workspaceId, submissionId: randomUUID(), parentType: parent.type, parentId: parent.id,
     values: {
@@ -1164,7 +1171,7 @@ try {
       await db("workspaceRolePolicies").where({ workspaceId, role: "office" })
         .whereIn("permission", ["jobs.read", "leads.read"]).update({ scope: "assigned" });
       let result = await readRelatedEstimates(db, identity("office"), enabled, input);
-      assert.equal(result.total, 0); assert.equal(result.canCreate, false);
+      assert.equal(result.total, 0); assert.equal(result.canCreate, true);
       await db("jobTeamMembers").insert({ workspaceId, jobId, userId: users.office });
       result = await readRelatedEstimates(db, identity("office"), enabled, input);
       assert.equal(result.total, 3); assert.equal(result.canCreate, true);
@@ -1234,6 +1241,43 @@ try {
     await assert.rejects(readEstimateCustomerParents(db, identity("field"), enabled, input), AuthorizationAccessError);
   });
 
+  await check("intake search respects source permissions, customer context and missing or archived relationships", async () => {
+    const query = { workspaceId, kind: "job" as const, q: "" };
+    const customerQuery = { ...query, kind: "customer" as const };
+    const before = Number((await db("estimates").where({ workspaceId }).count({ n: "*" }).first())?.n);
+    const otherJob = randomUUID();
+    await db("jobs").insert({
+      id: otherJob, workspaceId, customerId, customerName: "Estimate Fixture Customer",
+      title: "Unassigned intake job", service: "", location: "", description: "",
+      primaryOwnerId: users.owner, createdBy: users.owner,
+    });
+    try {
+      const jobs = await readEstimateIntake(db, identity(), enabled, query);
+      assert(jobs.some(row => row.id === jobId && row.customer?.id === customerId));
+      assert(jobs.some(row => row.id === otherJob));
+      const field = await readEstimateIntake(db, identity("field"), enabled, query);
+      assert(field.every(row => row.kind === "job"));
+      assert(field.some(row => row.id === jobId));
+      assert(!field.some(row => row.id === otherJob));
+      await assert.rejects(readEstimateIntake(db, identity("field"), enabled, customerQuery), AuthorizationAccessError);
+      await assert.rejects(readEstimateIntake(db, identity("field"), enabled, { ...query, kind: "lead" }), AuthorizationAccessError);
+      assert((await readEstimateIntake(db, identity(), enabled, { ...customerQuery, customerId })).some(row => row.id === customerId));
+      assert.equal((await readEstimateIntake(db, identity(), enabled, { ...query, q: "%_" })).length, 0);
+      await assert.rejects(readEstimateIntake(db, identity(), enabled, { ...query, customerId: randomUUID() }), AuthorizationAccessError);
+      await db("customers").where({ id: customerId }).update({ archivedAt: new Date() });
+      assert.equal((await readEstimateIntake(db, identity(), enabled, query)).find(row => row.id === jobId)?.customer, null);
+      await assert.rejects(readEstimateIntake(db, identity(), enabled, { ...query, customerId }), AuthorizationAccessError);
+      await db("customers").where({ id: customerId }).update({ archivedAt: null });
+      await db("jobs").where({ id: jobId }).update({ customerId: null });
+      assert.equal((await readEstimateIntake(db, identity(), enabled, query)).find(row => row.id === jobId)?.customer, null);
+      assert.equal(Number((await db("estimates").where({ workspaceId }).count({ n: "*" }).first())?.n), before);
+    } finally {
+      await db("jobs").where({ id: jobId }).update({ customerId });
+      await db("customers").where({ id: customerId }).update({ archivedAt: null });
+      await db("jobs").where({ workspaceId, id: otherJob }).delete();
+    }
+  });
+
   await check("customer creation navigation is read-only and save rejects a changed customer relationship", async () => {
     const seed = await readEstimateCreationSeed(db, identity(), enabled, "job", jobId, customerId);
     assert.equal(seed.creationCustomerId, customerId); assert.equal(seed.estimate, null);
@@ -1258,6 +1302,48 @@ try {
     assert.deepEqual(await createEstimateDraft(db, identity(), enabled, command), saved);
     await db("estimate_operation_receipts").where({ workspaceId, estimateId: saved.id }).delete();
     await db("estimates").where({ id: saved.id }).delete();
+  });
+
+  await check("assigned-job creation rechecks customer context without granting customer workspace access", async () => {
+    const policies = await db("workspaceRolePolicies").where({ workspaceId, role: "office" });
+    const scopedEnabled = enabled.filter(permission => permission !== "customers.read");
+    const values = {
+      details: { name: "Assigned job intake", recipientName: "", recipientEmail: "", serviceAddress: "", ownerId: users.office },
+      items: [], totals: { discount: { type: "none" as const }, taxRate: "0" },
+      terms: { message: "", validUntil: "", paymentTerms: "", termsNote: "", deposit: { type: "none" as const } },
+      scope: "", internalNotes: "",
+    };
+    let createdId: string | undefined;
+    try {
+      await db("workspaceRolePolicies").where({ workspaceId, role: "office" })
+        .whereNotIn("permission", ["jobs.read", "estimates.read", "estimates.create"]).delete();
+      await db("workspaceRolePolicies").where({ workspaceId, role: "office" })
+        .whereIn("permission", ["estimates.read", "estimates.create"]).update({ scope: "assigned_job" });
+      await assert.rejects(readEstimateCreationSeed(db, identity("office"), scopedEnabled, "job", jobId, customerId), AuthorizationAccessError);
+      await db("jobTeamMembers").insert({ workspaceId, jobId, userId: users.office });
+      const seed = await readEstimateCreationSeed(db, identity("office"), scopedEnabled, "job", jobId, customerId);
+      assert.equal(seed.creationCustomerId, customerId);
+      await assert.rejects(readEstimateCreationSeed(db, identity("office"), scopedEnabled, "customer", customerId, customerId), AuthorizationAccessError);
+      await assert.rejects(readEstimateCreationSeed(db, identity("office"), scopedEnabled, "job", jobId, randomUUID()), AuthorizationAccessError);
+      await db("customers").where({ id: customerId }).update({ archivedAt: new Date() });
+      await assert.rejects(readEstimateCreationSeed(db, identity("office"), scopedEnabled, "job", jobId, customerId), AuthorizationAccessError);
+      await db("customers").where({ id: customerId }).update({ archivedAt: null });
+      const command = { workspaceId, submissionId: randomUUID(), parentType: "job" as const, parentId: jobId, customerId, values };
+      const saved = await createEstimateDraft(db, identity("office"), scopedEnabled, command);
+      createdId = saved.id;
+      await db("jobs").where({ id: jobId }).update({ customerId: null });
+      await assert.rejects(createEstimateDraft(db, identity("office"), scopedEnabled, { ...command, submissionId: randomUUID() }), AuthorizationAccessError);
+    } finally {
+      await db("jobs").where({ id: jobId }).update({ customerId });
+      await db("customers").where({ id: customerId }).update({ archivedAt: null });
+      if (createdId) {
+        await db("estimate_operation_receipts").where({ workspaceId, estimateId: createdId }).delete();
+        await db("estimates").where({ id: createdId }).delete();
+      }
+      await db("jobTeamMembers").where({ workspaceId, jobId, userId: users.office }).delete();
+      await db("workspaceRolePolicies").where({ workspaceId, role: "office" }).delete();
+      await db("workspaceRolePolicies").insert(policies);
+    }
   });
 
   await check("new-lead warnings include current Published estimates but exclude expired, archived and superseded families", async () => {
@@ -5398,6 +5484,136 @@ try {
     );
     for (const fixture of [staleEstimate, staleLead, staleCustomer, policyFixture]) {
       assert.equal(await db("jobs").where({ workspaceId, sourceLeadId: fixture.sourceLeadId }).first("id"), undefined);
+    }
+  });
+  const intakeCustomerId = randomUUID();
+  await db("customers").insert({
+    id: intakeCustomerId, workspaceId, name: "Direct Estimate Customer", type: "person", companyName: "",
+    email: "direct-estimate@example.test", phone: "", location: "12 Fixture Avenue", internalNotes: "", ownerId: users.office,
+  });
+  await check("customer-only drafts preserve parent identity across save, duplicate, deletion review, lists, related reads and CSV", async () => {
+    const creation = estimateEditorSeedSchema.parse(await readEstimateCreationSeed(db, identity(), enabled, "customer", intakeCustomerId));
+    assert.equal(creation.parent?.type, "customer");
+    assert.equal(creation.parent?.id, intakeCustomerId);
+    assert.equal(creation.parent?.recipientEmail, "direct-estimate@example.test");
+    assert.equal(creation.parent?.serviceAddress, "12 Fixture Avenue");
+    assert.equal(creation.capabilities.create, true);
+    const draft = await sharingDraft("direct-estimate@example.test", "", { type: "customer", id: intakeCustomerId });
+    const editor = estimateEditorSeedSchema.parse(await readEstimateEditor(db, identity(), enabled, draft.id));
+    assert.equal(editor.estimate?.parent.type, "customer");
+    assert.ok(editor.estimate);
+    const saved = await updateEstimateDraft(db, identity(), enabled, {
+      workspaceId, estimateId: draft.id, expectedVersion: draft.version,
+      values: { ...editor.estimate.values, details: { ...editor.estimate.values.details, name: "Customer-only saved draft" } },
+    });
+    const duplicate = await duplicateEstimate(db, identity(), enabled, {
+      workspaceId, estimateId: draft.id, expectedVersion: saved.version, submissionId: randomUUID(),
+    });
+    const deletion = await withWorkspaceAuthorization(db, identity(), enabled, false, (trx, context) =>
+      readEstimateDraftDeletionReviewInTransaction(trx, context, duplicate.id));
+    assert.equal(deletion.review.parent.type, "customer");
+    assert.equal(deletion.review.parent.id, intakeCustomerId);
+    await deleteEstimateDraft(db, identity(), enabled, {
+      workspaceId, estimateId: duplicate.id, expectedVersion: duplicate.version, typedConfirmation: duplicate.number,
+    });
+    const query = estimateListQuerySchema.parse({ workspaceId, parent: "customer", q: draft.number });
+    const list = estimateListResultSchema.parse(await readEstimates(db, identity(), enabled, query));
+    assert.equal(list.total, 1);
+    assert.equal(list.rows[0].parentType, "customer");
+    assert.equal(list.rows[0].parentId, intakeCustomerId);
+    assert.equal(list.rows[0].parentNumber, creation.parent?.number);
+    assert.equal(list.rows[0].canDuplicate, true);
+    const related = relatedEstimatesResultSchema.parse(await readRelatedEstimates(db, identity(), enabled, {
+      workspaceId, recordType: "customer", recordId: intakeCustomerId, includeHidden: false, page: 1,
+    }));
+    assert.equal(related.rows[0].id, draft.id);
+    assert.equal(related.rows[0].parent.type, "customer");
+    const chat = await readEstimatesForChat(db, identity(), enabled, estimateChatFilterSchema.parse({
+      query: draft.number, status: "all", owner: "all", parent: "customer", customer: null,
+      minTotalCents: null, maxTotalCents: null, validUntilFrom: null, validUntilTo: null, includeHidden: false, limit: 10,
+    }));
+    assert.equal(chat.estimates[0].parentId, intakeCustomerId);
+    assert.equal(chat.estimates[0].parentType, "customer");
+    const download = await createEstimateCSVExport(db, identity(), enabled, { query, columns: ["number", "parentType", "parentId"] });
+    const csv = Buffer.from(await new Response(download.stream).arrayBuffer()).toString("utf8");
+    assert.equal(download.count, 1);
+    assert.ok(csv.includes(`"${draft.number}","customer","${intakeCustomerId}"`));
+    assert.equal((await readEstimates(db, identity("field"), enabled, query)).total, 0);
+    await assert.rejects(readEstimateEditor(db, identity("field"), enabled, draft.id), AuthorizationAccessError);
+    await assert.rejects(readEstimateCreationSeed(db, identity("field"), enabled, "customer", intakeCustomerId), AuthorizationAccessError);
+  });
+  await check("customer-only creation reauthorizes grants and rejects missing, mismatched, reassigned and archived customer context", async () => {
+    const draft = await sharingDraft("", "", { type: "customer", id: intakeCustomerId });
+    const editor = await readEstimateEditor(db, identity(), enabled, draft.id);
+    assert.ok(editor.estimate);
+    const input = { workspaceId, submissionId: randomUUID(), parentType: "customer", parentId: intakeCustomerId,
+      customerId: intakeCustomerId, values: editor.estimate.values };
+    for (const permission of ["estimates.read", "estimates.create", "customers.read"]) {
+      await assert.rejects(createEstimateDraft(db, identity(), enabled.filter(value => value !== permission), input), AuthorizationAccessError);
+    }
+    await assert.rejects(createEstimateDraft(db, identity(), enabled, { ...input, parentId: randomUUID() }), AuthorizationAccessError);
+    await assert.rejects(createEstimateDraft(db, identity(), enabled, { ...input, customerId }), AuthorizationAccessError);
+    const [first, replay] = await Promise.all([1, 2].map(() => createEstimateDraft(db, identity(), enabled, input)));
+    assert.deepEqual(first, replay);
+    const original = await db("jobs").where({ id: jobId }).first("customerId");
+    await db("jobs").where({ id: jobId }).update({ customerId: intakeCustomerId });
+    await readEstimateCreationSeed(db, identity(), enabled, "job", jobId, intakeCustomerId);
+    await db("jobs").where({ id: jobId }).update({ customerId: original.customerId });
+    await assert.rejects(createEstimateDraft(db, identity(), enabled, { ...input, parentType: "job", parentId: jobId }), AuthorizationAccessError);
+    await db("customers").where({ id: intakeCustomerId }).update({ archivedAt: new Date() });
+    try {
+      await assert.rejects(createEstimateDraft(db, identity(), enabled, input), AuthorizationAccessError);
+      await assert.rejects(readEstimateCreationSeed(db, identity(), enabled, "customer", intakeCustomerId), AuthorizationAccessError);
+      assert.equal((await readEstimateEditor(db, identity(), enabled, draft.id)).estimate?.parent.id, intakeCustomerId);
+      const list = await readEstimates(db, identity(), enabled, { workspaceId, parent: "customer" });
+      assert(list.rows.every(row => !row.canDuplicate));
+    } finally {
+      await db("customers").where({ id: intakeCustomerId }).update({ archivedAt: null });
+    }
+  });
+  await check("customer-only sharing, revision, native reports and decisions keep frozen evidence and never enable Lead conversion", async () => {
+    const draft = await sharingDraft("direct-estimate@example.test", "", { type: "customer", id: intakeCustomerId });
+    const run = await sharingAssistant("publish", draft.id);
+    const shared = await operateEstimateChatShare(db, identity(), enabled, run.binding, "confirm", false);
+    assert.equal(shared.view.review.parent.type, "customer");
+    const review = await readEstimateSharingReview(db, identity(), enabled, draft.id);
+    assert.ok(review.paper);
+    assert.match(review.paper.content.relatedRecord, /^Customer CU-/);
+    const frozen = await db("estimate_snapshots").where({ estimateId: draft.id }).first();
+    const current = await withWorkspaceAuthorization(db, identity(), enabled, false, (trx, context) =>
+      readEstimateReportWithAuthorityInTransaction(trx, context, {
+        workspaceId, view: "estimate-current", selected: "awaiting", filters: { owners: [], parents: ["customer"] }, page: 1, pageSize: 25,
+      }));
+    assert(current.report.rows.some(row => row.recordId === draft.id && row.parentType === "customer"));
+    assert(current.report.rows.every(row => row.parentType === "customer"));
+    assert.deepEqual(current.options.parents.find(parent => parent.value === "customer"), { value: "customer", label: "Customer" });
+    const revisionReview = await withWorkspaceAuthorization(db, identity(), enabled, false, (trx, context) =>
+      readEstimateDraftActionReviewInTransaction(trx, context, "revise", draft.id));
+    assert.equal(revisionReview.parent.type, "customer");
+    const revised = await reviseEstimate(db, identity(), enabled, {
+      workspaceId, estimateId: draft.id, expectedVersion: review.estimate.version,
+      snapshotHash: review.snapshotHash, submissionId: randomUUID(),
+    });
+    assert.equal((await readEstimateEditor(db, identity(), enabled, revised.id)).estimate?.parent.id, intakeCustomerId);
+    await deleteEstimateDraft(db, identity(), enabled, {
+      workspaceId, estimateId: revised.id, expectedVersion: revised.version, typedConfirmation: revised.number,
+    });
+    const decision = await readEstimateDecisionReview(db, identity(), enabled, draft.id);
+    const decisionRun = await decisionAssistant(draft.id);
+    await operateEstimateChatDecision(db, identity(), enabled, decisionRun.binding, "confirm");
+    const notices = await db("estimateNotifications").where({ estimateId: draft.id, event: "decision_recorded" });
+    assert.deepEqual(notices.map(notice => notice.userId), [users.office]);
+    assert.equal((await readEstimateDecisionReview(db, identity(), enabled, draft.id)).canConvertToJob, false);
+    await assert.rejects(readEstimateConversionReview(db, identity(), enabled, draft.id), AuthorizationAccessError);
+    await db("customers").where({ id: intakeCustomerId }).update({ name: "Changed direct customer" });
+    assert.deepEqual(await db("estimate_snapshots").where({ estimateId: draft.id }).first(), frozen);
+    for (const view of ["estimate-decisions", "estimate-first-quoted"] as const) {
+      const result = await withWorkspaceAuthorization(db, identity(), enabled, false, (trx, context) =>
+        readEstimateReportWithAuthorityInTransaction(trx, context, estimateReportQuerySchema.parse({
+          workspaceId, view, ...(view === "estimate-decisions" ? { selected: "accepted" as const } : {}),
+          period: { from: decision.today, to: decision.today }, filters: { owners: [], parents: ["customer"] }, page: 1, pageSize: 25,
+        })));
+      assert(result.report.rows.some(row => row.recordId === draft.id && row.parentType === "customer"));
     }
   });
   console.log(`PASS ${passed} estimate database journeys`);

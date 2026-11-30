@@ -1,12 +1,24 @@
 "use client";
 
 import { useEffect, useId, useRef, type FormEvent, type ReactNode } from "react";
-import { FormFeedback } from "@salesmora/ui";
+import { FormFeedback, ProgressSteps } from "@salesmora/ui";
 import { estimateButton, estimatePrimary } from "../estimate-ui";
 import {
-  estimateCreationFlowData as c, estimateCreationStepOrder, type EstimateCreationStep,
+  estimateCreationFlowData, estimateCreationStepOrder, type EstimateCreationStep,
 } from "./estimate-creation-flow.data";
 
+export type CreationFlowCopy = {
+  progress: string;
+  current: (step: number) => string;
+  steps: Record<EstimateCreationStep, { label: string; title: string; description: string }>;
+  back: Record<"review" | "send", string>;
+  backSelection: string;
+  continue: Record<"details" | "review", string>;
+  save: string;
+  send: string;
+  publish: string;
+  pending: string;
+};
 export type EstimateCreationFlowProps = {
   step: EstimateCreationStep;
   children: ReactNode;
@@ -21,13 +33,17 @@ export type EstimateCreationFlowProps = {
   onSaveDraft?: () => void;
   onSend?: () => void;
   onPublish?: () => void;
+  copy?: CreationFlowCopy;
+  showBackOnDetails?: boolean;
 };
 
 /** The host preserves edits, validates each transition and confirms authoritative save/delivery results. */
 export function EstimateCreationFlow({
   step, children, pending = false, continueDisabled = false, sendDisabled = false, publishDisabled = false,
-  error, notice, onBack, onContinue, onSaveDraft, onSend, onPublish,
+  error, notice, onBack, onContinue, onSaveDraft, onSend, onPublish, copy = estimateCreationFlowData,
+  showBackOnDetails = false,
 }: EstimateCreationFlowProps) {
+  const c = copy;
   const id = useId();
   const heading = useRef<HTMLHeadingElement>(null);
   const form = useRef<HTMLFormElement>(null);
@@ -50,22 +66,10 @@ export function EstimateCreationFlow({
   }
 
   return <div className="grid min-w-0 gap-6">
-    <nav aria-label={c.progress} className="print:hidden">
-      <ol className="m-0 flex list-none gap-3 p-0">
-        {estimateCreationStepOrder.map((key, position) => <li key={key}
-          aria-current={key === step ? "step" : undefined}
-          className={`flex min-w-0 flex-1 items-center justify-center gap-1 border-b-2 pb-3 text-center text-sm font-semibold sm:gap-2 ${
-            position <= index ? "border-primary text-primary-dark" : "border-line text-muted"
-          }`}>
-          <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-full border sm:size-9 ${
-            key === step ? "border-primary bg-primary text-paper"
-              : position < index ? "border-primary bg-canvas" : "border-line bg-paper"
-          }`}>{position + 1}</span>
-          <span>{c.steps[key].label}</span>
-          {key !== step && <span className="sr-only">{position < index ? c.completed : c.upcoming}</span>}
-        </li>)}
-      </ol>
-    </nav>
+    <div className="print:hidden">
+      <ProgressSteps steps={estimateCreationStepOrder.map(key => ({ id: key, label: c.steps[key].label }))}
+        currentStep={step} ariaLabel={c.progress} />
+    </div>
     <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-6">
       <header className="grid gap-2 print:hidden">
         <p className="m-0 text-sm font-semibold text-primary-dark">{c.current(index + 1)}</p>
@@ -80,8 +84,8 @@ export function EstimateCreationFlow({
           {error && <FormFeedback kind="error" message={error} />}
           {notice && <p role="status" className="m-0 text-sm leading-6">{notice}</p>}
           <div className="flex flex-col gap-3 border-t border-line pt-5 sm:flex-row sm:items-center sm:justify-between">
-            <div>{step !== "details" && <button type="button" className={`${estimateButton} w-full sm:w-auto`}
-              disabled={pending} onClick={onBack}>{c.back[step]}</button>}</div>
+            <div>{(step !== "details" || showBackOnDetails) && <button type="button" className={`${estimateButton} w-full sm:w-auto`}
+              disabled={pending} onClick={onBack}>{step === "details" ? c.backSelection : c.back[step]}</button>}</div>
             <div className="flex flex-col gap-3 sm:flex-row">
               {onSaveDraft && <button type="button" className={estimateButton} disabled={pending}
                 onClick={onSaveDraft}>{c.save}</button>}

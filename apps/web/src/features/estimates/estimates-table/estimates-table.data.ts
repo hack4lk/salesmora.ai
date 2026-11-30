@@ -11,6 +11,7 @@ export const estimatesTableData = {
   actions: "Actions",
   lead: "Lead",
   job: "Job",
+  customerParent: "Customer",
   missingOwner: "Unassigned",
   empty: "No estimates to display.",
   error: "Estimates could not be loaded. Try again.",

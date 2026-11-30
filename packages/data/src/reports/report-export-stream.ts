@@ -14,7 +14,7 @@ type AuditScopes = { scope: 'workspace' | 'assigned' | 'own'; outputScopes: stri
 export async function createReportCSVStream<P extends Preview, G>(
   db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[],
   options: {
-    report: 'sources' | 'calendar' | 'jobs' | 'team' | 'estimates' | 'activity' | 'financial' | 'overview';
+    report: 'sources' | 'calendar' | 'jobs' | 'team' | 'estimates' | 'activity' | 'financial' | 'overview' | 'invoices';
     label: string; dataset: string; selection: string;
     prepare: (trx: Knex.Transaction, context: AuthorizationContext, limits: ReturnType<typeof reportExportLimits>) =>
       Promise<{ preview: P; rows: (signal?: AbortSignal) => AsyncGenerator<readonly (string | number | null)[]> }>;

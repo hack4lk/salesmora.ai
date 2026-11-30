@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { permissionCatalog, permissionIds, workspaceRoles, type AuthorizationContext, type PermissionDefinition, type PermissionId, type WorkspacePolicy, type WorkspaceRole } from '@salesmora/contracts';
-import { authorize, authorizePolicyChange, resolveAuthorizedCollectionScope } from './authorize';
+import { authorize, authorizePolicyChange, resolveAuthorizedCollectionScope, resolveInvoiceReportScope } from './authorize';
 import { createDefaultWorkspacePolicy, validateWorkspacePolicy } from './policy';
 
 const defaultPolicy = () => createDefaultWorkspacePolicy('workspace-a', 4);
@@ -12,6 +12,7 @@ const lead = (ownerId: string | null = 'field-user', workspaceId = 'workspace-a'
 const job = (ownerId: string | null = 'other-user', teamUserIds = ['field-user'], workspaceId = 'workspace-a') => ({ kind: 'job' as const, id: 'job-1', workspaceId, ownerId, teamUserIds });
 const workOrder = (parent: ReturnType<typeof job> | null = job(), assigneeIds?: string[]) => ({ kind: 'work_order' as const, id: 'wo-1', workspaceId: 'workspace-a', job: parent, ...(assigneeIds ? { assigneeIds } : {}) });
 const estimate = (parent: ReturnType<typeof job> | null = job()) => ({ kind: 'estimate' as const, id: 'estimate-1', workspaceId: 'workspace-a', job: parent });
+const invoice = (workspaceId = 'workspace-a') => ({ kind: 'invoice' as const, id: 'invoice-1', workspaceId });
 function remove(policy: WorkspacePolicy, role: WorkspaceRole, permission: PermissionId) {
   policy.grants = policy.grants.filter(grant => grant.role !== role || grant.permission !== permission);
 }
@@ -26,7 +27,7 @@ describe('all default role/action combinations', () => {
         const c = context(role);
         const spec: PermissionDefinition = permissionCatalog[permission];
         const resource = {
-          lead: lead(c.userId), job: job(c.userId, []), estimate: estimate(job(c.userId, [])), work_order: { ...workOrder(job(c.userId, []), [c.userId]), primaryAssigneeId: c.userId },
+          lead: lead(c.userId), job: job(c.userId, []), estimate: estimate(job(c.userId, [])), invoice: invoice(), work_order: { ...workOrder(job(c.userId, []), [c.userId]), primaryAssigneeId: c.userId },
           customer: { kind: 'customer', id: 'customer-1', workspaceId: 'workspace-a', related: [lead(c.userId)] },
           calendar: { kind: 'calendar', id: 'event', workspaceId: 'workspace-a', userId: c.userId, job: null },
           capture_source: { kind: 'capture_source', id: 'campaign-1', workspaceId: 'workspace-a' },
@@ -47,6 +48,119 @@ describe('all default role/action combinations', () => {
       });
     }
   }
+});
+
+describe('invoice Draft permissions', () => {
+  it('separates staff response decisions from reading and allows only workspace Office delegation', () => {
+    const office = context('office');
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    expect(authorize(office, { permission: 'invoices.decide', resource: invoice() }).allowed).toBe(false);
+    setGrant(office.policy, 'office', 'invoices.decide', 'workspace');
+    expect(validateWorkspacePolicy(office.policy).ok).toBe(true);
+    expect(authorize(office, { permission: 'invoices.decide', resource: invoice() }).allowed).toBe(true);
+    expect(authorize(office, { permission: 'invoices.decide', resource: invoice('workspace-b') }).allowed).toBe(false);
+    remove(office.policy, 'office', 'invoices.read');
+    expect(authorize(office, { permission: 'invoices.decide', resource: invoice() }).allowed).toBe(false);
+    const field = context('field');
+    setGrant(field.policy, 'field', 'invoices.decide', 'workspace');
+    expect(validateWorkspacePolicy(field.policy).ok).toBe(false);
+  });
+  it('requires workspace Reports and invoice access for invoice reporting', () => {
+    const office = context('office');
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    expect(resolveInvoiceReportScope(office)).toMatchObject({ allowed: true, scope: 'workspace' });
+    setGrant(office.policy, 'office', 'reports.read', 'assigned');
+    expect(resolveInvoiceReportScope(office)).toMatchObject({ allowed: false, reason: 'workspace-report-scope-required' });
+    setGrant(office.policy, 'office', 'reports.read', 'workspace');
+    remove(office.policy, 'office', 'invoices.read');
+    expect(resolveInvoiceReportScope(office).allowed).toBe(false);
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    office.enabledPermissions = office.enabledPermissions.filter(id => id !== 'invoices.read');
+    expect(resolveInvoiceReportScope(office).allowed).toBe(false);
+  });
+  it('does not require unrelated Lead or Job source access for invoice reports', () => {
+    const office = context('office');
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    office.enabledPermissions = office.enabledPermissions.filter(id => id !== 'leads.read' && id !== 'jobs.read');
+    expect(resolveAuthorizedCollectionScope(office, 'reports.read').allowed).toBe(false);
+    expect(resolveInvoiceReportScope(office)).toMatchObject({ allowed: true, scope: 'workspace' });
+  });
+  it('limits voiding to Owner/Admin and explicitly granted Office', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      expect(authorize(context(role), { permission: 'invoices.void', resource: invoice() }).allowed).toBe(true);
+    }
+    const office = context('office');
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    expect(authorize(office, { permission: 'invoices.void', resource: invoice() }).allowed).toBe(false);
+    setGrant(office.policy, 'office', 'invoices.void', 'workspace');
+    expect(authorize(office, { permission: 'invoices.void', resource: invoice() }).allowed).toBe(true);
+    const field = context('field');
+    setGrant(field.policy, 'field', 'invoices.void', 'workspace');
+    expect(validateWorkspacePolicy(field.policy).ok).toBe(false);
+    expect(authorize(field, { permission: 'invoices.void', resource: invoice() }).allowed).toBe(false);
+  });
+  it('limits payment recording to Owner/Admin by default and explicitly granted Office', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      expect(authorize(context(role), {
+        permission: 'invoices.paymentRecord',
+        resource: invoice(),
+      }).allowed).toBe(true);
+    }
+
+    const office = context('office');
+    expect(authorize(office, {
+      permission: 'invoices.paymentRecord',
+      resource: invoice(),
+    }).allowed).toBe(false);
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    setGrant(office.policy, 'office', 'invoices.paymentRecord', 'workspace');
+    expect(authorize(office, {
+      permission: 'invoices.paymentRecord',
+      resource: invoice(),
+    }).allowed).toBe(true);
+
+    const field = context('field');
+    setGrant(field.policy, 'field', 'invoices.paymentRecord', 'workspace');
+    expect(validateWorkspacePolicy(field.policy).ok).toBe(false);
+    expect(authorize(field, {
+      permission: 'invoices.paymentRecord',
+      resource: invoice(),
+    }).allowed).toBe(false);
+  });
+
+  it('requires explicit Office grants and rejects Field grants', () => {
+    const office = context('office');
+    expect(resolveAuthorizedCollectionScope(office, 'invoices.read').allowed).toBe(false);
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    setGrant(office.policy, 'office', 'invoices.create', 'workspace');
+    setGrant(office.policy, 'office', 'invoices.update', 'workspace');
+    expect(authorize(office, { permission: 'invoices.issue', resource: invoice() }).allowed).toBe(false);
+    setGrant(office.policy, 'office', 'invoices.issue', 'workspace');
+    expect(resolveAuthorizedCollectionScope(office, 'invoices.read').allowed).toBe(true);
+    expect(authorize(office, { permission: 'invoices.create', resource: invoice() }).allowed).toBe(true);
+    expect(authorize(office, { permission: 'invoices.update', resource: invoice() }).allowed).toBe(true);
+    expect(authorize(office, { permission: 'invoices.issue', resource: invoice() }).allowed).toBe(true);
+    remove(office.policy, 'office', 'invoices.read');
+    expect(validateWorkspacePolicy(office.policy).ok).toBe(false);
+
+    const field = context('field');
+    setGrant(field.policy, 'field', 'invoices.read', 'workspace');
+    setGrant(field.policy, 'field', 'invoices.issue', 'workspace');
+    expect(validateWorkspacePolicy(field.policy).ok).toBe(false);
+    expect(resolveAuthorizedCollectionScope(field, 'invoices.read').allowed).toBe(false);
+    expect(authorize(field, { permission: 'invoices.issue', resource: invoice() }).allowed).toBe(false);
+  });
+
+  it('enforces feature availability and workspace boundaries for Owner and Admin', () => {
+    for (const role of ['owner', 'admin'] as const) {
+      const c = context(role);
+      expect(authorize(c, { permission: 'invoices.update', resource: invoice() }).allowed).toBe(true);
+      expect(authorize(c, { permission: 'invoices.update', resource: invoice('workspace-b') }).allowed).toBe(false);
+      c.enabledPermissions = c.enabledPermissions.filter(id => id !== 'invoices.read');
+      expect(authorize(c, { permission: 'invoices.update', resource: invoice() }).allowed).toBe(false);
+      expect(resolveAuthorizedCollectionScope(c, 'invoices.read').allowed).toBe(false);
+    }
+  });
 });
 
 describe('Report CSV explicit opt-in', () => {
@@ -99,8 +213,8 @@ describe('Financial report explicit opt-in', () => {
 });
 
 describe('code-owned catalog and policy validation', () => {
-  it('has 88 unique actions, legal defaults, known dependencies and a consistent default template', () => {
-    expect(permissionIds).toHaveLength(88);
+  it('has 97 unique actions, legal defaults, known dependencies and a consistent default template', () => {
+    expect(permissionIds).toHaveLength(97);
     expect(new Set(permissionIds).size).toBe(permissionIds.length);
     expect(validateWorkspacePolicy(defaultPolicy()).ok).toBe(true);
     for (const id of permissionIds) {

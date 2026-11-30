@@ -45,6 +45,8 @@
     "./email/visit-changed": "./src/email/visit-changed.ts",
     "./email/visit-changed-data": "./src/email/visit-changed.data.ts",
     "./email/estimate": "./src/email/estimate.ts",
+    "./email/invoice": "./src/email/invoice.ts",
+    "./email/invoice-data": "./src/email/invoice.data.ts",
     "./email/estimate-notification": "./src/email/estimate-notification.ts",
     "./email/estimate-data": "./src/email/estimate.data.ts",
     "./email/deadline-reminder": "./src/email/deadline-reminder.ts",

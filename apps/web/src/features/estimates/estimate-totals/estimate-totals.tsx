@@ -5,8 +5,9 @@ import { calculateEstimateTotals, type EstimateAdjustment, type EstimateItemInpu
 import { MoneyText, TextField } from "@salesmora/ui";
 import type { EstimateStatus } from "../estimate-preview.types";
 import { estimateInput, estimatePanel } from "../estimate-ui";
-import { estimateTotalsData as c } from "./estimate-totals.data";
+import { estimateTotalsData } from "./estimate-totals.data";
 
+export type TotalsCopyOverrides = Partial<Record<"title" | "locked" | "tooManyItems", string>>;
 export type EstimateTotalsProps = {
   items: readonly EstimateItemInput[];
   value: EstimateTotalsValues;
@@ -16,11 +17,14 @@ export type EstimateTotalsProps = {
   canEdit?: boolean;
   pending?: boolean;
   onChange?: (value: EstimateTotalsValues) => void;
+  copy?: TotalsCopyOverrides;
+  showDeposit?: boolean;
 };
 
 export function EstimateTotals({
-  items, value, deposit, status = "draft", canEdit = false, pending = false, onChange,
+  items, value, deposit, status = "draft", canEdit = false, pending = false, onChange, copy, showDeposit = true,
 }: EstimateTotalsProps) {
+  const c = { ...estimateTotalsData, ...copy };
   const id = useId();
   const editable = status === "draft" && canEdit && !!onChange;
   const result = calculateEstimateTotals({ items, ...value, deposit });
@@ -95,8 +99,7 @@ export function EstimateTotals({
           [c.taxableBase, result.taxableAfterDiscountCents],
           [c.tax, result.taxCents],
           [c.total, result.totalCents],
-          [c.deposit, result.depositCents],
-          [c.balance, result.balanceCents],
+          ...(showDeposit ? [[c.deposit, result.depositCents], [c.balance, result.balanceCents]] as const : []),
         ] as const).map(([label, cents]) => (
           <div key={label} role="group" aria-label={label}>
             <dl className={`m-0 flex min-w-0 flex-wrap items-start justify-between gap-x-4 gap-y-1 ${label === c.total ? "border-t border-line pt-3 text-lg font-semibold" : "text-sm"}`}>
@@ -106,9 +109,9 @@ export function EstimateTotals({
           </div>
         ))}
       </div>
-      {(result.totalCents === null || result.depositCents === null) &&
+      {(result.totalCents === null || (showDeposit && result.depositCents === null)) &&
         <p className="m-0 text-sm leading-6 text-muted">{c.unavailable}</p>}
-      <div className="grid gap-2 rounded-xl bg-canvas p-4">
+      {showDeposit && <div className="grid gap-2 rounded-xl bg-canvas p-4">
         <dl className="m-0">
           <dt className="text-sm font-semibold">{c.depositSetting}</dt>
           <dd className="m-0 mt-1 text-sm wrap-anywhere">
@@ -119,7 +122,7 @@ export function EstimateTotals({
         </dl>
         {depositError && <p role="alert" className="m-0 text-sm leading-6 text-error">{depositError}</p>}
         <p className="m-0 text-sm leading-6 text-muted">{c.depositHint}</p>
-      </div>
+      </div>}
     </section>
   );
 }

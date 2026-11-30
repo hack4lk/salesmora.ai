@@ -43,6 +43,8 @@ const nullable = (keys: string) => Object.fromEntries(keys.split(' ').map(key =>
 const fixtures = {
   workflows_prepare: { name: "Reminder", businessDays: 1, recipient: "me" },
   reports_query: { request: { mode: 'current_report' } },
+  invoices_query: { request: { operation: 'get', invoiceRef: null } },
+  invoices_propose_action: { request: { operation: 'void', invoiceRef: null, reason: null } },
   leads_query: { request: { operation: 'pipeline_summary', input: {} } },
   leads_propose_action: { request: { operation: 'delete', input: { leadRef: '' } } },
   search_help: { query: 'Fictional help question' },

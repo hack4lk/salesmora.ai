@@ -36,6 +36,16 @@ const flags: AdminFeatureFlagResponse = {
         updatedBy: 'Admin Operator',
       }],
     },
+    {
+      id: 'invoice.sharing.enabled',
+      label: 'Invoice sharing',
+      description: 'Allows workspaces to share issued invoices with customers.',
+      owner: 'Product',
+      environmentVariable: 'INVOICE_SHARING_ENABLED',
+      defaultEnabled: false,
+      global: { enabled: false, expiresAt: null, updatedAt: null, updatedBy: null },
+      overrides: [],
+    },
   ],
   history: [],
 };

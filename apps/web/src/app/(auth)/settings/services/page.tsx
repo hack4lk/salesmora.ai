@@ -26,7 +26,7 @@ export default async function ServiceSettingsPage({ searchParams }: { searchPara
   const { context, initial } = await authorizedWorkspace(session.user.id, workspace.id, false, async (trx, context) => ({ context, initial: await readServiceSettingsInTransaction(trx, context) })).catch(error => { if (error instanceof AuthorizationAccessError) notFound(); throw error; });
   const capabilities = workspaceCapabilities(context);
   return <WorkspaceShell currentPage="settings" currentSettingsPage="services" workspaceId={workspace.id} workspaceName={workspace.businessName} user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} onSignOut={signOut}
-    authorizedPages={workspaceNavigationPages(context)} billingAvailable={capabilities.billing} jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions} ganttAvailable={capabilities.readGantt} assistantAvailable={capabilities.assistant} chatEnabled={await workspaceChatAvailable(workspace.id)} chatSurface="settings.overview" contentWidth="full">
+    authorizedPages={await workspaceNavigationPages(context)} billingAvailable={capabilities.billing} jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions} ganttAvailable={capabilities.readGantt} assistantAvailable={capabilities.assistant} chatEnabled={await workspaceChatAvailable(workspace.id)} chatSurface="settings.overview" contentWidth="full">
     <ServicesSettingsRoute key={`service-settings-${workspace.id}`} initial={initial} />
   </WorkspaceShell>;
 }

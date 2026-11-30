@@ -5,7 +5,8 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 # Auth initializes during route compilation. These are disposable build-only
 # values, never deployment credentials; no database/provider is contacted.
-RUN DATABASE_URL=postgresql://build:build@127.0.0.1:1/build \
+RUN NODE_OPTIONS=--max-old-space-size=4096 \
+    DATABASE_URL=postgresql://build:build@127.0.0.1:1/build \
     BETTER_AUTH_SECRET=build-only-placeholder-not-a-runtime-secret \
     BETTER_AUTH_URL=https://build.invalid TERMS_VERSION=build-placeholder \
     CHAT_ENABLED=false NEXT_TELEMETRY_DISABLED=1 pnpm --filter @salesmora/web build

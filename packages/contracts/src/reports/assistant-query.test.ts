@@ -3,8 +3,21 @@ import { reportSelectionExamples } from './assistant-query.fixtures';
 import { reportAssistantContextSchema, reportAssistantSnapshotSchema, reportSelectionSchema } from './assistant-query';
 import { reportTemplateAreas } from './template';
 import { chatPageContextSchema, chatTurnRequestSchema } from '../chat';
+import { reportAssistantToolInputSchema } from './assistant-tool';
 
 describe('Reports assistant native selection and applied context', () => {
+  it('validates invoice report context and rejects inconsistent model selections', () => {
+    const query = { workspaceId: '00000000-0000-4000-8000-000000000001', view: 'overdue',
+      selected: 'overdue', period: { from: '2026-11-01', to: '2026-11-28' }, page: 1, pageSize: 25 };
+    const selection = { area: 'invoices', query };
+    expect(reportAssistantContextSchema.safeParse({ selection, period: { preset: 'custom', ...query.period } }).success).toBe(true);
+    const { workspaceId, page, pageSize, ...modelQuery } = query;
+    void workspaceId; void page; void pageSize;
+    const input = { request: { mode: 'query', selection: { area: 'invoices', query: modelQuery } } };
+    expect(reportAssistantToolInputSchema.safeParse(input).success).toBe(true);
+    expect(reportAssistantToolInputSchema.safeParse({ request: { ...input.request,
+      selection: { area: 'invoices', query: { ...modelQuery, selected: 'paid' } } } }).success).toBe(false);
+  });
   it('covers all nine areas and every native view', () => {
     expect(new Set(reportSelectionExamples.map(value => value.area))).toEqual(new Set(reportTemplateAreas));
     expect(new Set(reportSelectionExamples.map(value => value.query.view)).size).toBe(21);

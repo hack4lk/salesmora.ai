@@ -10,6 +10,7 @@ import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import CategoryOutlined from "@mui/icons-material/CategoryOutlined";
 import CalendarMonthOutlined from "@mui/icons-material/CalendarMonthOutlined";
 import RequestQuoteOutlined from "@mui/icons-material/RequestQuoteOutlined";
+import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import BarChartOutlined from "@mui/icons-material/BarChartOutlined";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
@@ -30,7 +31,7 @@ export type WorkspaceNavigationAuthorizedPage =
 export interface WorkspaceNavigationProps {
   workspaceName: string;
   user: { name: string; email: string; role: keyof typeof copy.roles };
-  currentPage: WorkspaceNavigationPage;
+  currentPage: WorkspaceNavigationPage | null;
   contentId: string;
   homeHref?: string;
   leadsHref?: string;
@@ -40,6 +41,7 @@ export interface WorkspaceNavigationProps {
   jobsHref?: string;
   calendarHref?: string;
   estimatesHref?: string;
+  invoicesHref?: string;
   reportsHref?: string;
   workflowsHref?: string;
   /** Supply only when the server authorizes the Gantt chart. Omitted means deny. */
@@ -90,6 +92,7 @@ const icons = {
   materials: CategoryOutlined,
   calendar: CalendarMonthOutlined,
   estimates: RequestQuoteOutlined,
+  invoices: ReceiptLongOutlined,
   reports: BarChartOutlined,
   workflows: AssignmentOutlined,
   campaigns: CampaignOutlined,
@@ -112,6 +115,7 @@ export function WorkspaceNavigation({
   jobsHref = "/jobs",
   calendarHref = "/calendar",
   estimatesHref = "/estimates",
+  invoicesHref = "/invoices",
   reportsHref = "/reports",
   workflowsHref = "/workflows",
   ganttHref,
@@ -152,6 +156,7 @@ export function WorkspaceNavigation({
     jobs: jobsHref,
     calendar: calendarHref,
     estimates: estimatesHref,
+    invoices: invoicesHref,
     reports: reportsHref,
     workflows: workflowsHref,
     "work-orders": workOrdersHref,

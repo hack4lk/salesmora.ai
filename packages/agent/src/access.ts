@@ -2,6 +2,7 @@ import { availableCaptureSetupOperations } from './lead-capture/authorization';
 import { canProposeCalendarSchedule } from './calendar/tools';
 import { availableCustomerOperations } from "./customers/tools";
 import { canProposeEstimateAction } from "./estimates/tools";
+import { canProposeInvoiceConversion, canProposeInvoiceDraft, canProposeInvoiceIssue, canProposeInvoicePayment, canProposeInvoiceSend, canProposeInvoiceVoid } from "./invoices/tools";
 import { canQueryMaterials, availableMaterialOperations } from "./materials/tools";
 import { canQueryWorkOrders, availableWorkOrderOperations } from "./work-orders/tools";
 import {
@@ -32,6 +33,8 @@ export const chatSurfaceRegistry = Object.fromEntries(
     surface === "workflows.list" ? ["workflows_prepare", "search_help"] : [
       "search_help",
       "reports_query",
+      ...(surface === "home" || surface === "reports" || surface === "invoices.list" || surface === "invoice.detail"
+        ? ["invoices_query" as const, "invoices_propose_action" as const] : []),
       "lead_capture_query",
       "lead_capture_propose_action",
       "calendar_query",
@@ -98,6 +101,13 @@ export function authorizeChatTool(
   switch (id) {
     case "reports_query":
       return resolveAuthorizedCollectionScope(context, "reports.read");
+    case "invoices_query": {
+      const scope = resolveAuthorizedCollectionScope(context, "invoices.read");
+      return scope.allowed && scope.scope === "workspace" ? scope : denied();
+    }
+    case "invoices_propose_action":
+      return canProposeInvoiceVoid(context) || canProposeInvoicePayment(context) || canProposeInvoiceIssue(context) ||
+        canProposeInvoiceSend(context) || canProposeInvoiceConversion(context) || canProposeInvoiceDraft(context) ? assistant : denied();
     case "lead_capture_propose_action":
       return availableCaptureSetupOperations(context).length ? assistant : denied();
     case "lead_capture_query":

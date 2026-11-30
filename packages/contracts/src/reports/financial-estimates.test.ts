@@ -14,9 +14,11 @@ const native = {
 describe('Financial Estimate composition contracts', () => {
   it('accepts bounded selections and rejects invalid dates, facets and invented access inputs', () => {
     expect(financialEstimatesQuerySchema.parse(query).pageSize).toBe(25);
+    expect(financialEstimatesQuerySchema.parse({ ...query, filters: { owners: [], parents: ['customer'] } }).filters.parents)
+      .toEqual(['customer']);
     for (const patch of [{ selected: 'declined' }, { selected: 'handoff' }, { pageSize: 1 }, { canRead: true },
       { period: { from: '2026-02-30', to: period.to } },
-      { filters: { owners: [], parents: ['customer'] } }]) {
+      { filters: { owners: [], parents: ['invalid'] } }]) {
       expect(financialEstimatesQuerySchema.safeParse({ ...query, ...patch }).success).toBe(false);
     }
   });

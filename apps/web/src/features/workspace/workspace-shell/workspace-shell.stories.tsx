@@ -32,9 +32,36 @@ export const ReportsNavigation: Story = {
   play: async ({ canvasElement }) => {
     const c = within(canvasElement), toggle = c.queryByRole('button', { name: nav.open });
     if (toggle) await userEvent.click(toggle);
-    if (process.env.NODE_ENV === 'development') {
-      await expect(c.getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/reports?workspace=fictional-workspace');
-    }
+    await expect(c.getByRole('link', { name: 'Reports' })).toHaveAttribute('href', '/reports?workspace=fictional-workspace');
+  },
+};
+export const InvoicesNavigation: Story = {
+  tags: ['!dev'],
+  args: { authorizedPages: ['home', 'invoices'], currentPage: 'invoices', assistantAvailable: false },
+  beforeEach: () => {
+    const original = globalThis.fetch;
+    globalThis.fetch = (input, init) => String(input).startsWith('/api/notifications?')
+      ? Promise.resolve(Response.json({ items: [], unreadCount: 0, hasMore: false, page: 1 }))
+      : original(input, init);
+    return () => { globalThis.fetch = original; };
+  },
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement), toggle = c.queryByRole('button', { name: nav.open });
+    if (toggle) await userEvent.click(toggle);
+    const link = c.getByRole('link', { name: 'Invoices' });
+    await expect(link).toHaveAttribute('href', '/invoices?workspace=fictional-workspace');
+    await expect(link).toHaveAttribute('aria-current', 'page');
+  },
+};
+export const InvoicesNavigationDenied: Story = {
+  tags: ['!dev'],
+  args: { authorizedPages: ['home'], assistantAvailable: false },
+  beforeEach: InvoicesNavigation.beforeEach,
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement), toggle = c.queryByRole('button', { name: nav.open });
+    if (toggle) await userEvent.click(toggle);
+    await expect(c.queryByRole('link', { name: 'Invoices' })).not.toBeInTheDocument();
+    await expect(c.queryByRole('button', { name: /Invoices/ })).not.toBeInTheDocument();
   },
 };
 export const Field: Story = {args:{user:{...meta.args.user,role:'field'}},play:async({canvasElement})=>{

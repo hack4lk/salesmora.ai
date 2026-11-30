@@ -136,6 +136,12 @@ async function postTurn(request: Request, reportDatabase?: () => void) {
         let estimateDecision;
         let estimateDraftAction;
         let estimateVoid;
+        let invoiceVoid;
+        let invoicePayment;
+        let invoiceIssue;
+        let invoiceSend;
+        let invoiceConversion;
+        let invoiceDraft;
         let estimateArchive;
         let estimateDraftDelete;
         let estimateConversion;
@@ -210,6 +216,12 @@ async function postTurn(request: Request, reportDatabase?: () => void) {
             estimateDecision = result.estimateDecision;
             estimateDraftAction = result.estimateDraftAction;
             estimateVoid = result.estimateVoid;
+            invoiceVoid = result.invoiceVoid;
+            invoicePayment = result.invoicePayment;
+            invoiceIssue = result.invoiceIssue;
+            invoiceSend = result.invoiceSend;
+            invoiceConversion = result.invoiceConversion;
+            invoiceDraft = result.invoiceDraft;
             estimateArchive = result.estimateArchive;
             estimateDraftDelete = result.estimateDraftDelete;
             estimateConversion = result.estimateConversion;
@@ -292,6 +304,24 @@ async function postTurn(request: Request, reportDatabase?: () => void) {
           }
           if (estimateVoid) {
             send({ type: "estimates.void", messageId: turn.messageId, result: estimateVoid });
+          }
+          if (invoiceVoid) {
+            send({ type: "invoices.void", messageId: turn.messageId, result: invoiceVoid });
+          }
+          if (invoicePayment) {
+            send({ type: "invoices.payment", messageId: turn.messageId, result: invoicePayment });
+          }
+          if (invoiceIssue) {
+            send({ type: "invoices.issue", messageId: turn.messageId, result: invoiceIssue });
+          }
+          if (invoiceSend) {
+            send({ type: "invoices.send", messageId: turn.messageId, result: invoiceSend });
+          }
+          if (invoiceConversion) {
+            send({ type: "invoices.convert", messageId: turn.messageId, result: invoiceConversion });
+          }
+          if (invoiceDraft) {
+            send({ type: "invoices.draft", messageId: turn.messageId, result: invoiceDraft });
           }
           if (estimateArchive) {
             send({ type: "estimates.archive", messageId: turn.messageId, result: estimateArchive });

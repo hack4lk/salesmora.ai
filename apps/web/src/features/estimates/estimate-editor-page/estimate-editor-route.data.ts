@@ -9,6 +9,7 @@ export const estimateEditorRouteData = {
   notSaved: "Not saved yet. A number is assigned on the first save.",
   unsaved: "Unsaved changes",
   saveError: "The Draft could not be saved. Your changes are retained; try again.",
+  creationContextUnavailable: "The selected record or customer is no longer available. Return to Estimates and choose a record again; your changes have not been saved.",
   searchError: "The material catalog could not be searched.",
   retry: "Reload latest",
   conflict: "A newer version is available. Your edits are retained; reload before saving.",

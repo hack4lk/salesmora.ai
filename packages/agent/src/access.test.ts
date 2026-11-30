@@ -3,6 +3,7 @@ import { chatToolIds, workspaceRoles, type AuthorizationContext, type WorkspaceR
 import { createDefaultWorkspacePolicy, resolveAuthorizedCollectionScope } from '@salesmora/domain';
 import { authorizeChatTool, authorizeChatTurn, availableChatTools } from './access';
 import { authorizeLeadOperation, availableLeadOperations } from './leads/authorization';
+import { canProposeInvoiceConversion, canProposeInvoiceDraft } from './invoices/tools';
 const workspaceId = '00000000-0000-4000-8000-000000000001';
 const request = { workspaceId, clientTurnId: '00000000-0000-4000-8000-000000000002', surfaceKey: 'home', message: 'Summarize my leads' };
 function context(role: WorkspaceRole): AuthorizationContext {
@@ -11,6 +12,68 @@ function context(role: WorkspaceRole): AuthorizationContext {
     policy: createDefaultWorkspacePolicy(workspaceId), enabledPermissions: ['assistant.use', 'leads.read', 'leads.create', 'leads.assign', 'leads.stage.update', 'leads.update', 'leads.archive', 'leads.export', 'leads.delete'] };
 }
 describe('shared app, Leads capability and chat authorization', () => {
+  it('requires independent invoice read and void access on invoice assistant surfaces', () => {
+    const owner = context('owner');
+    owner.enabledPermissions = ['assistant.use', 'invoices.read', 'invoices.void'];
+    for (const surface of ['home', 'reports', 'invoices.list', 'invoice.detail']) {
+      expect(authorizeChatTool(owner, surface, 'invoices_propose_action', chatToolIds).allowed).toBe(true);
+    }
+    for (const permission of owner.enabledPermissions) {
+      expect(authorizeChatTool({ ...owner, enabledPermissions: owner.enabledPermissions.filter(value => value !== permission) },
+        'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(false);
+    }
+    expect(authorizeChatTool(owner, 'settings.overview', 'invoices_propose_action', chatToolIds).allowed).toBe(false);
+    const field = context('field');
+    field.enabledPermissions = owner.enabledPermissions;
+    expect(authorizeChatTool(field, 'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(false);
+  });
+  it('requires invoice read and payment permission for payment proposal access', () => {
+    const owner = context('owner');
+    owner.enabledPermissions = ['assistant.use', 'invoices.read', 'invoices.paymentRecord'];
+    expect(authorizeChatTool(owner, 'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(true);
+    for (const permission of owner.enabledPermissions) {
+      expect(authorizeChatTool({ ...owner, enabledPermissions: owner.enabledPermissions.filter(value => value !== permission) },
+        'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(false);
+    }
+  });
+  it('requires invoice read and issue permission for issuance proposal access', () => {
+    const owner = context('owner');
+    owner.enabledPermissions = ['assistant.use', 'invoices.read', 'invoices.issue'];
+    expect(authorizeChatTool(owner, 'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(true);
+    for (const permission of owner.enabledPermissions) {
+      expect(authorizeChatTool({ ...owner, enabledPermissions: owner.enabledPermissions.filter(value => value !== permission) },
+        'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(false);
+    }
+  });
+  it('requires invoice read and send permission for delivery proposal access', () => {
+    const owner = context('owner');
+    owner.enabledPermissions = ['assistant.use', 'invoices.read', 'invoices.send'];
+    expect(authorizeChatTool(owner, 'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(true);
+    for (const permission of owner.enabledPermissions) {
+      expect(authorizeChatTool({ ...owner, enabledPermissions: owner.enabledPermissions.filter(value => value !== permission) },
+        'invoice.detail', 'invoices_propose_action', chatToolIds).allowed).toBe(false);
+    }
+  });
+  it('requires invoice creation and source read access for conversion proposals', () => {
+    const owner = context('owner');
+    owner.enabledPermissions = ['assistant.use', 'invoices.read', 'invoices.create', 'customers.read', 'estimates.read'];
+    expect(authorizeChatTool(owner, 'invoices.list', 'invoices_propose_action', chatToolIds).allowed).toBe(true);
+    for (const permission of ['invoices.read', 'invoices.create', 'customers.read', 'estimates.read'] as const) {
+      expect(canProposeInvoiceConversion({ ...owner,
+        enabledPermissions: owner.enabledPermissions.filter(value => value !== permission) })).toBe(false);
+    }
+  });
+  it('requires invoice and customer read and the matching draft grant for preparation', () => {
+    const owner = context('owner');
+    for (const action of ['invoices.create', 'invoices.update'] as const) {
+      owner.enabledPermissions = ['assistant.use', 'invoices.read', 'customers.read', action];
+      expect(canProposeInvoiceDraft(owner)).toBe(true);
+      for (const permission of owner.enabledPermissions) {
+        expect(authorizeChatTool({ ...owner, enabledPermissions: owner.enabledPermissions.filter(value => value !== permission) },
+          'invoices.list', 'invoices_propose_action', chatToolIds).allowed).toBe(false);
+      }
+    }
+  });
   it('exposes workflow preparation only on Workflows with current publish authority', () => {
     const owner = context("owner");
     owner.enabledPermissions = ["assistant.use", "workflows.read", "workflows.publish", "estimates.read", "jobs.read", "leads.read"];

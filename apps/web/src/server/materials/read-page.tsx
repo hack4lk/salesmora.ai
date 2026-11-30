@@ -32,7 +32,7 @@ export async function renderMaterialsPage(params: Record<string, string | string
     const query = materialQueryFromURL(workspace.id, search);
     const initial = await readMaterials(database(), { userId: session.user.id, workspaceId: workspace.id }, enabledPermissions, query);
     return <WorkspaceShell currentPage="materials" workspaceId={workspace.id} workspaceName={workspace.businessName}
-      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={workspaceNavigationPages(context)}
+      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={await workspaceNavigationPages(context)}
       jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions} ganttAvailable={capabilities.readGantt} billingAvailable={capabilities.billing} assistantAvailable={capabilities.assistant}
       chatEnabled={await workspaceChatAvailable(workspace.id)} chatSurface="materials.list" contentWidth="full" onSignOut={signOut}>
       <MaterialsRoute key={workspace.id} workspaceId={workspace.id} viewerId={session.user.id} initialUpdatedAt={Date.now()} initial={initial} initialQuery={query} />

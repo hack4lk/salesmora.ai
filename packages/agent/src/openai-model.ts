@@ -252,6 +252,8 @@ export function createConversationModel(
                   properties: { ...toolRegistry.workflows_prepare.modelDefinition.function.parameters.properties, operation: { type: "string", enum: workflowEditing ? ["create", "edit"] : ["create"] }, kind: { type: ["string", "null"], enum: [...workflowRecipes, null] } } },
               } } : tool === 'reports_query' ? toolRegistry.reports_query.modelDefinition : tool === 'lead_capture_propose_action' ? { ...captureSetupTool.modelDefinition, function: { ...captureSetupTool.modelDefinition.function, parameters: { ...captureSetupTool.modelDefinition.function.parameters, properties: { ...captureSetupTool.modelDefinition.function.parameters.properties, operation: { type: 'string', enum: [...captureOperations] } } } } } : tool === "lead_capture_query" ? captureQueryTool.modelDefinition : tool === "calendar_propose_action" ? calendarProposeTool.modelDefinition : tool === "calendar_query" ? calendarQueryTool.modelDefinition : tool === "search_help"
                 ? toolRegistry.search_help.modelDefinition
+                : tool === "invoices_query" ? toolRegistry.invoices_query.modelDefinition
+                : tool === "invoices_propose_action" ? toolRegistry.invoices_propose_action.modelDefinition
                 : tool === "materials_propose_action"
                   ? materialsProposeTool.modelDefinition
                 : tool === "materials_query"

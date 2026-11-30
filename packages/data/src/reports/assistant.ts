@@ -7,6 +7,7 @@ import {
 import { authorize, resolveAuthorizedCollectionScope, resolveReportPeriod } from '@salesmora/domain';
 import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from '../authorization/store';
 import { readReportSelectionInTransaction } from './read-selection';
+import { invoiceAssistantWorkspaceAllowed } from '../invoices/assistant-workspace';
 
 export class ReportAssistantLimitError extends Error {
   constructor() { super('The report exceeds the assistant read limit. Narrow the question or use the report page.'); }
@@ -44,6 +45,7 @@ function defaultSelection(
     case 'estimates': return reportSelectionSchema.parse({ area, query: { ...common, view: 'estimate-decisions', period, selected: 'accepted' } });
     case 'activity': return reportSelectionSchema.parse({ area, query: { ...common, view: 'activity', period } });
     case 'financial': return reportSelectionSchema.parse({ area, query: { ...common, view: 'financial', period, selected: 'accepted' } });
+    case 'invoices': return reportSelectionSchema.parse({ area, query: { ...common, view: 'invoiced', period, selected: 'issued' } });
   }
 }
 
@@ -88,13 +90,16 @@ export async function readReportForAssistantInTransaction(
     } else {
       selection = defaultSelection(input.request, context, today);
     }
+    if (selection.area === 'invoices' && !await invoiceAssistantWorkspaceAllowed(trx, context)) {
+      throw new AuthorizationAccessError();
+    }
     if ('period' in selection.query && selection.area !== 'calendar' && selection.query.period.to > today) {
       throw new ReportAssistantClarificationError('Historical report periods cannot end after the workspace-local date.');
     }
     // A report page can have a larger evidence window. Chat keeps its selection but starts a bounded first page.
     selection = reportSelectionSchema.parse({ ...selection, query: { ...selection.query,
       ...(selection.area === 'overview' ? {} : { page: 1, pageSize: reportAssistantReadLimits.pageSize }) } });
-    const native = reportNativeReadSchema.parse(await readReportSelectionInTransaction(trx, context, selection));
+    const native = reportNativeReadSchema.parse(await readReportSelectionInTransaction(trx, context, selection, checkActive));
     checkActive();
     if (native.read.workspaceId !== context.workspaceId || native.read.viewerId !== context.userId ||
       native.read.policyRevision !== context.policy.revision ||

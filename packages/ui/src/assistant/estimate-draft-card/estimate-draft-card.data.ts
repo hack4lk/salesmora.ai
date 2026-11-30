@@ -12,7 +12,7 @@ export const estimateDraftCardData = {
     paymentTerms: "Payment terms", termsNote: "Additional terms", validUntil: "Valid until",
     discount: "Discount setting", taxRate: "Tax rate", deposit: "Deposit setting",
   },
-  parent: { lead: "Linked lead", job: "Linked job" },
+  parent: { lead: "Linked lead", job: "Linked job", customer: "Linked customer" },
   reference: (number: string, revision: number) => `${number} · Revision ${revision}`,
   newNumber: "A number is assigned by the server when the new Draft is saved.",
   empty: "Not provided",

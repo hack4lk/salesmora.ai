@@ -78,7 +78,7 @@ export async function renderEstimatesPage(params: EstimateSearchParams) {
         email: session.user.email,
         role: context.membership.role,
       }}
-      authorizedPages={workspaceNavigationPages(context)}
+      authorizedPages={await workspaceNavigationPages(context)}
       assistantAvailable={capabilities.assistant}
       chatEnabled={await workspaceChatAvailable(workspace.id)}
       chatSurface="estimates.list"
@@ -97,6 +97,7 @@ export async function renderEstimatesPage(params: EstimateSearchParams) {
         field={context.membership.role === "field"}
         canReadLeads={capabilities.readLeads}
         canReadJobs={capabilities.readJobs}
+        canReadCustomers={capabilities.readCustomers}
       />
     </WorkspaceShell>
   );

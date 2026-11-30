@@ -252,10 +252,15 @@ export class FileStore {
       // Get file record
       const row = (await trx('files')
         .where({ id: fileId, workspaceId: context.workspaceId, deletedAt: null })
+        .forUpdate()
         .first()) as FileRow | undefined;
 
       if (!row) {
         throw new FileNotFoundError('File not found');
+      }
+
+      if (row.entityType === 'estimate-business-profile-logo' && row.categoryTag === 'saved') {
+        throw new FileStorageError('Saved business logos are retained for issued documents.');
       }
 
       // Mark as deleted (tombstone)

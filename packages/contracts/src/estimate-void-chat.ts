@@ -39,7 +39,7 @@ export const estimateVoidChatReviewSchema = z.object({
   recipientName: z.string().min(1).max(200),
   totalCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   parent: z.object({
-    type: z.enum(["lead", "job"]), id: z.uuid(), version: z.number().int().positive(),
+    type: z.enum(["lead", "job", "customer"]), id: z.uuid(), version: z.number().int().positive(),
     number: z.string().min(1).max(30), name: z.string().min(1).max(200),
   }).strict(),
   today: z.iso.date(), timezone: z.string().min(1).refine(value => {

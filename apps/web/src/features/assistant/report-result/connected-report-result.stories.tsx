@@ -62,6 +62,27 @@ export const Default: Story = { play: async ({ canvasElement, args }) => {
   open.focus(); await userEvent.keyboard('{Enter}');
   expect(args.onNavigate).toHaveBeenCalledWith(reportHref(result.snapshot.selection));
 } };
+export const InvoiceReport: Story = {
+  args: { ticket: { ...ticket, area: 'invoices' } },
+  beforeEach: () => {
+    const workspaceId = result.snapshot.selection.query.workspaceId;
+    return mock('ready', reportAssistantResultResponseSchema.parse({ retrievedAt,
+      snapshot: { selection: { area: 'invoices', query: { workspaceId, view: 'overdue',
+        selected: 'overdue', period: { from: '2026-10-11', to: '2026-11-09' }, page: 1, pageSize: 25 } },
+      result: { id, area: 'invoices', timezone: 'Europe/Warsaw', period: null,
+        filterLabels: ['View: Overdue'], sections: [{ id: 'overdue', label: 'Overdue',
+          scopeLabel: 'All invoices in the authorized workspace', basisLabel: 'Current unpaid invoices / not historical',
+          asOf: retrievedAt, metrics: [{ id: 'overdue-count', label: 'Overdue invoices', value: { kind: 'count', value: 2 } }] }],
+        coverage: ['Manually recorded payments are not processor-verified settlement or revenue.'] } } }));
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    expect(await canvas.findByText('Invoice reporting')).toBeVisible();
+    expect(canvas.getByText('Current unpaid invoices / not historical')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: copy.open }));
+    expect(args.onNavigate).toHaveBeenCalledWith(expect.stringContaining('/reports/invoices?'));
+  },
+};
 export const RevokedAfterRestore: Story = { beforeEach: () => mock('revoked'), play: async ({ canvasElement, args }) => {
   const c = within(canvasElement);
   await c.findByRole('button', { name: copy.open });

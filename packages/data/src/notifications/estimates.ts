@@ -3,6 +3,7 @@ import type { Knex } from "knex";
 import {
   estimateNotificationEventSchema,
   estimateStatusSchema,
+  estimateParentTypeSchema,
   permissionIds,
   workflowDefinitionSchema,
   type AuthorizationContext,
@@ -14,6 +15,7 @@ import { resolveAuthorizedCollectionScope } from "@salesmora/domain";
 import { AuthorizationAccessError, WorkspaceSuspendedError, withWorkspaceAuthorization } from "../authorization/store";
 import { withoutSuspendedWorkspaces } from "../accounts/workspace-hold";
 import { unscheduledEstimateEligibility, estimateFollowUpEligibility, workflowNotificationEvent, workflowParticipantsEligible } from "../workflows/execution";
+import { estimateParentContexts, estimateParentId } from "../estimates/parent-context";
 
 type EstimateNotificationRow = {
   id: string;
@@ -116,15 +118,16 @@ export async function notifyEstimateRecipients(
   }
   const estimate = await trx("estimates")
     .where({ workspaceId: input.workspaceId, id: input.estimateId })
-    .first("ownerId", "parentType", "leadId", "jobId");
+    .first("ownerId", "parentType", "leadId", "jobId", "customerId");
   if (!estimate) return 0;
 
-  const parentOwner = estimate.parentType === "lead"
-    ? await trx("leads").where({ workspaceId: input.workspaceId, id: estimate.leadId }).first("ownerId")
-    : await trx("jobs").where({ workspaceId: input.workspaceId, id: estimate.jobId }).first("primaryOwnerId");
+  const parentType = estimateParentTypeSchema.parse(estimate.parentType);
+  const parentOwner = await trx(estimateParentContexts[parentType].table)
+    .where({ workspaceId: input.workspaceId, id: estimateParentId(estimate) })
+    .first(estimate.parentType === "job" ? "primaryOwnerId" : "ownerId");
   const recipients = new Set<string>([
     estimate.ownerId,
-    estimate.parentType === "lead" ? parentOwner?.ownerId : parentOwner?.primaryOwnerId,
+    estimate.parentType === "job" ? parentOwner?.primaryOwnerId : parentOwner?.ownerId,
   ].filter((userId): userId is string => typeof userId === "string"));
   let created = 0;
   for (const userId of recipients) {

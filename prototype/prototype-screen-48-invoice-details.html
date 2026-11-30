@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8fc">
+  <title>Invoice details review · SalesMora</title>
+  <style>
+    :root{font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;color:#23384d;background:#f4f8fc;--ink:#23384d;--muted:#52677b;--primary:#3b6fa5;--line:#e2eaf1;--seafoam:#b2e9db}
+    *{box-sizing:border-box}[hidden]{display:none!important}body{margin:0}button,input,textarea,select{font:inherit}button{cursor:pointer}a{color:var(--primary)}button,input,textarea,select,a{outline-offset:3px}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--primary)}
+    .skip{position:absolute;top:-100px;left:16px;z-index:5;background:white;padding:12px}.skip:focus{top:12px}
+    .review-bar{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:14px 24px;background:#e7eff7;border-bottom:1px solid #c6d8e8;font-size:14px}.review-bar p{margin:4px 0 0;color:var(--muted)}.review-controls{display:flex;flex-wrap:wrap;gap:12px;margin-left:auto}.review-controls label{display:grid;gap:4px;font-size:12px;font-weight:600}
+    .app{display:grid;grid-template-columns:224px minmax(0,1fr);min-height:calc(100vh - 100px)}.sidebar{display:flex;flex-direction:column;gap:24px;padding:28px 16px;background:white;border-right:1px solid var(--line)}.wordmark{font-size:24px;font-weight:700;letter-spacing:-1px;text-decoration:none;color:var(--ink)}.wordmark span{color:var(--primary)}.workspace{padding:12px;border:1px solid var(--line);border-radius:12px;font-size:14px}.workspace small,.sidebar-foot small{display:block;color:var(--muted);margin-top:5px}.nav{display:grid;gap:4px}.nav a{display:flex;align-items:center;min-height:44px;padding:10px 14px;text-decoration:none;color:var(--muted);border-radius:10px;font-size:14px;font-weight:600}.nav a:hover{background:#f4f8fc}.nav a[aria-current]{background:#d4f3e9;color:var(--ink)}.sidebar-foot{margin-top:auto;border-top:1px solid var(--line);padding-top:20px;font-size:14px}
+    main{min-width:0;padding:36px 40px 48px}.content{max-width:1080px;margin:auto}h1{margin:0;font-size:30px;font-weight:600;letter-spacing:-.025em}h2{margin:0;font-size:20px;font-weight:600}p{line-height:1.55}.subtitle{margin:8px 0 24px;color:var(--muted);font-size:15px}.steps{display:flex;flex-wrap:wrap;gap:20px;margin:0 0 24px;padding:0;list-style:none;color:var(--muted);font-size:14px}.steps li{display:flex;gap:8px;align-items:center}.step-number{display:grid;place-items:center;width:28px;height:28px;border:1px solid #b8cad9;border-radius:50%;font-size:13px}.steps [aria-current]{color:var(--ink);font-weight:600}.steps [aria-current] .step-number{background:var(--seafoam);border-color:var(--seafoam)}
+    .layout{display:grid;grid-template-columns:minmax(0,1fr) 280px;gap:24px;align-items:start}.stack{display:grid;gap:20px}.card{min-width:0;padding:24px;border:1px solid var(--line);border-radius:16px;background:white}.card-intro{margin:8px 0 20px;color:var(--muted);font-size:14px}.context{padding:14px 16px;border:1px solid #c6d8e8;border-radius:12px;background:#edf4fa;font-size:14px}.context p{margin:4px 0 0;color:var(--muted)}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.field{min-width:0}.field+ .field-block{margin-top:16px}label.field-label{display:block;margin:0 0 8px;font-size:14px;font-weight:600}input,textarea,select{width:100%;min-width:0;min-height:44px;padding:10px 12px;border:1px solid #a7bccf;border-radius:10px;color:var(--ink);background:white}textarea{min-height:100px;resize:vertical}.help{margin:6px 0 0;color:var(--muted);font-size:13px}
+    .items{display:grid;gap:12px}.item{display:grid;grid-template-columns:minmax(0,1fr) 80px 120px auto;gap:10px;align-items:end;padding:14px;border:1px solid var(--line);border-radius:12px}.item label{font-size:13px}.item .remove{min-width:44px}.button{display:inline-flex;justify-content:center;align-items:center;min-height:44px;padding:10px 16px;border:1px solid #b8cad9;border-radius:12px;background:white;color:var(--ink);font-size:14px;font-weight:600;text-decoration:none}.button:hover{background:#edf4fa}.button.primary{background:linear-gradient(110deg,#d4f3e9,#b2e9db);border-color:#9dd6c8}.button.primary:hover{background:var(--seafoam)}.add-item{margin-top:14px}.pricing{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px;padding-top:20px;border-top:1px solid var(--line)}.summary h2{font-size:17px}.summary dl{margin:12px 0 0}.summary dl>div{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);font-size:14px}.summary dt{color:var(--muted)}.summary dd{margin:0;font-weight:600;text-align:right}.summary .total{border:0;font-size:17px}.summary .total dt{color:var(--ink);font-weight:600}.badge{display:inline-block;padding:4px 10px;border-radius:20px;background:#edf4fa;color:#345a7a;font-size:13px;font-weight:600}.actions{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;margin-top:24px}.actions-right{display:flex;flex-wrap:wrap;gap:12px}.feedback{margin:14px 0 0;color:var(--muted);font-size:14px}.feedback:empty{display:none}
+    .content{max-width:1080px}.editor{display:grid;gap:24px}.editor-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:start}.editor .card{display:grid;gap:20px}.editor .card-intro{margin:0}.fields{display:grid;gap:20px}.fields p{margin:6px 0 0}.step-caption{margin:0;color:var(--primary);font-size:14px;font-weight:600}.step-heading{display:grid;gap:8px}.step-heading p{margin:0}.steps button{display:flex;align-items:center;gap:8px;border:0;padding:0;background:transparent;color:inherit;font:inherit}.steps button:disabled{opacity:1}.record-box{padding:16px;border:1px solid var(--line);border-radius:12px}.record-box p{margin:0 0 8px}.customer-line{font-size:14px}.payment-card{background:#f5f9fc;border-color:#c6d8e8}.card-head{display:flex;justify-content:space-between;align-items:center;gap:12px}.card-head p{margin:0;color:var(--muted);font-size:14px}.editor .item{display:grid;grid-template-columns:1fr;gap:16px;margin:0;padding:16px;border:1px solid var(--line);border-radius:12px}.item legend{padding:0 8px;font-size:14px;font-weight:600}.item-details{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px;align-items:start}.checks{display:flex;flex-wrap:wrap;gap:16px}.checks label{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px}.checks input{width:20px;min-height:20px;accent-color:var(--primary)}.item-actions{display:flex;flex-wrap:wrap;gap:8px}.item-actions button:disabled{opacity:.5;cursor:not-allowed}.amount-label{font-size:14px;font-weight:600;color:var(--muted)}.amount-value{display:block;margin-top:10px;font-weight:600}.item-subtotal{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:16px;font-weight:600}.editor .summary dl{margin:0}.editor .summary dl>div{border:0;padding:8px 0}.editor .summary dl>.total{border-top:1px solid var(--line);margin-top:8px;padding-top:16px}.private{background:#f4f8fc}.actions{border-top:1px solid var(--line);padding-top:20px}.actions-right{margin-left:auto}.material-picker{padding:16px;border:1px solid var(--line);border-radius:12px;background:#f4f8fc}.material-picker[hidden]{display:none}
+    .intake fieldset{margin:0;padding:0;border:0;min-width:0}.intake legend{font-size:20px;font-weight:600}.choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}.choice,.record-choice{display:flex;align-items:flex-start;gap:10px;padding:16px;border:1px solid #b8cad9;border-radius:12px;cursor:pointer}.choice:has(input:checked),.record-choice:has(input:checked){border-color:var(--primary);background:#edf4fa;box-shadow:inset 0 0 0 1px var(--primary)}.choice input,.record-choice input{width:18px;min-width:18px;height:18px;min-height:18px;margin:3px 0;accent-color:var(--primary)}.choice strong,.choice small{display:block}.choice small{margin-top:5px;color:var(--muted);line-height:1.45}.picker{margin-top:24px;padding-top:24px;border-top:1px solid var(--line)}.picker h2{margin-bottom:16px}.tabs{display:flex;border-bottom:1px solid var(--line);margin-bottom:16px}.tabs button{min-height:48px;padding:12px 16px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--muted);font-weight:600}.tabs button[aria-selected=true]{border-bottom-color:var(--primary);color:var(--primary)}.record-list{display:grid;gap:10px;margin-top:14px}.record-choice{align-items:center;min-height:56px;padding:12px 16px}.record-copy{display:flex;flex-wrap:wrap;align-items:center;gap:12px;min-width:0;flex:1}.record-copy strong,.record-copy small{overflow-wrap:anywhere}.record-copy small{color:var(--muted);font-size:14px}.record-choice .badge{margin-left:auto;white-space:nowrap}.empty-results{padding:16px;border:1px dashed #b8cad9;border-radius:12px}.intake-actions{display:flex;justify-content:flex-end;gap:12px;margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.button:disabled{opacity:.5;cursor:not-allowed}.conversion-summary{display:grid;gap:12px}.conversion-summary dl{margin:0;display:grid;gap:12px}.conversion-summary dt{font-size:13px;color:var(--muted)}.conversion-summary dd{margin:4px 0 0;font-weight:600}.source-note{padding:16px;border:1px solid #c6d8e8;border-radius:12px;background:#edf4fa}
+    @media(max-width:1100px){main{padding:28px 24px}.layout{grid-template-columns:minmax(0,1fr)}}
+    @media(max-width:750px){.app{display:block}.sidebar{padding:16px;border-right:0;border-bottom:1px solid var(--line);gap:12px}.workspace,.sidebar-foot{display:none}.nav{display:flex;gap:4px;flex-wrap:wrap}.nav a{min-height:40px;padding:8px 12px}.review-bar{padding:12px 16px}.review-controls{margin-left:0;width:100%}.review-controls label{flex:1;min-width:130px}main{padding:24px 16px 40px}.card{padding:20px}.steps{gap:12px;font-size:13px}h1{font-size:28px}.choices{grid-template-columns:1fr}.record-copy{flex-direction:column;align-items:flex-start;gap:4px}}
+    @media(max-width:900px){.editor-columns{grid-template-columns:1fr}}
+    @media(max-width:540px){.grid,.pricing{grid-template-columns:1fr}.item{grid-template-columns:1fr 1fr}.item .description{grid-column:1 / -1}.item .remove{grid-column:1 / -1;justify-self:start}.actions,.actions-right{display:grid}.actions-right .button,.actions>.button{width:100%}}
+    @media(max-width:540px){.item-details{grid-template-columns:1fr}.item .description,.item .remove{grid-column:auto}.actions-right{width:100%}}
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to invoice creation</a>
+  <header class="review-bar" aria-label="Prototype review controls">
+    <div><strong>Invoice creation / Review prototype</strong><p>Fictional data. Nothing is saved, issued, or sent.</p></div>
+  </header>
+  <div class="app">
+    <aside class="sidebar">
+      <a class="wordmark" href="prototype-screen-45-home-review.html">Sales<span>Mora</span></a>
+      <div class="workspace"><strong>Harbor Home Services</strong><small>Sample workspace</small></div>
+      <nav class="nav" aria-label="Workspace navigation">
+        <a href="prototype-screen-45-home-review.html">Home</a><a href="prototype-screen-05-leads.html">Leads</a><a href="prototype-screen-08-customers.html">Customers</a><a href="prototype-screen-34-estimates.html">Estimates</a><a href="#" aria-current="page">Invoices</a><a href="prototype-screen-09-jobs.html">Jobs</a><a href="prototype-screen-30-scheduling-calendar.html">Calendar</a><a href="prototype-screen-13-reports.html">Reports</a>
+      </nav>
+      <div class="sidebar-foot"><strong>Ava Morgan</strong><small>Owner / Prototype</small></div>
+    </aside>
+    <main id="main" tabindex="-1">
+      <div class="content">
+        <h1 id="page-title" tabindex="-1">Create invoice</h1>
+        <p class="subtitle" id="page-subtitle">Choose how to start your invoice.</p>
+        <nav aria-label="Invoice creation progress"><ol class="steps"><li aria-current="step"><button type="button" disabled><span class="step-number">1</span>Details</button></li><li><button type="button" disabled><span class="step-number">2</span>Review</button></li><li><button type="button" disabled><span class="step-number">3</span>Send</button></li></ol></nav>
+        <section class="card intake" id="intake" aria-labelledby="start-heading">
+          <fieldset>
+            <legend id="start-heading">How would you like to start?</legend>
+            <div class="choices">
+              <label class="choice"><input type="radio" name="start" value="customer"><span><strong>Choose a customer</strong><small>Create an invoice without linking a Job or Lead.</small></span></label>
+              <label class="choice"><input type="radio" name="start" value="work"><span><strong>Choose a Job or Lead</strong><small>Use an existing record and its linked customer.</small></span></label>
+              <label class="choice"><input type="radio" name="start" value="estimate"><span><strong>Convert an estimate</strong><small>Start with an Accepted estimate and review its details.</small></span></label>
+            </div>
+          </fieldset>
+          <div class="picker" id="picker" hidden>
+            <h2 id="picker-title">Choose a customer</h2>
+            <div class="tabs" id="work-tabs" role="tablist" aria-label="Record type" hidden>
+              <button type="button" role="tab" id="job-tab" aria-selected="true" aria-controls="record-panel">Jobs</button>
+              <button type="button" role="tab" id="lead-tab" aria-selected="false" aria-controls="record-panel" tabindex="-1">Leads</button>
+            </div>
+            <div id="record-panel">
+              <label class="field-label" for="search">Search records</label>
+              <input id="search" type="search" placeholder="Search by name or number" autocomplete="off">
+              <p class="help" id="result-count" role="status"></p>
+              <fieldset><legend class="field-label" id="results-label">Available records</legend><div class="record-list" id="records"></div></fieldset>
+              <p class="empty-results" id="empty-results" hidden>No matching records. Try another search.</p>
+              <div class="source-note" id="selected-estimate" hidden>
+                <strong id="selected-estimate-title"></strong>
+                <p id="selected-estimate-customer"></p>
+                <p id="unverified-customer" hidden>The estimate did not record this customer, or the linked customer has changed. Check that the current customer is correct before converting.</p>
+                <p>The estimate stays unchanged. The Draft's payment link starts blank.</p>
+              </div>
+            </div>
+          </div>
+          <div class="intake-actions"><button class="button primary" id="intake-continue" type="button" disabled>Continue</button></div>
+          <p class="help">Returning here and continuing resets the sample invoice details.</p>
+        </section>
+        <div id="editor-view" hidden>
+        <div class="editor">
+          <header class="step-heading"><p class="step-caption">Step 1 of 3</p><h2>Define your invoice</h2><p class="card-intro">Confirm the client, scope, line items and due date. Add a payment link if you want to offer an external payment option.</p></header>
+          <section class="card" aria-labelledby="context-heading">
+            <h2 id="context-heading">Linked record</h2>
+            <p class="card-intro">An invoice belongs to an existing customer, directly or through a Lead or Job.</p>
+            <div class="record-box"><p id="context-description">Customer · CU-1048</p><strong id="context-name">Jordan Lee</strong></div>
+            <div class="customer-line"><strong>Customer</strong> &nbsp; <span id="linked-customer">Jordan Lee</span></div>
+            <p class="source-note" id="editor-source" hidden></p>
+          </section>
+          <div class="editor-columns">
+            <section class="card" aria-labelledby="details-heading">
+              <h2 id="details-heading">Invoice details</h2>
+              <p class="card-intro">Recipient and address start with the linked record. Review them before sending.</p>
+              <div><strong>Invoice number</strong><p class="help">Numbering policy awaiting review</p></div>
+              <div class="fields">
+                <div><label class="field-label" for="title">Invoice name</label><input id="title" value="Kitchen remodel invoice" maxlength="120"><p class="help">Name this invoice.</p></div>
+                <div><label class="field-label" for="recipient">Recipient name</label><input id="recipient" value="Jordan Lee" autocomplete="name"></div>
+                <div><label class="field-label" for="email">Recipient email</label><input id="email" type="email" value="jordan.lee@example.com" autocomplete="email"></div>
+                <div><label class="field-label" for="address">Service address (optional)</label><input id="address" value="18 Maple Street, Brooklyn, NY 11201" autocomplete="street-address"></div>
+                <div><label class="field-label" for="owner">Prepared by</label><select id="owner"><option>Alex Morgan</option></select></div>
+              </div>
+            </section>
+            <div class="stack">
+              <section class="card payment-card" aria-labelledby="payment-heading">
+                <h2 id="payment-heading">Payment option</h2>
+                <div><label class="field-label" for="payment-link">Payment link (optional)</label><input id="payment-link" type="url" inputmode="url" placeholder="https://"><p class="help">Paste the HTTPS payment link from your provider. Verify the destination before sharing. Opening it does not mark the invoice paid.</p></div>
+              </section>
+              <section class="card" aria-labelledby="scope-heading">
+                <h2 id="scope-heading">Scope and assumptions</h2>
+                <p class="card-intro">Shown on the customer invoice. Keep staff-only details in Internal notes.</p>
+                <div><label class="field-label" for="scope">Work scope (optional)</label><textarea id="scope">Remove existing cabinets and countertops. Install replacement cabinets and coordinate the final walkthrough.</textarea></div>
+              </section>
+            </div>
+          </div>
+          <section class="card" aria-labelledby="items-heading">
+            <div class="card-head"><h2 id="items-heading">Line items</h2><p id="item-count"></p></div>
+            <p class="card-intro">Add custom lines or choose from sample Materials. Review every price.</p>
+            <div class="items" id="items"></div>
+            <div class="item-actions"><button class="button" id="add-item" type="button">Add line item</button><button class="button" id="show-material" type="button" aria-expanded="false" aria-controls="material-picker">Add from Materials</button></div>
+            <div class="material-picker" id="material-picker" hidden><p>Sample material: Cabinet hardware · $320.00</p><div class="item-actions"><button class="button" id="add-material" type="button">Add sample material</button><button class="button" id="cancel-material" type="button">Cancel</button></div></div>
+            <div class="item-subtotal"><span>Subtotal</span><span id="item-subtotal">$0.00</span></div>
+          </section>
+          <div class="editor-columns">
+            <section class="card summary" aria-labelledby="summary-heading">
+              <h2 id="summary-heading">Totals</h2>
+              <p class="card-intro">Review the discount, tax and total.</p>
+              <div class="fields">
+                <div><label class="field-label" for="discount-type">Discount type</label><select id="discount-type"><option value="none">None</option><option value="percent">Percentage</option><option value="amount">Amount</option></select></div>
+                <div id="discount-field" hidden><label class="field-label" for="discount" id="discount-label">Discount</label><input id="discount" type="number" min="0" step="0.01" value="0"></div>
+                <div><label class="field-label" for="tax">Tax rate (%)</label><input id="tax" type="number" min="0" max="100" step="0.001" value="0"></div>
+              </div>
+              <p class="help">The sample discount is allocated proportionally across taxable and non-taxable items. Final invoice calculation rules remain subject to review.</p>
+              <dl><div><dt>Subtotal</dt><dd id="subtotal">$0.00</dd></div><div><dt>Discount</dt><dd id="discount-total">$0.00</dd></div><div><dt>Taxable amount after discount</dt><dd id="taxable-total">$0.00</dd></div><div><dt>Tax</dt><dd id="tax-total">$0.00</dd></div><div class="total"><dt>Invoice total</dt><dd id="total">$0.00</dd></div></dl>
+              <p class="help" id="calculation-feedback" role="status"></p>
+            </section>
+            <section class="card" aria-labelledby="terms-heading">
+              <h2 id="terms-heading">Message and terms</h2>
+              <p class="card-intro">Add information shown to your customer.</p>
+              <div class="fields">
+                <div><label class="field-label" for="message">Customer message (optional)</label><textarea id="message">Thank you for choosing Harbor Home Services.</textarea></div>
+                <div><label class="field-label" for="issue-date">Issue date</label><input id="issue-date" type="date"></div>
+                <div><label class="field-label" for="due-date">Due date</label><input id="due-date" type="date"></div>
+                <div><label class="field-label" for="terms">Payment terms (optional)</label><textarea id="terms"></textarea></div>
+                <div><label class="field-label" for="terms-note">Terms and assumptions (optional)</label><textarea id="terms-note"></textarea></div>
+              </div>
+            </section>
+          </div>
+          <section class="card" aria-labelledby="notes-heading">
+            <div class="card-head"><h2 id="notes-heading">Internal notes</h2><span class="badge private">Staff only</span></div>
+            <p class="card-intro">For authorized staff only. Never included in customer views, email or print.</p>
+            <div><label class="field-label" for="notes">Staff notes (optional)</label><textarea id="notes"></textarea></div>
+          </section>
+        </div>
+        <div class="actions"><button class="button" type="button" id="edit-selection">Back to selection</button><div class="actions-right"><button class="button" type="button" id="save">Save draft</button><button class="button primary" type="button" id="continue">Continue to review</button></div></div>
+        <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+        </div>
+      </div>
+    </main>
+  </div>
+  <template id="item-template">
+    <fieldset class="item">
+      <legend>Line item</legend>
+      <label class="field-label">Description<input class="item-description" type="text"></label>
+      <div class="item-details">
+        <label class="field-label">Quantity<input class="quantity" type="number" min="0.001" step="0.001"></label>
+        <label class="field-label">Unit price (USD)<input class="price" type="number" min="0" step="0.01"></label>
+        <div><span class="amount-label">Amount</span><span class="amount-value"></span></div>
+      </div>
+      <div class="checks"><label><input class="taxable" type="checkbox">Taxable</label><label><input class="included" type="checkbox">Included at no charge</label></div>
+      <div class="item-actions"><button class="button up" type="button">Move up</button><button class="button down" type="button">Move down</button><button class="button remove" type="button">Remove</button></div>
+    </fieldset>
+  </template>
+  <script>
+    const items = document.querySelector('#items');
+    const template = document.querySelector('#item-template');
+    const money = new Intl.NumberFormat('en-US', {style:'currency',currency:'USD'});
+    const discount = document.querySelector('#discount');
+    const discountType = document.querySelector('#discount-type');
+    const tax = document.querySelector('#tax');
+    function calculate() {
+      const rows = [...items.querySelectorAll('.item')];
+      let subtotal = 0, taxable = 0, valid = rows.length > 0;
+      rows.forEach((row, index) => {
+        const quantity = row.querySelector('.quantity').valueAsNumber, price = row.querySelector('.price').valueAsNumber;
+        const rowValid = Number.isFinite(quantity) && quantity > 0 && Number.isFinite(price) && price >= 0 && (!row.querySelector('.included').checked || price === 0);
+        const cents = rowValid ? Math.round(quantity * price * 100) : 0;
+        row.querySelector('legend').textContent = `Line item ${index + 1}`;
+        row.querySelector('.amount-value').textContent = rowValid ? money.format(cents / 100) : '—';
+        row.querySelector('.up').disabled = index === 0;
+        row.querySelector('.down').disabled = index === rows.length - 1;
+        valid &&= rowValid;
+        subtotal += cents;
+        if (row.querySelector('.taxable').checked) taxable += cents;
+      });
+      document.querySelector('#item-count').textContent = `${rows.length} line ${rows.length === 1 ? 'item' : 'items'}`;
+      const value = discountType.value === 'none' ? 0 : discount.valueAsNumber;
+      const discountCents = discountType.value === 'percent' ? Math.round(subtotal * value / 100) : Math.round(value * 100);
+      const canCalculate = valid && Number.isFinite(value) && value >= 0 && (discountType.value !== 'percent' || value <= 100) && discountCents <= subtotal && Number.isFinite(tax.valueAsNumber) && tax.valueAsNumber >= 0 && tax.valueAsNumber <= 100;
+      const taxableAfterDiscount = canCalculate ? taxable - (subtotal ? Math.round(discountCents * taxable / subtotal) : 0) : 0;
+      const taxCents = canCalculate ? Math.round(taxableAfterDiscount * tax.valueAsNumber / 100) : 0;
+      document.querySelector('#item-subtotal').textContent = valid ? money.format(subtotal / 100) : '—';
+      document.querySelector('#subtotal').textContent = valid ? money.format(subtotal / 100) : '—';
+      document.querySelector('#discount-total').textContent = canCalculate ? money.format(discountCents / 100) : '—';
+      document.querySelector('#taxable-total').textContent = canCalculate ? money.format(taxableAfterDiscount / 100) : '—';
+      document.querySelector('#tax-total').textContent = canCalculate ? money.format(taxCents / 100) : '—';
+      document.querySelector('#total').textContent = canCalculate ? money.format((subtotal - discountCents + taxCents) / 100) : '—';
+      document.querySelector('#calculation-feedback').textContent = canCalculate ? '' : 'Enter valid item amounts, tax and discount. Included items must have a zero price, and discount cannot exceed the subtotal.';
+    }
+    function addItem(description = '', quantity = 1, price = 0, taxable = false) {
+      const row = template.content.firstElementChild.cloneNode(true);
+      row.querySelector('.item-description').value = description;
+      row.querySelector('.quantity').value = quantity;
+      row.querySelector('.price').value = price;
+      row.querySelector('.taxable').checked = taxable;
+      row.querySelector('.included').addEventListener('change', event => { if (event.target.checked) row.querySelector('.price').value = '0.00'; calculate(); });
+      row.querySelector('.up').addEventListener('click', () => { if (row.previousElementSibling) items.insertBefore(row, row.previousElementSibling); calculate(); row.querySelector('.item-description').focus(); });
+      row.querySelector('.down').addEventListener('click', () => { if (row.nextElementSibling) items.insertBefore(row.nextElementSibling, row); calculate(); row.querySelector('.item-description').focus(); });
+      row.querySelector('.remove').addEventListener('click', () => {
+        const next = row.nextElementSibling || row.previousElementSibling;
+        row.remove();
+        calculate();
+        (next ? next.querySelector('.item-description') : document.querySelector('#add-item')).focus();
+      });
+      items.append(row);
+      calculate();
+      return row;
+    }
+    items.addEventListener('input', calculate);
+    discount.addEventListener('input', calculate);
+    discountType.addEventListener('change', () => {
+      document.querySelector('#discount-field').hidden = discountType.value === 'none';
+      document.querySelector('#discount-label').textContent = discountType.value === 'percent' ? 'Discount (%)' : 'Discount (USD)';
+      calculate();
+    });
+    tax.addEventListener('input', calculate);
+    document.querySelector('#add-item').addEventListener('click', () => addItem().querySelector('.item-description').focus());
+    const materialPicker = document.querySelector('#material-picker');
+    const showMaterial = document.querySelector('#show-material');
+    function closeMaterial() { materialPicker.hidden = true; showMaterial.setAttribute('aria-expanded', 'false'); showMaterial.focus(); }
+    showMaterial.addEventListener('click', () => { materialPicker.hidden = false; showMaterial.setAttribute('aria-expanded', 'true'); document.querySelector('#add-material').focus(); });
+    document.querySelector('#cancel-material').addEventListener('click', closeMaterial);
+    document.querySelector('#add-material').addEventListener('click', () => { closeMaterial(); addItem('Cabinet hardware', 1, 320, true).querySelector('.item-description').focus(); });
+    const customers = {
+      jordan: {name:'Jordan Lee', number:'CU-1048', email:'jordan.lee@example.com', address:'18 Maple Street, Brooklyn, NY 11201'},
+      casey: {name:'Casey Rivera', number:'CU-1049', email:'casey.rivera@example.com', address:'42 Cedar Street, Brooklyn, NY 11201'}
+    };
+    const records = {
+      customer: [
+        {id:'customer-jordan', kind:'customer', name:'Jordan Lee', number:'CU-1048', customer:customers.jordan},
+        {id:'customer-casey', kind:'customer', name:'Casey Rivera', number:'CU-1049', customer:customers.casey}
+      ],
+      job: [
+        {id:'job-kitchen', kind:'job', name:'Kitchen remodel', number:'J-1038', customer:customers.jordan, status:'In progress'},
+        {id:'job-bath', kind:'job', name:'Bathroom refresh', number:'J-1040', customer:customers.casey, status:'Scheduled'}
+      ],
+      lead: [
+        {id:'lead-kitchen', kind:'lead', name:'Kitchen remodel', number:'LD-1048', customer:customers.jordan, status:'Qualified'},
+        {id:'lead-bath', kind:'lead', name:'Bathroom refresh', number:'LD-1050', customer:customers.casey, status:'Qualified'}
+      ],
+      estimate: [
+        {id:'estimate-kitchen', kind:'estimate', name:'Kitchen remodel estimate', number:'EST-2048', revision:2, customer:customers.jordan, customerAssociationUnverified:true, parent:{kind:'job', number:'J-1038', name:'Kitchen remodel'}, total:1000, scope:'Install replacement cabinets and coordinate the final walkthrough.', message:'Thank you for choosing Harbor Home Services.', terms:'Payment due as shown on the invoice.', items:[['Installation labor',8,85,false],['Materials',1,320,true]]},
+        {id:'estimate-bath', kind:'estimate', name:'Bathroom refresh estimate', number:'EST-2051', revision:1, customer:customers.casey, customerAssociationUnverified:false, parent:{kind:'customer', number:'CU-1049', name:'Casey Rivera'}, total:450, scope:'Refresh the bathroom fixtures.', message:'Thank you for choosing Harbor Home Services.', terms:'Payment due as shown on the invoice.', items:[['Fixture installation',3,150,false]]}
+      ]
+    };
+    const intake = document.querySelector('#intake'), picker = document.querySelector('#picker');
+    const recordList = document.querySelector('#records'), search = document.querySelector('#search');
+    const selectionContinue = document.querySelector('#intake-continue');
+    const editorView = document.querySelector('#editor-view'), selectedEstimate = document.querySelector('#selected-estimate');
+    let start = '', workType = 'job', selected = null;
+    function showView(view) {
+      intake.hidden = view !== 'intake';
+      editorView.hidden = view !== 'editor';
+      document.querySelector('#page-title').textContent = view === 'editor' ? document.querySelector('#title').value : 'Create invoice';
+      document.querySelector('#page-subtitle').textContent = view === 'editor' && selected?.kind === 'estimate'
+        ? 'Review the converted invoice Draft. Prototype only: no invoice was created.'
+        : view === 'editor' ? 'Not saved yet. Invoice numbering policy is awaiting review.' : 'Choose how to start your invoice.';
+      document.querySelector('#page-title').focus();
+    }
+    function renderSelectedEstimate() {
+      selectedEstimate.hidden = selected?.kind !== 'estimate';
+      if (selected?.kind !== 'estimate') return;
+      document.querySelector('#selected-estimate-title').textContent =
+        `${selected.number} · Revision ${selected.revision} · ${selected.name} · ${money.format(selected.total)}`;
+      document.querySelector('#selected-estimate-customer').textContent =
+        `${selected.customerAssociationUnverified ? 'Current linked customer' : 'Customer'}: ${selected.customer.name}`;
+      document.querySelector('#unverified-customer').hidden = !selected.customerAssociationUnverified;
+    }
+    function renderRecords() {
+      const type = start === 'work' ? workType : start;
+      const matches = records[type].filter(record => `${record.name} ${record.number} ${record.customer.name}`.toLowerCase().includes(search.value.trim().toLowerCase()));
+      recordList.replaceChildren();
+      matches.forEach(record => {
+        const label = document.createElement('label'), radio = document.createElement('input'), copy = document.createElement('span');
+        const name = document.createElement('strong'), detail = document.createElement('small');
+        label.className = 'record-choice';
+        radio.type = 'radio'; radio.name = 'record'; radio.value = record.id; radio.checked = selected?.id === record.id;
+        copy.className = 'record-copy';
+        name.textContent = record.name;
+        detail.textContent = record.kind === 'customer' ? record.number : record.kind === 'estimate' ? `${record.number} · Revision ${record.revision} · ${record.customer.name} · ${money.format(record.total)}` : `${record.number} · ${record.customer.name}`;
+        copy.append(name, detail); label.append(radio, copy);
+        if (record.status || record.kind === 'estimate') {
+          const badge = document.createElement('span'); badge.className = 'badge'; badge.textContent = record.status || 'Accepted'; label.append(badge);
+        }
+        radio.addEventListener('change', () => { selected = record; selectionContinue.disabled = false; renderSelectedEstimate(); });
+        recordList.append(label);
+      });
+      document.querySelector('#result-count').textContent = `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`;
+      document.querySelector('#empty-results').hidden = matches.length > 0;
+    }
+    function selectWorkTab(type, focus = false) {
+      workType = type; selected = null; selectionContinue.disabled = true; search.value = '';
+      for (const name of ['job', 'lead']) {
+        const tab = document.querySelector(`#${name}-tab`);
+        tab.setAttribute('aria-selected', String(name === type)); tab.tabIndex = name === type ? 0 : -1;
+      }
+      document.querySelector('#record-panel').setAttribute('role', 'tabpanel');
+      document.querySelector('#record-panel').setAttribute('aria-labelledby', `${type}-tab`);
+      renderRecords();
+      if (focus) document.querySelector(`#${type}-tab`).focus();
+    }
+    document.querySelectorAll('input[name=start]').forEach(input => input.addEventListener('change', event => {
+      start = event.target.value; selected = null; selectionContinue.disabled = true; search.value = '';
+      selectionContinue.textContent = start === 'estimate' ? 'Convert to invoice Draft' : 'Continue';
+      renderSelectedEstimate();
+      picker.hidden = false;
+      document.querySelector('#work-tabs').hidden = start !== 'work';
+      document.querySelector('#picker-title').textContent = {customer:'Choose a customer',work:'Choose a Job or Lead',estimate:'Choose an Accepted estimate'}[start];
+      document.querySelector('#results-label').textContent = start === 'estimate' ? 'Accepted estimates' : 'Available records';
+      if (start === 'work') selectWorkTab('job');
+      else { document.querySelector('#record-panel').removeAttribute('role'); document.querySelector('#record-panel').removeAttribute('aria-labelledby'); renderRecords(); }
+    }));
+    for (const type of ['job', 'lead']) {
+      const tab = document.querySelector(`#${type}-tab`);
+      tab.addEventListener('click', () => selectWorkTab(type));
+      tab.addEventListener('keydown', event => {
+        if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') { event.preventDefault(); selectWorkTab(type === 'job' ? 'lead' : 'job', true); }
+      });
+    }
+    search.addEventListener('input', () => { selected = null; selectionContinue.disabled = true; renderSelectedEstimate(); renderRecords(); });
+    function openEditor(record) {
+      const parent = record.kind === 'estimate' ? record.parent : record;
+      document.querySelector('#context-description').textContent = `${{customer:'Customer',job:'Job',lead:'Lead'}[parent.kind]} · ${parent.number}`;
+      document.querySelector('#context-name').textContent = parent.name;
+      document.querySelector('#linked-customer').textContent = record.customer.name;
+      document.querySelector('#title').value = record.kind === 'estimate' ? record.name.replace(/estimate$/i, 'invoice') : parent.kind === 'customer' ? 'New invoice' : `${parent.name} invoice`;
+      document.querySelector('#recipient').value = record.customer.name;
+      document.querySelector('#email').value = record.customer.email;
+      document.querySelector('#address').value = record.customer.address;
+      document.querySelector('#scope').value = record.scope || '';
+      document.querySelector('#message').value = record.message || '';
+      document.querySelector('#terms').value = record.terms || '';
+      for (const id of ['terms-note','notes','payment-link','issue-date','due-date']) document.querySelector(`#${id}`).value = '';
+      discountType.value = 'none'; discount.value = '0'; document.querySelector('#discount-field').hidden = true; tax.value = '0';
+      items.replaceChildren();
+      if (record.kind === 'estimate') record.items.forEach(item => addItem(...item));
+      else addItem();
+      calculate();
+      const source = document.querySelector('#editor-source');
+      source.hidden = record.kind !== 'estimate';
+      source.textContent = record.kind === 'estimate' ? `Converted from ${record.number} · Accepted revision ${record.revision}. This is a sample; no invoice has been created.` : '';
+      document.querySelector('#feedback').textContent = '';
+      materialPicker.hidden = true; showMaterial.setAttribute('aria-expanded', 'false');
+      showView('editor');
+    }
+    selectionContinue.addEventListener('click', () => {
+      if (!selected) return;
+      openEditor(selected);
+    });
+    document.querySelector('#edit-selection').addEventListener('click', () => showView('intake'));
+    document.querySelector('#save').addEventListener('click', () => { document.querySelector('#feedback').textContent = 'Prototype only: no draft was saved.'; });
+    document.querySelector('#continue').addEventListener('click', () => { document.querySelector('#feedback').textContent = 'Prototype only: the Review step is not included in this slice.'; });
+  </script>
+</body>
+</html>

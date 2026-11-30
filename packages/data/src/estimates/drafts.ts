@@ -16,6 +16,7 @@ import {
   type EstimateRevisionFamily,
   type EstimateRevisionSharing,
   type EstimateStatus,
+  type EstimateParentType,
   type PermissionId,
 } from "@salesmora/contracts";
 import {
@@ -31,6 +32,7 @@ import {
 } from "../authorization/store";
 import { verifiedEstimateFrozenSnapshot } from "./sharing-paper";
 import { readCustomerRecordInTransaction } from "../customers/store";
+import { estimateParentContexts, estimateParentId } from "./parent-context";
 
 type JobResource = {
   kind: "job";
@@ -48,7 +50,7 @@ type EstimateResource = {
 };
 
 type ParentRecord = {
-  type: "lead" | "job";
+  type: EstimateParentType;
   id: string;
   number: string;
   name: string;
@@ -82,7 +84,7 @@ type EstimateRow = {
   sourceEstimateId: string | null;
   name: string;
   status: EstimateStatus;
-  parentType: "lead" | "job";
+  parentType: EstimateParentType;
   leadId: string | null;
   jobId: string | null;
   customerId: string | null;
@@ -429,28 +431,53 @@ async function readLeadParent(
 async function parentRecord(
   trx: Knex.Transaction,
   context: AuthorizationContext,
-  type: "lead" | "job",
+  type: EstimateParentType,
   id: string,
   forCreation: boolean,
 ) {
-  return type === "lead"
-    ? readLeadParent(trx, context, id, forCreation)
-    : readJobParent(trx, context, id, forCreation);
+  if (type === "lead") return readLeadParent(trx, context, id, forCreation);
+  if (type === "job") return readJobParent(trx, context, id, forCreation);
+  if (forCreation) {
+    await trx("customers").where({ workspaceId: context.workspaceId, id }).forShare().first("id");
+    permit(context, "estimates.create", {
+      kind: "estimate", id, workspaceId: context.workspaceId, job: null,
+    });
+    if (estimateReadScope(context) !== "workspace") throw new AuthorizationAccessError();
+  }
+  const customer = await readCustomerRecordInTransaction(trx, context, id);
+  if (forCreation && customer.archived) throw new AuthorizationAccessError();
+  return {
+    type, id, number: customer.number, name: customer.name,
+    status: customer.archived ? "Archived" : "Active", service: "",
+    customer: { id: customer.id, name: customer.name },
+    contactName: customer.name, recipientEmail: customer.email, serviceAddress: customer.location,
+    href: `/customers/${encodeURIComponent(id)}?workspace=${encodeURIComponent(context.workspaceId)}`,
+  };
 }
 
 export async function readEstimateParentInTransaction(
   trx: Knex.Transaction,
   context: AuthorizationContext,
-  type: "lead" | "job",
+  type: EstimateParentType,
   id: string,
 ) {
-  const parent = await parentRecord(trx, context, type, id, false);
-  const active = type === "job" || !!(await trx("leads")
-    .where({ workspaceId: context.workspaceId, id }).whereNull("archivedAt").first("id"));
+  const { parent, active } = await readDocumentParentInTransaction(trx, context, type, id);
   return { parent, canCreate: active && await creationAllowed(trx, context, parent) };
 }
 
-async function editorDefaults(
+export async function readDocumentParentInTransaction(
+  trx: Knex.Transaction,
+  context: AuthorizationContext,
+  type: EstimateParentType,
+  id: string,
+) {
+  const parent = await parentRecord(trx, context, type, id, false);
+  const active = type === "job" || !!(await trx(estimateParentContexts[type].table)
+    .where({ workspaceId: context.workspaceId, id }).whereNull("archivedAt").first("id"));
+  return { parent, active };
+}
+
+export async function editorDefaults(
   trx: Knex.Transaction,
   workspaceId: string,
 ): Promise<Pick<EstimateEditorSeed, "timezone" | "today" | "paperBusiness" | "defaults" | "paymentPresets">> {
@@ -516,7 +543,7 @@ async function editorDefaults(
   };
 }
 
-async function memberOptions(trx: Knex.Transaction, workspaceId: string) {
+export async function memberOptions(trx: Knex.Transaction, workspaceId: string) {
   const rows = await trx("workspaceMemberships as m")
     .join("users as u", "u.id", "m.userId")
     .where("m.workspaceId", workspaceId)
@@ -772,14 +799,14 @@ async function editorRecord(
       trx,
       context,
       row.parentType,
-      (row.parentType === "lead" ? row.leadId : row.jobId) as string,
+      estimateParentId(row),
       false,
     );
   } catch (error) {
     if (!(error instanceof AuthorizationAccessError)) throw error;
     parent = {
       type: row.parentType,
-      id: (row.parentType === "lead" ? row.leadId : row.jobId) as string,
+      id: estimateParentId(row),
       number: "Unavailable",
       name: "Restricted related record",
       status: "Unavailable",
@@ -838,7 +865,7 @@ async function creationAllowed(
   context: AuthorizationContext,
   parent: ParentRecord,
 ): Promise<boolean> {
-  if (parent.type === "lead") {
+  if (parent.type !== "job") {
     return authorize(context, {
       permission: "estimates.create",
       resource: { kind: "estimate", id: parent.id, workspaceId: context.workspaceId, job: null },
@@ -849,6 +876,25 @@ async function creationAllowed(
     permission: "estimates.create",
     resource: { kind: "estimate", id: parent.id, workspaceId: context.workspaceId, job },
   }).allowed;
+}
+
+async function validateCreationCustomer(
+  trx: Knex.Transaction,
+  context: AuthorizationContext,
+  parent: ParentRecord,
+  customerId: string,
+  lock: boolean,
+) {
+  if (parent.customer?.id !== customerId) throw new AuthorizationAccessError();
+  if (parent.type === "job" && estimateReadScope(context) === "assigned_job") {
+    const query = trx("customers").where({ workspaceId: context.workspaceId, id: customerId });
+    const customer = await (lock ? query.forShare() : query).first("archivedAt");
+    if (!customer || customer.archivedAt !== null) throw new AuthorizationAccessError();
+  } else {
+    if (lock) await trx("customers").where({ workspaceId: context.workspaceId, id: customerId }).forShare().first("id");
+    const customer = await readCustomerRecordInTransaction(trx, context, customerId);
+    if (customer.archived) throw new AuthorizationAccessError();
+  }
 }
 
 async function seed(
@@ -900,7 +946,7 @@ export async function readEstimateCreationSeed(
   db: Knex,
   identity: WorkspaceIdentity,
   enabled: readonly PermissionId[],
-  parentType: "lead" | "job",
+  parentType: EstimateParentType,
   parentId: string,
   customerId?: string,
 ): Promise<EstimateEditorSeed> {
@@ -910,12 +956,11 @@ export async function readEstimateCreationSeed(
 }
 
 export async function readEstimateCreationSeedInTransaction(
-  trx: Knex.Transaction, context: AuthorizationContext, parentType: "lead" | "job", parentId: string, customerId?: string,
+  trx: Knex.Transaction, context: AuthorizationContext, parentType: EstimateParentType, parentId: string, customerId?: string,
 ): Promise<EstimateEditorSeed> {
     const parent = await parentRecord(trx, context, parentType, parentId, true);
     if (customerId) {
-      const customer = await readCustomerRecordInTransaction(trx, context, customerId);
-      if (customer.archived || parent.customer?.id !== customerId) throw new AuthorizationAccessError();
+      await validateCreationCustomer(trx, context, parent, customerId, false);
     }
     if (!(await creationAllowed(trx, context, parent))) throw new AuthorizationAccessError();
     return { ...await seed(trx, context, parent, null, null), ...(customerId ? { creationCustomerId: customerId } : {}) };
@@ -1164,12 +1209,16 @@ export async function createEstimateDraftInTransaction(
     values,
   });
   if (input.customerId) {
-    const customer = await readCustomerRecordInTransaction(trx, context, input.customerId);
-    const linked = await trx(input.parent.type === "lead" ? "leads" : "jobs")
-      .where({ workspaceId: context.workspaceId, id: input.parent.id, customerId: input.customerId }).forShare().first("id");
-    if (!linked || customer.archived) throw new AuthorizationAccessError();
     const parent = await parentRecord(trx, context, input.parent.type, input.parent.id, true);
     if (!(await creationAllowed(trx, context, parent))) throw new AuthorizationAccessError();
+    await validateCreationCustomer(trx, context, parent, input.customerId, true);
+    const linked = await trx(estimateParentContexts[input.parent.type].table)
+      .where({ workspaceId: context.workspaceId, id: input.parent.id })
+      .modify(query => {
+        if (input.parent.type === "customer") query.where("id", input.customerId);
+        else query.where("customerId", input.customerId);
+      }).forShare().first("id");
+    if (!linked) throw new AuthorizationAccessError();
   }
   const prior = await priorOperationResult(
     trx,
@@ -1387,7 +1436,7 @@ async function duplicateDraftReview(
   const { row, job } = await accessibleEstimate(trx, context, estimateId, expectedVersion !== undefined);
   permit(context, "estimates.create", estimateResource(row, job));
   if (expectedVersion !== undefined && row.version !== expectedVersion) throw new EstimateDraftConflictError();
-  const parent = await parentRecord(trx, context, row.parentType, (row.parentType === "lead" ? row.leadId : row.jobId)!, true);
+  const parent = await parentRecord(trx, context, row.parentType, estimateParentId(row), true);
   const saved = valuesForRow(row, await itemsForEstimate(trx, context.workspaceId, row.id));
   const values = estimateDraftValuesSchema.parse({
     ...saved, paymentLink: "",
@@ -1452,7 +1501,7 @@ export async function reviseEstimateInTransaction(
   }
   return createEstimateDraftInTransaction(trx, context, {
     submissionId: input.submissionId, operation: "revise", receiptHash, values, source,
-    parent: { type: row.parentType, id: (row.parentType === "lead" ? row.leadId : row.jobId)! },
+    parent: { type: row.parentType, id: estimateParentId(row) },
     revision: {
       estimateNumber: row.estimateNumber, sourceEstimateId: row.id, sourceRevision: row.revision,
       ownerId: activeOwner,
@@ -1516,8 +1565,8 @@ export async function readEstimateDraftActionReviewInTransaction(
     ? await revisionDraftReview(trx, context, loaded)
     : { ...await duplicateDraftReview(trx, context, estimateId), pending: null, snapshotHash: null, activeOwner: null };
   const parent = await parentRecord(trx, context, row.parentType,
-    (row.parentType === "lead" ? row.leadId : row.jobId)!, !prepared.pending);
-  const parentRow = await trx(parent.type === "lead" ? "leads" : "jobs")
+    estimateParentId(row), !prepared.pending);
+  const parentRow = await trx(estimateParentContexts[parent.type].table)
     .where({ workspaceId: context.workspaceId, id: parent.id }).first("version");
   if (!parentRow) throw new AuthorizationAccessError();
   const { values, totals } = validateValues(prepared.values);
@@ -1660,9 +1709,9 @@ export async function readEstimateDraftDeletionReviewInTransaction(
     trx,
     context,
     row.parentType,
-    (row.parentType === "lead" ? row.leadId : row.jobId)!,
+    estimateParentId(row),
   );
-  const parentRow = await trx(parent.type === "lead" ? "leads" : "jobs")
+  const parentRow = await trx(estimateParentContexts[parent.type].table)
     .where({ workspaceId: context.workspaceId, id: parent.id })
     .first("version");
   if (!parentRow) throw new AuthorizationAccessError();

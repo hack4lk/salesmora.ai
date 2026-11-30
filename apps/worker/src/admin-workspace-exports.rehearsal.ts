@@ -321,6 +321,10 @@ try {
     createdAt: now,
     updatedAt: now,
   });
+  await owner("estimates").insert({
+    id: randomUUID(), workspaceId, name: `${prefix} customer estimate`, status: "draft",
+    parentType: "customer", customerId, ownerId, createdBy: ownerId,
+  });
   await owner("workOrders").insert({
     id: workOrderId,
     workspaceId,
@@ -474,6 +478,7 @@ try {
   assert.match(csv("leads.csv"), new RegExp(`${prefix} lead`));
   assert.match(csv("customers.csv"), new RegExp(`${prefix} customer`));
   assert.match(csv("estimates.csv"), new RegExp(`${prefix} estimate`));
+  assert.match(csv("estimates.csv"), new RegExp(`"${prefix} customer estimate","draft","${prefix} customer","customer","${customerId}"`));
   assert.match(csv("jobs.csv"), new RegExp(`${prefix} job`));
   assert.match(csv("work-orders.csv"), new RegExp(`${prefix} work order`));
   assert.match(csv("materials.csv"), new RegExp(`${prefix} material`));

@@ -72,7 +72,7 @@ export const estimateShareChatReviewSchema = z.object({
   recipientName: z.string().max(200), recipientEmail: z.string().max(254),
   subject: z.string().min(1).max(300),
   snapshot: estimateFrozenSnapshotSchema,
-  parent: z.object({ type: z.enum(["lead", "job"]), id: z.uuid(), version: z.number().int().positive() }).strict(),
+  parent: z.object({ type: z.enum(["lead", "job", "customer"]), id: z.uuid(), version: z.number().int().positive() }).strict(),
   revision: z.object({
     sourceEstimateId: z.uuid(), sourceVersion: z.number().int().positive(), sourceRevision: z.number().int().positive(),
     sourceStatus: estimateStatusSchema, requiresPaymentLinkReview: z.boolean(),

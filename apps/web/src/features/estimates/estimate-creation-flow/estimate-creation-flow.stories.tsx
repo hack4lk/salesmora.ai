@@ -162,14 +162,8 @@ type Story = StoryObj<typeof meta>;
 export const Details: Story = {
   play: async ({ canvasElement }) => {
     const progress = within(canvasElement).getByRole("navigation", { name: c.progress });
-    for (const item of within(progress).getAllByRole("listitem")) {
-      const [number, label] = item.children;
-      const numberBounds = number.getBoundingClientRect();
-      const labelBounds = label.getBoundingClientRect();
-      await expect(labelBounds.left).toBeGreaterThan(numberBounds.right);
-      await expect(Math.abs((numberBounds.top + numberBounds.height / 2) -
-        (labelBounds.top + labelBounds.height / 2))).toBeLessThan(1);
-    }
+    for (const [index, label] of ["Details", "Review", "Send"].entries())
+      await expect(within(progress).getByRole("button", { name: `${index + 1}. ${label}` })).toBeDisabled();
   },
 };
 export const Review: Story = {

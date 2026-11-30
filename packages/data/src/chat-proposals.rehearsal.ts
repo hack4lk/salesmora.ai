@@ -149,7 +149,7 @@ try {
     await rejectedInsert({ ...proposal(routing), workspaceId: otherWorkspace });
     await rejectedInsert({ ...proposal(routing), threadId: (await turn(db)).threadId });
   });
-  await check('all fifteen families and cross-family UUID collisions preserve source identity', async () => {
+  await check('all proposal families and cross-family UUID collisions preserve source identity', async () => {
     const id = randomUUID();
     const turns: string[] = [];
     for (const family of chatProposalFamilies) {
@@ -158,7 +158,7 @@ try {
       await db('chatProposals').insert(storage(row));
     }
     const rows = await db('chatProposals').where({ id });
-    assert.equal(rows.length, 14);
+    assert.equal(rows.length, chatProposalFamilies.length - 1);
     await transaction(async (trx, context) => {
       const history = await readProposalHistory(trx, context, turns);
       assert.deepEqual(history.map(row => row.family).sort(), [...chatProposalFamilies].sort());
@@ -172,7 +172,7 @@ try {
     await db('chatProposals').insert(storage(row));
     await rejectedInsert(proposal(await turn(db), 'material', row.id));
   });
-  await check('eleven pending-family constraints and two all-state Capture request constraints', async () => {
+  await check('pending-family constraints and all-state Capture request constraints', async () => {
     const routing = await turn(db);
     for (const family of pendingUniqueProposalFamilies) {
       const row = proposal(routing, family);

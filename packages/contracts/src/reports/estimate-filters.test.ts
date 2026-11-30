@@ -19,7 +19,7 @@ describe('Estimate report facets', () => {
     expect(estimateReportFiltersSchema.safeParse({ owners: ['member:a', 'unassigned'], parents: ['lead', 'job'] }).success).toBe(true);
     for (const filters of [
       { owners: ['a'] }, { owners: ['member:'] }, { owners: ['unassigned', 'unassigned'] },
-      { owners: ['member:a', ' member:a '] }, { parents: ['lead', 'lead'] }, { parents: ['customer'] },
+      { owners: ['member:a', ' member:a '] }, { parents: ['lead', 'lead'] }, { parents: ['invoice'] },
       { statuses: ['accepted'] }, { owners: Array.from({ length: 51 }, (_, i) => `member:${i}`) },
     ]) expect(estimateReportFiltersSchema.safeParse(filters).success).toBe(false);
     expect(estimateReportFiltersSchema.safeParse({ owners: Array.from({ length: 50 }, (_, i) => `member:${i}`) }).success).toBe(true);
@@ -29,5 +29,13 @@ describe('Estimate report facets', () => {
     expect(estimateAttributionMatches({ ownerKey: 'member:a', parentType: 'lead' }, { ...filters, parents: [...filters.parents] })).toBe(true);
     expect(estimateAttributionMatches({ ownerKey: 'unassigned', parentType: 'lead' }, { ...filters, parents: [...filters.parents] })).toBe(true);
     expect(estimateAttributionMatches({ ownerKey: 'member:a', parentType: 'job' }, { ...filters, parents: [...filters.parents] })).toBe(false);
+  });
+  it('includes customer-only estimates without widening a selected Lead or Job facet', () => {
+    expect(estimateReportFiltersSchema.parse({ parents: ['lead', 'job', 'customer'] }).parents)
+      .toEqual(['lead', 'job', 'customer']);
+    expect(estimateAttributionMatches({ ownerKey: 'member:a', parentType: 'customer' },
+      { owners: ['member:a'], parents: ['customer'] })).toBe(true);
+    expect(estimateAttributionMatches({ ownerKey: 'member:a', parentType: 'customer' },
+      { owners: [], parents: ['job'] })).toBe(false);
   });
 });

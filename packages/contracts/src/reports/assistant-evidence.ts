@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { reportSelectionSchema, reportAssistantSnapshotSchema } from './assistant-query';
 import { reportNativeReadSchema } from './assistant-tool';
-import { reportTemplateAreaSchema } from './template';
+import { reportAssistantAreaSchema } from './assistant-result';
 
 export const reportAssistantBindingContentSchema = z.object({
   id: z.uuid(),
@@ -32,7 +32,7 @@ export const reportAssistantReadSnapshotSchema = z.object({
 });
 export type ReportAssistantReadSnapshot = z.infer<typeof reportAssistantReadSnapshotSchema>;
 export const reportAssistantTicketSchema = z.object({
-  id: z.uuid(), area: reportTemplateAreaSchema, retrievedAt: z.iso.datetime(),
+  id: z.uuid(), area: reportAssistantAreaSchema, retrievedAt: z.iso.datetime(),
 }).strict();
 export type ReportAssistantTicket = z.infer<typeof reportAssistantTicketSchema>;
 

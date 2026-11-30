@@ -6,10 +6,12 @@ import {
   estimateDecisionChatProposeSchema, estimateDecisionChatStoredSchema, estimateDecisionChatViewSchema,
   type AuthorizationContext, type EstimateDecisionChatInput, type EstimateDecisionChatStored,
   type EstimateDecisionChatTicket, type EstimateDecisionChatView, type PermissionId,
+  type EstimateParentType,
 } from "@salesmora/contracts";
 import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 import { EstimateDraftConflictError, EstimateDraftValidationError, readEstimateParentInTransaction } from "./drafts";
 import { readEstimateDecisionReviewInTransaction, recordEstimateDecisionInTransaction } from "./decisions";
+import { estimateParentContexts, estimateParentId } from "./parent-context";
 import { estimateChatStamp } from "./chat-evidence";
 import { rememberEstimateProposalEvidence } from "./chat-proposals";
 import {
@@ -37,15 +39,14 @@ function inputHash(payload: EstimateDecisionChatStored) {
 async function reviewFor(trx: Knex.Transaction, context: AuthorizationContext, estimateId: string) {
   const decision = await readEstimateDecisionReviewInTransaction(trx, context, estimateId);
   const row = await trx<{
-    id: string; workspaceId: string; parentType: "lead" | "job"; leadId: string | null; jobId: string | null;
+    id: string; workspaceId: string; parentType: EstimateParentType; leadId: string | null; jobId: string | null; customerId: string | null;
   }>("estimates")
     .where({ workspaceId: context.workspaceId, id: estimateId })
-    .first("parentType", "leadId", "jobId");
+    .first("parentType", "leadId", "jobId", "customerId");
   if (!row) throw new AuthorizationAccessError();
-  const parentId = row.parentType === "lead" ? row.leadId : row.jobId;
-  if (!parentId) throw new AuthorizationAccessError();
+  const parentId = estimateParentId(row);
   await readEstimateParentInTransaction(trx, context, row.parentType, parentId);
-  const parent = await trx(row.parentType === "lead" ? "leads" : "jobs")
+  const parent = await trx(estimateParentContexts[row.parentType].table)
     .where({ workspaceId: context.workspaceId, id: parentId }).first("version");
   if (!parent) throw new AuthorizationAccessError();
   return {

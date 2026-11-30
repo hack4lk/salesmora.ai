@@ -17,6 +17,7 @@ import {
   EstimateDraftConflictError, EstimateDraftValidationError, type EstimateEditorSeed,
 } from "./drafts";
 import { estimateChatStamp } from "./chat-evidence";
+import { estimateParentContexts } from "./parent-context";
 import { rememberEstimateProposalEvidence } from "./chat-proposals";
 import {
   estimateProposalDigest as digest,
@@ -115,15 +116,15 @@ async function seedFor(trx: Knex.Transaction, context: AuthorizationContext, dra
   }
   return seed;
 }
-async function parentVersion(trx: Knex.Transaction, context: AuthorizationContext, type: "lead" | "job", id: string) {
-  const parent = await trx(type === "lead" ? "leads" : "jobs").where({ workspaceId: context.workspaceId, id }).first("version");
+async function parentVersion(trx: Knex.Transaction, context: AuthorizationContext, type: EstimateDraftChatView["draft"]["parent"]["type"], id: string) {
+  const parent = await trx(estimateParentContexts[type].table).where({ workspaceId: context.workspaceId, id }).first("version");
   if (!parent) throw new AuthorizationAccessError();
   return Number(parent.version);
 }
 async function noOpenEstimate(trx: Knex.Transaction, context: AuthorizationContext, draft: EstimateDraftChatView["draft"], today: string) {
   if (draft.actionType !== "estimate.create") return;
   const existing = await trx("estimates as e")
-    .where({ "e.workspaceId": context.workspaceId, [draft.parent.type === "lead" ? "e.leadId" : "e.jobId"]: draft.parent.id })
+    .where({ "e.workspaceId": context.workspaceId, [`e.${estimateParentContexts[draft.parent.type].column}`]: draft.parent.id })
     .whereNull("e.archivedAt")
     .whereNotExists(trx("estimates as newer").select(trx.raw("1"))
       .whereRaw(`newer."workspaceId" = e."workspaceId" AND newer."estimateNumber" = e."estimateNumber" AND newer.revision > e.revision`))

@@ -3,6 +3,7 @@ import type { Knex } from "knex";
 import {
   estimateListQuerySchema,
   estimateStatusSchema,
+  estimateParentTypeSchema,
   type AuthorizationContext,
   type EstimateListQuery,
   type EstimateListResult,
@@ -10,12 +11,15 @@ import {
   type PermissionId,
   relatedEstimatesQuerySchema,
   estimateCustomerParentsQuerySchema,
+  estimateIntakeQuerySchema,
+  estimateIntakeRecordsSchema,
   estimateChatFilterSchema,
   estimateChatAgingInputSchema,
   type RelatedEstimatesQuery,
   type RelatedEstimatesResult,
   type EstimateCustomerParentsQuery,
   type EstimateParentOption,
+  type EstimateIntakeQuery,
 } from "@salesmora/contracts";
 import {
   authorize,
@@ -29,6 +33,7 @@ import {
 } from "../authorization/store";
 import { readCustomerRecordInTransaction } from "../customers/store";
 import { readEstimateParentInTransaction } from "./drafts";
+import { estimateParentId, estimateParentNumberSQL } from "./parent-context";
 
 export type EstimateReadScope = "workspace" | "assigned_job";
 
@@ -67,7 +72,8 @@ export function scopedEstimateQuery(
     .leftJoin("customers as c", function joinCustomer() {
       this.on("c.workspaceId", "e.workspaceId").andOn(
         "c.id",
-        trx.raw('COALESCE(l."customerId", j."customerId")'),
+        trx.raw(`CASE WHEN e."parentType" = 'customer' THEN e."customerId"
+          ELSE COALESCE(l."customerId", j."customerId") END`),
       );
     })
     .leftJoin("users as u", "u.id", "e.ownerId")
@@ -156,7 +162,7 @@ export function filteredEstimateQuery(
           [term],
         )
         .orWhereRaw(
-          "position(? in lower(COALESCE(e.\"leadId\", e.\"jobId\")::text)) > 0",
+          "position(? in lower(COALESCE(e.\"leadId\", e.\"jobId\", e.\"customerId\")::text)) > 0",
           [term],
         ),
     );
@@ -260,6 +266,7 @@ export async function readEstimatesForChat(
         "e.parentType",
         "e.leadId",
         "e.jobId",
+        "e.customerId",
         "e.archivedAt",
         "e.totalCents",
         "e.updatedAt",
@@ -268,10 +275,7 @@ export async function readEstimatesForChat(
         trx.raw(`to_char(e."validUntil", 'YYYY-MM-DD') as "validUntil"`),
         trx.raw(`COALESCE(c.name, l.name, j."customerName", '') as customer`),
         trx.raw(
-          `CASE WHEN e."parentType" = 'lead'
-            THEN 'LD-' || lpad(l."leadNumber"::text, 4, '0')
-            ELSE 'J-' || lpad(j."jobNumber"::text, 4, '0')
-          END as "parentNumber"`,
+          `${estimateParentNumberSQL} as "parentNumber"`,
         ),
       )
       .orderBy("e.updatedAt", "desc")
@@ -293,8 +297,8 @@ export async function readEstimatesForChat(
         status: estimateStatusSchema.parse(row.status),
         customer: row.customer as string,
         parent: row.parentNumber as string,
-        parentType: row.parentType as "lead" | "job",
-        parentId: (row.parentType === "lead" ? row.leadId : row.jobId) as string,
+        parentType: estimateParentTypeSchema.parse(row.parentType),
+        parentId: estimateParentId(row),
         archived: row.archivedAt !== null,
         owner: (row.ownerName as string | null) ?? null,
         totalCents:
@@ -343,6 +347,7 @@ export async function readEstimateAgingForChat(
           "e.parentType",
           "e.leadId",
           "e.jobId",
+          "e.customerId",
           "e.archivedAt",
           "e.totalCents",
           "u.name as ownerName",
@@ -350,10 +355,7 @@ export async function readEstimateAgingForChat(
           trx.raw(`to_char(e."validUntil", 'YYYY-MM-DD') as "validUntil"`),
           trx.raw(`COALESCE(c.name, l.name, j."customerName", '') as customer`),
           trx.raw(
-            `CASE WHEN e."parentType" = 'lead'
-              THEN 'LD-' || lpad(l."leadNumber"::text, 4, '0')
-              ELSE 'J-' || lpad(j."jobNumber"::text, 4, '0')
-            END as "parentNumber"`,
+            `${estimateParentNumberSQL} as "parentNumber"`,
           ),
           ...(extraColumn ? [extraColumn] : []),
         )
@@ -371,8 +373,8 @@ export async function readEstimateAgingForChat(
           status: estimateStatusSchema.parse(row.status),
           customer: row.customer as string,
           parent: row.parentNumber as string,
-          parentType: row.parentType as "lead" | "job",
-          parentId: (row.parentType === "lead" ? row.leadId : row.jobId) as string,
+          parentType: estimateParentTypeSchema.parse(row.parentType),
+          parentId: estimateParentId(row),
           archived: row.archivedAt !== null,
           owner: (row.ownerName as string | null) ?? null,
           totalCents:
@@ -541,7 +543,7 @@ export function estimateCreationAvailability(
   );
 }
 
-function readableParents(
+export function readableParents(
   trx: Knex.Transaction,
   context: AuthorizationContext,
   type: "lead" | "job",
@@ -561,6 +563,85 @@ function readableParents(
         .where("pt.userId", context.userId)));
   }
   return query;
+}
+
+export async function readEstimateIntake(
+  db: Knex,
+  identity: WorkspaceIdentity,
+  enabled: readonly PermissionId[],
+  raw: EstimateIntakeQuery,
+) {
+  const input = estimateIntakeQuerySchema.parse(raw);
+  if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
+  return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
+    const read = resolveAuthorizedCollectionScope(context, "estimates.read");
+    const creation = await estimateCreationScope(trx, context);
+    if (!read.allowed || !["workspace", "assigned_job"].includes(read.scope)) throw new AuthorizationAccessError();
+    return readDocumentIntakeInTransaction(trx, context, input, {
+      readScope: read.scope === "workspace" ? "workspace" : "assigned_job", creation,
+    });
+  });
+}
+
+/** Callers must establish document-specific read and creation scopes before invoking this query. */
+export async function readDocumentIntakeInTransaction(
+  trx: Knex.Transaction,
+  context: AuthorizationContext,
+  input: EstimateIntakeQuery,
+  intakeAccess: { readScope: "workspace" | "assigned_job"; creation: { workspace: boolean; assignedJob: boolean } },
+) {
+  const { creation, readScope } = intakeAccess;
+  if (input.customerId) {
+    const customer = await readCustomerRecordInTransaction(trx, context, input.customerId);
+    if (customer.archived) throw new AuthorizationAccessError();
+  }
+  const term = input.q.toLocaleLowerCase("en-US");
+  if (input.kind === "customer") {
+    const access = resolveAuthorizedCollectionScope(context, "customers.read");
+    if (!creation.workspace || readScope !== "workspace" || !access.allowed || access.scope !== "workspace") {
+      throw new AuthorizationAccessError();
+    }
+    const query = trx("customers as c").where("c.workspaceId", context.workspaceId).whereNull("c.archivedAt");
+    if (input.customerId) query.where("c.id", input.customerId);
+    if (term) query.andWhere(search => search
+      .whereRaw("position(? in lower(c.name)) > 0", [term])
+      .orWhereRaw("position(? in lower(c.email)) > 0", [term])
+      .orWhereRaw("position(? in lower(c.location)) > 0", [term]));
+    const rows = await query.select("c.id", "c.name", "c.email", "c.location")
+      .orderBy("c.name").orderBy("c.id").limit(50);
+    return estimateIntakeRecordsSchema.parse(rows.map(row => ({
+      kind: "customer", id: row.id,
+      customer: { id: row.id, name: row.name, email: row.email, serviceAddress: row.location },
+    })));
+  }
+  const lead = input.kind === "lead";
+  if ((lead && (!creation.workspace || readScope !== "workspace")) ||
+      (!lead && !creation.workspace && !creation.assignedJob)) throw new AuthorizationAccessError();
+  const access = resolveAuthorizedCollectionScope(context, lead ? "leads.read" : "jobs.read");
+  if (!access.allowed || !["workspace", "assigned"].includes(access.scope)) throw new AuthorizationAccessError();
+  const query = readableParents(trx, context, input.kind, !lead && (!creation.workspace || readScope === "assigned_job"))
+    .leftJoin("customers as c", function joinCustomer() {
+      this.on("c.workspaceId", "p.workspaceId").andOn("c.id", "p.customerId");
+    });
+  if (lead) query.whereNull("p.archivedAt");
+  if (input.customerId) query.where("p.customerId", input.customerId);
+  if (term) query.andWhere(search => search
+    .whereRaw(`position(? in lower(p.${lead ? "name" : "title"})) > 0`, [term])
+    .orWhereRaw("position(? in lower(coalesce(c.name, ''))) > 0", [term])
+    .orWhereRaw(`position(? in lower(? || lpad(p."${lead ? "leadNumber" : "jobNumber"}"::text, 4, '0'))) > 0`,
+      [term, lead ? "LD-" : "J-"]));
+  const rows = await query.select("p.id", `p.${lead ? "leadNumber" : "jobNumber"} as number`,
+    `p.${lead ? "name" : "title"} as name`, `p.${lead ? "stage" : "status"} as status`,
+    "c.id as customerId", "c.name as customerName", "c.email as customerEmail",
+    "c.location as customerLocation", "c.archivedAt as customerArchivedAt")
+    .orderBy(`p.${lead ? "leadNumber" : "jobNumber"}`, "desc").orderBy("p.id").limit(50);
+  return estimateIntakeRecordsSchema.parse(rows.map(row => ({
+    kind: input.kind, id: row.id, number: `${lead ? "LD-" : "J-"}${String(row.number).padStart(4, "0")}`,
+    name: row.name, status: row.status,
+    customer: row.customerId && row.customerArchivedAt === null
+      ? { id: row.customerId, name: row.customerName, email: row.customerEmail, serviceAddress: row.customerLocation }
+      : null,
+  })));
 }
 
 async function customerCreationQueries(
@@ -646,9 +727,13 @@ export async function readRelatedEstimates(
     let canCreate: boolean;
     if (input.recordType === "customer") {
       const creation = await customerCreationQueries(trx, context, input.recordId);
-      canCreate = !!await creation.lead.select("p.id").first() || !!await creation.job.select("p.id").first();
+      const customer = await readCustomerRecordInTransaction(trx, context, input.recordId);
+      const scope = await estimateCreationScope(trx, context);
+      canCreate = (!customer.archived && scope.workspace && access.scope === "workspace") ||
+        !!await creation.lead.select("p.id").first() || !!await creation.job.select("p.id").first();
       query.where("c.id", input.recordId).andWhere((parents) => parents
-        .whereExists(readableParents(trx, context, "lead").select(trx.raw("1")).whereRaw(`p.id = e."leadId"`))
+        .where("e.parentType", "customer")
+        .orWhereExists(readableParents(trx, context, "lead").select(trx.raw("1")).whereRaw(`p.id = e."leadId"`))
         .orWhereExists(readableParents(trx, context, "job").select(trx.raw("1")).whereRaw(`p.id = e."jobId"`)));
     } else {
       const parent = await readEstimateParentInTransaction(trx, context, input.recordType, input.recordId);
@@ -664,7 +749,7 @@ export async function readRelatedEstimates(
     const page = Math.min(input.page, Math.max(1, Math.ceil(total / pageSize)));
     const rows = await query.select(
       "e.id", "e.estimateNumber", "e.revision", "e.name", "e.totalCents", "e.archivedAt", "e.parentType",
-      "l.leadNumber", "j.jobNumber", trx.raw(`${estimateEffectiveStatus} as status`),
+      trx.raw(`${estimateParentNumberSQL} as "parentNumber"`), trx.raw(`${estimateEffectiveStatus} as status`),
     ).orderBy("e.updatedAt", "desc").orderBy("e.id").limit(pageSize).offset((page - 1) * pageSize);
     return {
       total, page, pageSize, canCreate, readVersion: count.readVersion,
@@ -675,8 +760,8 @@ export async function readRelatedEstimates(
         archived: row.archivedAt !== null,
         href: `/estimates/${encodeURIComponent(row.id)}?workspace=${encodeURIComponent(context.workspaceId)}`,
         parent: {
-          type: row.parentType,
-          number: `${row.parentType === "lead" ? "LD-" : "J-"}${String(row.parentType === "lead" ? row.leadNumber : row.jobNumber).padStart(4, "0")}`,
+          type: estimateParentTypeSchema.parse(row.parentType),
+          number: row.parentNumber,
         },
       })),
     };
@@ -799,7 +884,7 @@ function rowDto(row: Record<string, unknown>, today: string) {
     status,
     totalCents:
       row.totalCents === null ? null : safeInteger(row.totalCents, "total"),
-    parentType: row.parentType as "lead" | "job",
+    parentType: estimateParentTypeSchema.parse(row.parentType),
     parentId: row.parentId as string,
     parentNumber: row.parentNumber as string,
     ownerId: (row.ownerId as string | null) ?? null,
@@ -892,6 +977,8 @@ export async function readEstimates(
           "j.primaryOwnerId as jobOwnerId",
           "l.ownerId as leadOwnerId",
           "l.archivedAt as leadArchivedAt",
+          "c.archivedAt as customerArchivedAt",
+          "c.id as customerResourceId",
           trx.raw(`EXISTS (
             SELECT 1 FROM "jobTeamMembers" AS team
             WHERE team."workspaceId" = e."workspaceId"
@@ -908,13 +995,10 @@ export async function readEstimates(
             `COALESCE(${serviceDisplaySql('l')}, ${serviceDisplaySql('j')}, '') AS service`,
           ),
           trx.raw(
-            `COALESCE(e."leadId", e."jobId")::text AS "parentId"`,
+            `COALESCE(e."leadId", e."jobId", e."customerId")::text AS "parentId"`,
           ),
           trx.raw(
-            `CASE WHEN e."parentType" = 'lead'
-              THEN 'LD-' || lpad(l."leadNumber"::text, 4, '0')
-              ELSE 'J-' || lpad(j."jobNumber"::text, 4, '0')
-            END AS "parentNumber"`,
+            `${estimateParentNumberSQL} AS "parentNumber"`,
           ),
         )
         .orderByRaw(
@@ -928,6 +1012,7 @@ export async function readEstimates(
         "estimates.export",
       ).allowed;
       const creationScope = await estimateCreationScope(trx, context);
+      const customerRead = resolveAuthorizedCollectionScope(context, "customers.read");
       return {
         rows: rows.map((row) => {
           const job: Extract<AuthorizationResource, { kind: "job" }> | null = row.jobResourceId ? {
@@ -939,6 +1024,12 @@ export async function readEstimates(
           const dto = rowDto(row as Record<string, unknown>, workspace.today as string);
           const parentReadable = row.parentType === "job"
             ? !!job && authorize(context, { permission: "jobs.read", resource: job }).allowed
+            : row.parentType === "customer"
+            ? !!row.customerResourceId && row.customerArchivedAt === null &&
+              customerRead.allowed && customerRead.scope === "workspace" &&
+              authorize(context, { permission: "customers.read", resource: {
+                kind: "customer", id: row.customerResourceId, workspaceId: context.workspaceId, related: [],
+              } }).allowed
             : row.leadArchivedAt === null && authorize(context, {
               permission: "leads.read", resource: {
                 kind: "lead", id: row.parentId, workspaceId: context.workspaceId, ownerId: row.leadOwnerId,
@@ -947,7 +1038,7 @@ export async function readEstimates(
           return {
             ...dto,
             canDuplicate: canCreate && parentReadable,
-            canRevise: canCreate && !dto.archived && ["sent", "published", "declined", "expired"].includes(dto.status) &&
+            canRevise: canCreate && (row.parentType !== "customer" || parentReadable) && !dto.archived && ["sent", "published", "declined", "expired"].includes(dto.status) &&
               authorize(context, { permission: "estimates.update", resource }).allowed,
             canDelete: !dto.archived && dto.status === "draft" &&
               authorize(context, { permission: "estimates.delete", resource }).allowed,

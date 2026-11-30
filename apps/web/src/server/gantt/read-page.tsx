@@ -22,7 +22,7 @@ export async function renderGanttPage(params: Record<string, string | string[] |
     if (!caps.readGantt) notFound();
     const gantt = await readGantt(database(), { userId: session.user.id, workspaceId: workspace.id }, enabledPermissions);
     return <WorkspaceShell currentPage="calendar" currentCalendarPage="gantt" workspaceId={workspace.id} workspaceName={workspace.businessName}
-      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={workspaceNavigationPages(context)}
+      user={{ name: session.user.name, email: session.user.email, role: context.membership.role }} authorizedPages={await workspaceNavigationPages(context)}
       jobNotificationsAvailable={caps.jobNotifications} permissionsAvailable={caps.permissions} ganttAvailable={caps.readGantt} billingAvailable={caps.billing} assistantAvailable={caps.assistant} chatEnabled={await workspaceChatAvailable(workspace.id)}
       contentWidth="full" onSignOut={signOut}>
       <GanttChart key={`gantt:${workspace.id}`} jobs={gantt.jobs} teamMembers={gantt.teamMembers} customers={gantt.customers} today={gantt.today} truncated={gantt.truncated} workspaceId={workspace.id} />

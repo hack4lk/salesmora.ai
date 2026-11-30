@@ -47,7 +47,7 @@ export async function renderWorkflowsPage(params: Record<string, string | string
     return (
       <WorkspaceShell currentPage="workflows" workspaceId={workspace.id} workspaceName={workspace.businessName}
         user={{ name: session.user.name, email: session.user.email, role: context.membership.role }}
-        authorizedPages={workspaceNavigationPages(context)}
+        authorizedPages={await workspaceNavigationPages(context)}
         jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions}
         ganttAvailable={capabilities.readGantt} billingAvailable={capabilities.billing}
         assistantAvailable={(availableWorkflowRecipes(context).length > 0)} chatEnabled={chatEnabled} chatSurface="workflows.list" workflowRecipes={availableWorkflowRecipes(context)} onSignOut={signOut}>

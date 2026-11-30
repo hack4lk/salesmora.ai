@@ -1,14 +1,10 @@
+import { documentScopeCardData } from "../../documents/document-scope-card/document-scope-card.data";
+
 export const estimateScopeCardData = {
-  title: "Scope and assumptions",
-  label: "Work scope",
-  optionalLabel: "Work scope (optional)",
+  ...documentScopeCardData,
   description: "Shown on the customer estimate. Keep staff-only details in the separate Internal notes card.",
   readOnly: "Only authorized drafts can be edited. This scope is read-only.",
-  hint: "Describe included work, site conditions, material allowances and exclusions.",
-  limit: 5000,
-  count: (count: number) => `${count.toLocaleString("en-US")} / 5,000 characters`,
   tooLong: "Keep scope and assumptions to 5,000 characters or fewer.",
-  notProvided: "Not provided",
   stories: {
     notice: "Component preview: fictional customer-facing scope only. Nothing is saved, sent or published.",
     value: "Remove existing cabinets and countertops.\nInstall new cabinets, countertop, sink and faucet.\nIncludes standard haul-away and one final walkthrough.\nAssumes clear site access. Electrical upgrades are excluded.",

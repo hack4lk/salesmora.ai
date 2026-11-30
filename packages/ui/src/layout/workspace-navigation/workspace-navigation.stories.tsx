@@ -5,7 +5,7 @@ import { workspaceNavigationData as copy } from './workspace-navigation.data';
 
 const meta = {
   title: 'Workspace/WorkspaceNavigation', component: WorkspaceNavigation,
-  args: {authorizedPages:copy.items.map(item=>item.id),workspaceName:copy.stories.workspaceName,user:{name:copy.stories.name,email:copy.stories.email,role:'owner'},currentPage:'home',contentId:'workspace-preview-content',onNavigate:fn(),onAccountSettings:fn(),onSignOut:fn()},
+  args: {authorizedPages:copy.items.filter(item=>item.id!=='invoices').map(item=>item.id),workspaceName:copy.stories.workspaceName,user:{name:copy.stories.name,email:copy.stories.email,role:'owner'},currentPage:'home',contentId:'workspace-preview-content',onNavigate:fn(),onAccountSettings:fn(),onSignOut:fn()},
   parameters: {layout:'fullscreen'}, globals:{viewport:{value:'desktop',isRotated:false}},
   decorators:[Story => <div className="min-h-screen md:flex"><Story /><main id="workspace-preview-content" tabIndex={-1} className="min-w-0 flex-1 p-6 focus-visible:focus-ring sm:p-10"><h1 className="m-0 text-heading font-semibold text-ink">{copy.stories.heading}</h1><p className="mt-4 max-w-reading text-sm leading-6 text-muted">{copy.stories.notice}</p><p className="mt-6 max-w-reading rounded-xl border border-line bg-paper p-6 leading-relaxed text-ink">{copy.stories.content}</p></main></div>],
 } satisfies Meta<typeof WorkspaceNavigation>;
@@ -13,16 +13,19 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 export const CustomDestinations: Story = {
   args: {
+    authorizedPages: copy.items.map(item => item.id),
     homeHref: '/home?workspace=fixture',
     intakeHref: '/intake?workspace=fixture',
     leadsHref: '/leads?workspace=fixture',
     customersHref: '/customers?workspace=fixture',
     estimatesHref: '/estimates?workspace=fixture',
+    invoicesHref: '/invoices?workspace=fixture',
     jobsHref: '/jobs?workspace=fixture',
     calendarHref: '/calendar?workspace=fixture',
     workOrdersHref: '/work-orders?workspace=fixture',
     materialsHref: '/materials?workspace=fixture',
     reportsHref: '/reports?workspace=fixture',
+    workflowsHref: '/workflows?workspace=fixture',
     leadCaptureHref: '/lead-capture?workspace=fixture',
     settingsHref: '/settings?workspace=fixture',
   },
@@ -103,6 +106,40 @@ export const Estimates: Story = {args:{currentPage:'estimates',estimatesHref:'/e
   await userEvent.click(c.getByRole('link',{name:item.label}));
   await expect(args.onNavigate).toHaveBeenCalledWith('estimates');
 }};
+export const Invoices: Story = {
+  args: { currentPage: 'invoices', authorizedPages: ['home', 'estimates', 'invoices', 'jobs'], invoicesHref: '/invoices' },
+  play: async ({ canvasElement, args }) => {
+    const c = await openNavigationIfMobile(canvasElement);
+    const links = c.getAllByRole('link').map(link => link.textContent?.trim());
+    const invoice = c.getByRole('link', { name: 'Invoices' });
+    await expect(links.indexOf('Estimates')).toBeLessThan(links.indexOf('Invoices'));
+    await expect(links.indexOf('Invoices')).toBeLessThan(links.indexOf('Jobs'));
+    await expect(invoice).toHaveAttribute('href', '/invoices');
+    await expect(invoice).toHaveAttribute('aria-current', 'page');
+    invoice.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(args.onNavigate).toHaveBeenCalledWith('invoices');
+    await expect(c.getByLabelText(copy.open)).toHaveAttribute('aria-expanded', 'false');
+  },
+};
+export const InvoicesDenied: Story = {
+  tags: ['!dev'],
+  args: { authorizedPages: ['home'], availablePages: ['home', 'invoices'] },
+  play: async ({ canvasElement }) => {
+    const c = await openNavigationIfMobile(canvasElement);
+    await expect(c.queryByRole('link', { name: 'Invoices' })).not.toBeInTheDocument();
+    await expect(c.queryByRole('button', { name: /Invoices/ })).not.toBeInTheDocument();
+  },
+};
+export const InvoicesUnavailable: Story = {
+  tags: ['!dev'],
+  args: { authorizedPages: ['home', 'invoices'], availablePages: ['home'] },
+  play: async ({ canvasElement }) => {
+    const c = await openNavigationIfMobile(canvasElement);
+    await expect(c.queryByRole('link', { name: 'Invoices' })).not.toBeInTheDocument();
+    await expect(c.getByRole('button', { name: `Invoices ${copy.unavailable}` })).toBeDisabled();
+  },
+};
 export const EstimateSettings: Story = {args:{
   currentPage:'settings',
   currentSettingsPage:'estimates',

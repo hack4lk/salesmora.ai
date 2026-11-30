@@ -1,7 +1,7 @@
 export const estimateDraftDeleteCardData = {
   title: "Review permanent Draft deletion",
   source: "Estimate draft",
-  parent: { lead: "Linked Lead", job: "Linked Job" },
+  parent: { lead: "Linked Lead", job: "Linked Job", customer: "Linked Customer" },
   recipient: "Prepared for",
   notSpecified: "Not specified",
   description: "This proposal has not deleted the Estimate. Review the exact Draft before confirming.",

@@ -43,11 +43,18 @@ const GMAIL_RUNTIME_GRANTS: Record<string, { web: string; worker: string | null 
   captureGmailDisconnectReviews: { web: 'SELECT, INSERT, UPDATE', worker: null },
   captureGmailConnectionEvents: { web: 'SELECT, INSERT', worker: 'SELECT, INSERT' },
 };
-const ADMIN_HIDDEN_TABLES = ['verifications', 'rateLimits', ...Object.keys(GMAIL_RUNTIME_GRANTS)];
+const ADMIN_HIDDEN_TABLES = [
+  'verifications', 'rateLimits', 'userIdentityFingerprints', 'invoiceDeliveries', 'invoicePaymentEvents', 'invoiceVoids', 'invoiceCustomerResponses',
+  ...Object.keys(GMAIL_RUNTIME_GRANTS),
+];
 const ADMIN_COLUMN_ALLOWLISTS: Record<string, string[]> = {
   accounts: ['userId', 'providerId'],
 };
-const ADMIN_HIDDEN_COLUMNS: Record<string, string[]> = { sessions: ['token'], estimate_share_tokens: ['encryptedToken'] };
+const ADMIN_HIDDEN_COLUMNS: Record<string, string[]> = {
+  sessions: ['token'],
+  estimate_share_tokens: ['encryptedToken'],
+  invoicePublicLinks: ['encryptedToken'],
+};
 // Staff-controlled state the customer app must not be able to forge or undo.
 export const STAFF_ONLY_TABLES = ['suspensionAudit', 'workspaceSuspensionNotices', 'accountAudit', 'workspaceOwnershipNotices'];
 // The worker delivers the staff notices, so it may read and update the outboxes but never create notices.
@@ -122,6 +129,10 @@ async function existingTables(db: Knex, schema: string, names: string[]) {
  * tables that later migrations create.
  */
 export async function applyRuntimeGrants(db: Knex) {
+  await db.transaction(applyRuntimeGrantsInTransaction);
+}
+
+async function applyRuntimeGrantsInTransaction(db: Knex) {
   const roles = await existingRoles(db);
   const schema = await targetSchema(db);
   const migrationTables = await existingTables(db, schema, MIGRATION_TABLES);
@@ -158,6 +169,60 @@ export async function applyRuntimeGrants(db: Knex) {
   for (const table of await existingTables(db, schema, ['chatProposalAudit'])) {
     for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
       await db.raw('REVOKE UPDATE, DELETE, TRUNCATE ON ?? FROM ??', [table, role]);
+    }
+  }
+  for (const table of await existingTables(db, schema, ['userIdentityFingerprints'])) {
+    await db.raw('REVOKE ALL ON ?? FROM PUBLIC', [table]);
+    for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
+      await db.raw('REVOKE ALL ON ?? FROM ??', [table, role]);
+    }
+  }
+  for (const table of await existingTables(db, schema, ['invoiceCreationCancellations',
+    'invoiceEstimateConversions', 'invoiceConversionReceipts', 'invoiceIssuances', 'invoiceIssuanceCancellations'])) {
+    for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
+      await db.raw('REVOKE UPDATE, DELETE, TRUNCATE ON ?? FROM ??', [table, role]);
+      await db.raw('GRANT SELECT, INSERT ON ?? TO ??', [table, role]);
+    }
+  }
+  for (const table of await existingTables(db, schema, ['invoicePublicLinks'])) {
+    for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
+      await db.raw('REVOKE DELETE, TRUNCATE ON ?? FROM ??', [table, role]);
+      await db.raw('GRANT SELECT, INSERT, UPDATE ON ?? TO ??', [table, role]);
+    }
+    for (const table of await existingTables(db, schema, ['invoiceCustomerResponses'])) {
+      await db.raw('REVOKE ALL ON ?? FROM PUBLIC', [table]);
+      for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
+        await db.raw('REVOKE ALL ON ?? FROM ??', [table, role]);
+      }
+      if (roles.has(RUNTIME_LOGIN_ROLES.web)) {
+        await db.raw('GRANT SELECT, INSERT ON ?? TO ??', [table, RUNTIME_LOGIN_ROLES.web]);
+      }
+    }
+  }
+  for (const table of await existingTables(db, schema, ['invoiceDeliveries'])) {
+    for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
+      await db.raw('REVOKE DELETE, TRUNCATE ON ?? FROM ??', [table, role]);
+      await db.raw('GRANT SELECT, INSERT, UPDATE ON ?? TO ??', [table, role]);
+    }
+  }
+  for (const table of await existingTables(db, schema, ['invoicePaymentEvents'])) {
+    for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
+      await db.raw('REVOKE ALL ON ?? FROM ??', [table, role]);
+    }
+    for (const table of await existingTables(db, schema, ['invoiceVoids'])) {
+      for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
+        await db.raw('REVOKE ALL ON ?? FROM ??', [table, role]);
+      }
+      if (roles.has(RUNTIME_LOGIN_ROLES.web)) {
+        await db.raw('GRANT SELECT, INSERT ON ?? TO ??', [table, RUNTIME_LOGIN_ROLES.web]);
+      }
+      if (roles.has(RUNTIME_LOGIN_ROLES.worker)) {
+        await db.raw('GRANT SELECT (??, ??, ??) ON ?? TO ??',
+          ['id', 'workspaceId', 'invoiceId', table, RUNTIME_LOGIN_ROLES.worker]);
+      }
+    }
+    if (roles.has(RUNTIME_LOGIN_ROLES.web)) {
+      await db.raw('GRANT SELECT, INSERT ON ?? TO ??', [table, RUNTIME_LOGIN_ROLES.web]);
     }
   }
   // Remove inherited broad grants before assigning each Gmail runtime its explicit privileges.

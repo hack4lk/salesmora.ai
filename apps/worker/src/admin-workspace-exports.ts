@@ -292,7 +292,7 @@ async function generateArchive(
         "estimates.csv",
         ["Estimate number", "Revision", "Name", "Status", "Customer", "Parent type", "Parent ID", "Owner", "Total", "Sent date", "Valid until", "Decided date", "Decision channel"],
         `SELECT e."estimateNumber", e.revision, e.name, e.status, COALESCE(c.name, l.name, j."customerName", '') AS "customerName",
-          e."parentType", COALESCE(e."leadId", e."jobId")::text AS "parentId", COALESCE(u.name, '') AS "ownerName",
+          e."parentType", COALESCE(e."leadId", e."jobId", e."customerId")::text AS "parentId", COALESCE(u.name, '') AS "ownerName",
           e."totalCents", e."sentAt", to_char(e."validUntil", 'YYYY-MM-DD') AS "validUntil",
           e."decidedAt", e."decisionChannel"
         FROM estimates e

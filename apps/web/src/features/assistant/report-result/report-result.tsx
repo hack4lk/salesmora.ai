@@ -20,7 +20,8 @@ export function ReportResult({ result, state = 'ready', disabled = false, onOpen
   const parsed = state === 'ready' ? reportAssistantResultSchema.safeParse(result) : undefined;
   const ready = parsed?.success ? parsed.data : undefined;
   const unavailable = state === 'ready' ? 'error' : state;
-  const title = ready ? reportAreaDefinitions.find(area => area.id === ready.area)!.label : copy.title;
+  const title = ready ? ready.area === 'invoices' ? 'Invoice reporting'
+    : reportAreaDefinitions.find(area => area.id === ready.area)!.label : copy.title;
   return <section aria-labelledby={`${id}-title`} aria-busy={state === 'loading'}
     className="mt-4 min-w-0 rounded-xl border border-assistant-border bg-assistant-surface p-4 text-assistant-foreground">
     <h3 id={`${id}-title`} className="m-0 text-base font-semibold wrap-anywhere">{title}</h3>

@@ -52,7 +52,7 @@ export const estimateDraftActionChatDecisionSchema = z.object({
 }).strict();
 export const estimateDraftActionChatReviewSchema = z.object({
   parent: z.object({
-    type: z.enum(["lead", "job"]), id: z.uuid(), version,
+    type: z.enum(["lead", "job", "customer"]), id: z.uuid(), version,
     number: z.string().min(1).max(40), name: z.string().min(1).max(200),
   }).strict(),
   values: estimateDraftValuesSchema,

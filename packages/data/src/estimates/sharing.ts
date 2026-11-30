@@ -31,6 +31,7 @@ import type { StorageAdapter } from "../files/storage-adapter";
 import { estimateDeliveryFailureMessage, stopEstimateDeliveries } from "./delivery";
 import { notifyEstimateRecipients } from "../notifications/estimates";
 import { isFeatureFlagEnabled } from "../feature-flags";
+import { consumePublicRead } from "../public-read-rate-limit";
 
 export { estimateDraftPaperContent, estimateEmailSubject } from "./sharing-paper";
 
@@ -197,7 +198,6 @@ async function activity(
     changes: JSON.stringify(changes),
   });
 }
-
 /** The transaction owns authorization, reviewed content, version, receipt, snapshot, link and outbox. */
 export async function shareEstimate(
   db: Knex,
@@ -480,7 +480,7 @@ async function withPublicEstimate<T>(
   allowed: (trx: Knex.Transaction, workspaceId: string) => Promise<boolean> = async () => true,
 ): Promise<{ state: "ready"; value: T } | PublicEstimateInactive> {
   if (!requesterKey || requesterKey.length > 200) throw new RangeError("A bounded public requester key is required.");
-  if (!await consumePublicRead(db, requesterKey)) return { state: "rate-limited" };
+  if (!await consumePublicRead(db, "estimate-public", requesterKey)) return { state: "rate-limited" };
   if (!estimateShareTokenSchema.safeParse(token).success) return { state: "not-found" };
   const candidate = await db<TokenRow>("estimate_share_tokens").where({ tokenHash: estimateTokenHash(token) })
     .first("workspaceId", "id");
@@ -510,16 +510,4 @@ async function withPublicEstimate<T>(
     if (!await allowed(trx, workspace.id)) return { state: "unavailable" };
     return { state: "ready", value: await use(trx, row, link, now) };
   });
-}
-
-async function consumePublicRead(db: Knex, requesterKey: string) {
-  const key = `estimate-public:${createHash("sha256").update(requesterKey).digest("hex")}`;
-  const now = Date.now();
-  const [bucket] = await db("rateLimits").insert({
-    id: randomUUID(), key, count: 1, lastRequest: now,
-  }).onConflict("key").merge({
-    count: db.raw('CASE WHEN "rateLimits"."lastRequest" < ? THEN 1 ELSE "rateLimits".count + 1 END', [now - 60_000]),
-    lastRequest: db.raw('CASE WHEN "rateLimits"."lastRequest" < ? THEN ? ELSE "rateLimits"."lastRequest" END', [now - 60_000, now]),
-  }).returning("count");
-  return bucket.count <= 60;
 }

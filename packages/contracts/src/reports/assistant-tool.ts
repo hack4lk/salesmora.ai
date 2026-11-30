@@ -9,7 +9,7 @@ import { teamReportQuerySchema } from './team-read';
 import { estimateReportQuerySchema } from './estimate-read';
 import { activityReportQuerySchema } from './activity';
 import { financialReportQuerySchema } from './financial-read';
-import { reportTemplateAreaSchema } from './template';
+import { reportAssistantAreaSchema } from './assistant-result';
 import { reportTemplatePeriodSchema } from './template-period';
 import { businessOverviewReadResultSchema } from './business-overview-read';
 import { leadReportReadResultSchema } from './lead-read';
@@ -20,6 +20,7 @@ import { teamReportReadResultSchema } from './team-read';
 import { estimateReportReadResultSchema } from './estimate-read';
 import { activityReportReadResultSchema } from './activity-read';
 import { financialReportReadResultSchema } from './financial-read';
+import { invoiceReportQuerySchema, invoiceReportReadResultSchema } from './invoice-report';
 
 function modelQuery<T extends z.ZodRawShape>(schema: { shape: T }) {
   const { workspaceId, page, pageSize, ...shape } = schema.shape;
@@ -36,6 +37,7 @@ const explicitSelection = z.discriminatedUnion('area', [
   z.object({ area: z.literal('estimates'), query: z.union(estimateReportQuerySchema.options.map(option => modelQuery({ shape: option.shape }))) }).strict(),
   z.object({ area: z.literal('activity'), query: modelQuery(activityReportQuerySchema) }).strict(),
   z.object({ area: z.literal('financial'), query: modelQuery(financialReportQuerySchema) }).strict(),
+  z.object({ area: z.literal('invoices'), query: modelQuery(invoiceReportQuerySchema) }).strict(),
 ]).superRefine((selection, context) => {
   const query = { ...selection.query, workspaceId: '00000000-0000-4000-8000-000000000001',
     ...(selection.area === 'overview' ? {} : { page: 1, pageSize: 25 }) };
@@ -48,7 +50,7 @@ const request = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('query'), selection: explicitSelection }).strict(),
   z.object({
     mode: z.literal('default'),
-    area: reportTemplateAreaSchema,
+    area: reportAssistantAreaSchema,
     period: reportTemplatePeriodSchema.nullable(),
   }).strict().superRefine((value, context) => {
     if (value.period?.preset !== undefined && value.period.preset !== 'custom' &&
@@ -116,6 +118,7 @@ export const reportNativeReadSchema = z.discriminatedUnion('area', [
   z.object({ area: z.literal('estimates'), read: estimateReportReadResultSchema }).strict(),
   z.object({ area: z.literal('activity'), read: activityReportReadResultSchema }).strict(),
   z.object({ area: z.literal('financial'), read: financialReportReadResultSchema }).strict(),
+  z.object({ area: z.literal('invoices'), read: invoiceReportReadResultSchema }).strict(),
 ]);
 export type ReportNativeRead = z.infer<typeof reportNativeReadSchema>;
 

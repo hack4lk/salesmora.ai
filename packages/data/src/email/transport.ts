@@ -1,5 +1,5 @@
 import nodemailer from 'nodemailer';
-import { estimateSharingAvailable } from '@salesmora/domain';
+import { estimateSharingAvailable, invoiceSharingAvailable } from '@salesmora/domain';
 
 export type EmailMessage = {
   to: string;
@@ -83,25 +83,28 @@ export function estimateEmailDeliveryAvailable(baseURL: string) {
   try { emailConfiguration(baseURL); return true; } catch { return false; }
 }
 
-/** Keep retries inside Resend's 24-hour idempotency retention, including crash recovery. */
-export async function sendEstimateEmail(message: EmailMessage, baseURL: string, queuedAt: string | Date) {
-  if (!estimateEmailDeliveryAvailable(baseURL) || !message.idempotencyKey ||
-      !/^estimate-delivery-[0-9a-f-]{36}$/.test(message.idempotencyKey)) {
-    throw new Error('Estimate email delivery is not configured or has no stable delivery key.');
-  }
-  if (localEstimateEmailDeliveryAvailable(baseURL)) return sendLocalEstimateEmail(message, baseURL);
-  const age = Date.now() - new Date(queuedAt).getTime();
-  if (!Number.isFinite(age) || age < 0 || age >= 23 * 60 * 60 * 1000) {
-    throw new Error('Estimate delivery window expired. Review and resend the estimate.');
-  }
-  return sendEmail(message, baseURL);
+export function localInvoiceEmailDeliveryAvailable(baseURL: string, provider = process.env.EMAIL_PROVIDER ?? 'mailpit') {
+  if (!baseURL) return false;
+  return provider === 'mailpit' && invoiceSharingAvailable(baseURL);
 }
 
-/** Recover SMTP success after a DB rollback/crash instead of duplicating the same local delivery. */
-export async function sendLocalEstimateEmail(message: EmailMessage, baseURL: string) {
-  if (!localEstimateEmailDeliveryAvailable(baseURL) ||
-      !message.idempotencyKey || !/^estimate-delivery-[0-9a-f-]{36}$/.test(message.idempotencyKey)) {
-    throw new Error('Estimate email delivery requires local Mailpit and a stable delivery key.');
+export function invoiceEmailDeliveryAvailable(baseURL: string) {
+  if (!invoiceSharingAvailable(baseURL, {
+    environment: process.env.RAILWAY_ENVIRONMENT_NAME,
+    enabled: process.env.INVOICE_SHARING_ENABLED === 'true',
+  }) || process.env.INVOICE_EMAIL_ENABLED !== 'true') return false;
+  try { emailConfiguration(baseURL); return true; } catch { return false; }
+}
+
+async function sendLocalIdempotentEmail(
+  message: EmailMessage,
+  baseURL: string,
+  available: (origin: string) => boolean,
+  validKey: RegExp,
+  label: string,
+) {
+  if (!available(baseURL) || !message.idempotencyKey || !validKey.test(message.idempotencyKey)) {
+    throw new Error(`${label} email delivery requires local Mailpit and a stable delivery key.`);
   }
   const messageId = `${message.idempotencyKey}@salesmora.test`;
   const url = new URL('http://127.0.0.1:18025/api/v1/search');
@@ -125,8 +128,56 @@ export async function sendLocalEstimateEmail(message: EmailMessage, baseURL: str
     if (result.messages.length) throw new Error('Ambiguous Mailpit message lookup.');
     return await sendEmail(message, baseURL);
   } catch {
-    throw new Error('Local estimate email delivery is temporarily unavailable.');
+    throw new Error(`Local ${label.toLowerCase()} email delivery is temporarily unavailable.`);
   }
+}
+
+/** Recover SMTP success after a DB rollback/crash instead of duplicating the same local delivery. */
+export function sendLocalEstimateEmail(message: EmailMessage, baseURL: string) {
+  return sendLocalIdempotentEmail(
+    message,
+    baseURL,
+    localEstimateEmailDeliveryAvailable,
+    /^estimate-delivery-[0-9a-f-]{36}$/,
+    'Estimate',
+  );
+}
+
+export function sendLocalInvoiceEmail(message: EmailMessage, baseURL: string) {
+  return sendLocalIdempotentEmail(
+    message,
+    baseURL,
+    localInvoiceEmailDeliveryAvailable,
+    /^invoice-delivery-[0-9a-f-]{36}$/,
+    'Invoice',
+  );
+}
+
+/** Keep retries inside Resend's 24-hour idempotency retention, including crash recovery. */
+export async function sendEstimateEmail(message: EmailMessage, baseURL: string, queuedAt: string | Date) {
+  if (!estimateEmailDeliveryAvailable(baseURL) || !message.idempotencyKey ||
+      !/^estimate-delivery-[0-9a-f-]{36}$/.test(message.idempotencyKey)) {
+    throw new Error('Estimate email delivery is not configured or has no stable delivery key.');
+  }
+  if (localEstimateEmailDeliveryAvailable(baseURL)) return sendLocalEstimateEmail(message, baseURL);
+  const age = Date.now() - new Date(queuedAt).getTime();
+  if (!Number.isFinite(age) || age < 0 || age >= 23 * 60 * 60 * 1000) {
+    throw new Error('Estimate delivery window expired. Review and resend the estimate.');
+  }
+  return sendEmail(message, baseURL);
+}
+
+export async function sendInvoiceEmail(message: EmailMessage, baseURL: string, queuedAt: string | Date) {
+  if (!invoiceEmailDeliveryAvailable(baseURL) || !message.idempotencyKey ||
+      !/^invoice-delivery-[0-9a-f-]{36}$/.test(message.idempotencyKey)) {
+    throw new Error('Invoice email delivery is not configured or has no stable delivery key.');
+  }
+  if (localInvoiceEmailDeliveryAvailable(baseURL)) return sendLocalInvoiceEmail(message, baseURL);
+  const age = Date.now() - new Date(queuedAt).getTime();
+  if (!Number.isFinite(age) || age < 0 || age >= 23 * 60 * 60 * 1000) {
+    throw new Error('Invoice delivery window expired. Review and resend the invoice.');
+  }
+  return sendEmail(message, baseURL);
 }
 /** Public sender metadata only; provider credentials never leave this module. */
 export function configuredEmailSender(baseURL:string){try{return emailConfiguration(baseURL).from;}catch{return null;}}

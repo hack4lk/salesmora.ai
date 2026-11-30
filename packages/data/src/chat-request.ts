@@ -28,6 +28,7 @@ export interface AdmittedChatTurn extends WorkspaceIdentity {
   workOrderReadEvidence?: { ids: string[]; counts?: Pick<WorkOrderListResult['metrics'], 'inProgress' | 'overdue' | 'awaitingSignoff'> };
   reportEvidence?: unknown;
   reportSnapshot?: unknown;
+  invoiceReadEvidence?: unknown;
   calendarStamp?: string | null;
   calendarResult?: unknown;
   calendarProposalEvidence?: string[];

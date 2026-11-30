@@ -9,3 +9,5 @@ export function estimateSharingAvailable(origin: string | undefined, rollout: { 
     return url.protocol === 'https:' && rollout.environment === 'staging' && rollout.enabled === true;
   } catch { return false; }
 }
+
+export const invoiceSharingAvailable = estimateSharingAvailable;

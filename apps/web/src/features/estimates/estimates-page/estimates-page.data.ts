@@ -1,6 +1,6 @@
 export const estimatesPageData = {
   title: "Estimates",
-  description: "Review scope, pricing and customer decisions across your leads and jobs.",
+  description: "Review scope, pricing and customer decisions across your customers, leads and jobs.",
   fieldDescription: "Estimates linked to jobs assigned to you.",
   create: "Create estimate",
   export: "Export CSV",

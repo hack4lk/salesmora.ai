@@ -40,7 +40,7 @@ export const estimateArchiveChatDecisionSchema = z.object({
 export const estimateArchiveChatReviewSchema = z.object({
   recipientName: z.string().max(200),
   parent: z.object({
-    type: z.enum(["lead", "job"]), id: z.uuid(), version: z.number().int().positive(),
+    type: z.enum(["lead", "job", "customer"]), id: z.uuid(), version: z.number().int().positive(),
     number: z.string().min(1).max(40), name: z.string().min(1).max(200),
   }).strict(),
   today: z.iso.date(), timezone: z.string().min(1).refine(value => {

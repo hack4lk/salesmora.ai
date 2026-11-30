@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { workspacePlanIdSchema } from '../billing';
 
-export const adminFeatureFlagIds = ['chat.enabled', 'estimate.sharing.enabled'] as const;
+export const adminFeatureFlagIds = ['chat.enabled', 'estimate.sharing.enabled', 'invoice.sharing.enabled'] as const;
 export const adminFeatureFlagIdSchema = z.enum(adminFeatureFlagIds);
 export type AdminFeatureFlagId = z.infer<typeof adminFeatureFlagIdSchema>;
 
@@ -19,6 +19,13 @@ export const adminFeatureFlagCatalog = {
     owner: 'Product',
     environmentVariable: 'ESTIMATE_EMAIL_ENABLED',
     defaultEnabled: true,
+  },
+  'invoice.sharing.enabled': {
+    label: 'Invoice sharing',
+    description: 'Allows workspaces to share issued invoices with customers.',
+    owner: 'Product',
+    environmentVariable: 'INVOICE_SHARING_ENABLED',
+    defaultEnabled: false,
   },
 } as const satisfies Record<AdminFeatureFlagId, {
   label: string;

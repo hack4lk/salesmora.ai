@@ -14,10 +14,11 @@ export type EstimateInternalNotesCardProps = {
   pending?: boolean;
   error?: string;
   onChange?: (value: string) => void;
+  readOnlyDescription?: string;
 };
 
 export function EstimateInternalNotesCard({
-  value, status = "draft", canEdit = false, pending = false, error, onChange,
+  value, status = "draft", canEdit = false, pending = false, error, onChange, readOnlyDescription = c.readOnly,
 }: EstimateInternalNotesCardProps) {
   const id = useId();
   const editable = status === "draft" && canEdit && !!onChange;
@@ -39,7 +40,7 @@ export function EstimateInternalNotesCard({
           if (editable && !pending) onChange?.(event.target.value);
         }}
       /> : <>
-        <p className="m-0 text-sm leading-6 text-muted">{c.readOnly}</p>
+        <p className="m-0 text-sm leading-6 text-muted">{readOnlyDescription}</p>
         <dl className="m-0 min-w-0">
           <dt className="text-sm font-semibold text-muted">{c.label}</dt>
           <dd className="m-0 mt-1 whitespace-pre-wrap text-sm leading-6 wrap-anywhere">{value.trim() ? value : c.notProvided}</dd>

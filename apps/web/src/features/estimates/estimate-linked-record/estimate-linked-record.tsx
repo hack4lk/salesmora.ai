@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { FormFeedback, StatusBadge } from "@salesmora/ui";
 import type { EstimateParentType } from "../estimate-preview.types";
 import { estimateButton, estimatePanel } from "../estimate-ui";
@@ -18,7 +18,7 @@ export type EstimateLinkedParent = {
   href?: string;
 } & (
   | { type: "lead"; customer: Customer | null; contactName: string }
-  | { type: "job"; customer: Customer | null }
+  | { type: "job" | "customer"; customer: Customer | null }
 );
 
 export type EstimateExistingOpenEstimate = {
@@ -40,6 +40,8 @@ export type EstimateLinkedRecordProps = {
   selectionError?: string;
   disabled?: boolean;
   onRetry?: () => void;
+  description?: string;
+  recordContext?: ReactNode;
 };
 
 export function EstimateLinkedRecord({
@@ -51,17 +53,19 @@ export function EstimateLinkedRecord({
   selectionError,
   disabled = false,
   onRetry,
+  description = c.description,
+  recordContext,
 }: EstimateLinkedRecordProps) {
   const id = useId();
   const unavailable =
     state === "unavailable" ||
-    (scope === "assigned-jobs" && record?.type === "lead");
+    (scope === "assigned-jobs" && !!record && record.type !== "job");
 
   return (
     <section aria-labelledby={`${id}-title`} aria-busy={state === "loading"} className={`${estimatePanel} grid gap-4`}>
       <h2 id={`${id}-title`} className="m-0 text-lg font-semibold">{c.title}</h2>
       <p className="m-0 text-sm leading-6 text-muted">
-        {scope === "assigned-jobs" ? c.fieldDescription : c.description}
+        {scope === "assigned-jobs" ? c.fieldDescription : description}
       </p>
       {unavailable ? (
         <FormFeedback kind="error" message={c.unavailable} />
@@ -94,6 +98,7 @@ export function EstimateLinkedRecord({
               <dd className="m-0 wrap-anywhere">{record.customer?.name ?? c.noCustomer}</dd>
             </div>
           </dl>
+          {recordContext}
           {record.type === "lead" && existingEstimates.length > 0 && (
             <div role="note" aria-labelledby={`${id}-existing`} className="grid min-w-0 gap-3 rounded-xl border border-amber-300 bg-amber-50 p-4 text-amber-950">
               <h3 id={`${id}-existing`} className="m-0 text-base font-semibold">{c.existingTitle}</h3>

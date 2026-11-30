@@ -20,7 +20,7 @@ export async function readEstimateReportWithAuthorityInTransaction(
   const population = auth.query.clone();
   if (query.view === 'estimate-current' || !auth.includeArchived) population.whereNull('e.archivedAt');
   const facets = await population.clearSelect().clearOrder()
-    .distinct(trx.raw(`${estimateReportOwnerSQL} AS "ownerKey"`), 'e.parentType') as { ownerKey: string; parentType: 'lead' | 'job' }[];
+    .distinct(trx.raw(`${estimateReportOwnerSQL} AS "ownerKey"`), 'e.parentType') as { ownerKey: string; parentType: 'lead' | 'job' | 'customer' }[];
   const ownerKeys = [...new Set(facets.map(row => row.ownerKey))];
   const memberIds = ownerKeys.filter(key => key !== 'unassigned').map(key => key.slice('member:'.length));
   const members = memberIds.length ? await trx('users').select<{ id: string; name: string }[]>('id', 'name').whereIn('id', memberIds) : [];
@@ -30,8 +30,8 @@ export async function readEstimateReportWithAuthorityInTransaction(
     if (!label) throw new Error('An authorized Estimate report owner label is unavailable.');
     return { value, label };
   }).sort((a, b) => a.label.localeCompare(b.label, 'en') || a.value.localeCompare(b.value, 'en'));
-  const parents = (['lead', 'job'] as const).filter(value => facets.some(row => row.parentType === value))
-    .map(value => ({ value, label: value === 'lead' ? 'Lead' : 'Job' }));
+  const parents = (['lead', 'job', 'customer'] as const).filter(value => facets.some(row => row.parentType === value))
+    .map(value => ({ value, label: value === 'lead' ? 'Lead' : value === 'job' ? 'Job' : 'Customer' }));
   const report = query.view === 'estimate-decisions' ? await readEstimateDecisionsReportInTransaction(trx, context, query)
     : query.view === 'estimate-first-quoted' ? await readEstimateFirstQuotedReportInTransaction(trx, context, query)
       : await readEstimateCurrentReportInTransaction(trx, context, query);

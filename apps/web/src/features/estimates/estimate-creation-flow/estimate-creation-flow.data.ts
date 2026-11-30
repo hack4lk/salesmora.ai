@@ -3,8 +3,6 @@ export type EstimateCreationStep = typeof estimateCreationStepOrder[number];
 
 export const estimateCreationFlowData = {
   progress: "Estimate creation progress",
-  completed: "Completed",
-  upcoming: "Not yet reached",
   current: (step: number) => `Step ${step} of 3`,
   steps: {
     details: {
@@ -24,6 +22,7 @@ export const estimateCreationFlowData = {
     },
   },
   back: { review: "Back to details", send: "Back to review" },
+  backSelection: "Back to selection",
   continue: { details: "Continue to review", review: "Confirm and continue" },
   save: "Save draft",
   send: "Send estimate",

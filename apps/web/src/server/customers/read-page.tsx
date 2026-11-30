@@ -73,7 +73,7 @@ export async function renderCustomersPage(
           email: session.user.email,
           role: context.membership.role,
         }}
-        authorizedPages={workspaceNavigationPages(context)}
+        authorizedPages={await workspaceNavigationPages(context)}
         jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions} ganttAvailable={capabilities.readGantt}
         billingAvailable={capabilities.billing}
         assistantAvailable={capabilities.assistant}

@@ -13,7 +13,7 @@ export type EstimateDraftContent = {
   items: readonly EstimateDraftLine[];
   discount: EstimateAdjustment; taxRate: string; deposit: EstimateAdjustment;
 };
-export type EstimateDraftParent = { type: "lead" | "job"; id: string; number: string; name: string; version: number };
+export type EstimateDraftParent = { type: "lead" | "job" | "customer"; id: string; number: string; name: string; version: number };
 export type EstimateDraftState = "pending" | "confirmed" | "cancelled" | "expired" | "superseded" | "conflict" | "forbidden";
 export type EstimateDraftProposal = {
   id: string; inputHash: string; authorizationVersion: string; createdAt: string; expiresAt: string; state: EstimateDraftState;

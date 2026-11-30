@@ -3,7 +3,7 @@ export const estimateVoidCardData = {
   description: "This proposal has not withdrawn the Estimate. Review the exact record and staff reason before confirming.",
   source: "Estimate",
   reference: (number: string, revision: number) => `${number} \u00b7 Revision ${revision}`,
-  parent: { lead: "Linked Lead", job: "Linked Job" },
+  parent: { lead: "Linked Lead", job: "Linked Job", customer: "Linked Customer" },
   recipient: "Prepared for",
   total: "Frozen Estimate total",
   status: "Reviewed status",

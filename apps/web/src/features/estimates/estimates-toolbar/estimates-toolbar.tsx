@@ -1,7 +1,7 @@
 "use client";
 import { useId } from "react";
 import { FilterBar } from "@salesmora/ui";
-import type { EstimateMember, EstimateStatus } from "../estimate-preview.types";
+import type { EstimateMember, EstimateStatus, EstimateParentType } from "../estimate-preview.types";
 import { estimateInput } from "../estimate-ui";
 import { estimatesToolbarData as c } from "./estimates-toolbar.data";
 
@@ -9,7 +9,7 @@ export type EstimateFilters = {
   search: string;
   status: "all" | EstimateStatus;
   owner: "all" | string;
-  related: "all" | "lead" | "job";
+  related: "all" | EstimateParentType;
   includeHidden: boolean;
 };
 

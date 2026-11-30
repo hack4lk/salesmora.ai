@@ -35,7 +35,7 @@ describe("estimate list URL query", () => {
     const query = estimateListQueryFromURL(
       workspaceId,
       new URLSearchParams(
-        `q=${"x".repeat(201)}&status=unknown&owner=all%27%20OR%201%3D1&parent=customer&quickFilter=all&sort=createdAt&direction=sideways&page=0&size=75`,
+        `q=${"x".repeat(201)}&status=unknown&owner=all%27%20OR%201%3D1&parent=invoice&quickFilter=all&sort=createdAt&direction=sideways&page=0&size=75`,
       ),
     );
     expect(query).toMatchObject({

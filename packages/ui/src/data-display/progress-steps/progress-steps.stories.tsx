@@ -79,6 +79,11 @@ export const ThreeSteps: Story = {
     currentStep: 'confirm',
     completedSteps: ['setup'],
   },
+  play: async ({ canvasElement }) => {
+    const buttons = within(canvasElement).getAllByRole('button');
+    await expect(buttons[0]).toHaveTextContent('1 Setup');
+    await expect(buttons[0]).toHaveAccessibleName('1. Setup');
+  },
 };
 
 export const LongLabels: Story = {
