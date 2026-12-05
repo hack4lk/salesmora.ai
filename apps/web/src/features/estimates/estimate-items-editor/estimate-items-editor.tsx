@@ -2,12 +2,15 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { calculateEstimateItems, estimateItemLimits, type EstimateItemInput } from "@salesmora/domain";
-import { MoneyText, TextField } from "@salesmora/ui";
+import { ArrowDownwardOutlined, ArrowUpwardOutlined, CloseOutlined, MoneyText, TextField } from "@salesmora/ui";
 import { MaterialPicker, type MaterialPickerOption } from "../../materials/material-picker/material-picker";
 import type { EstimateStatus } from "../estimate-preview.types";
 import { estimateButton, estimatePanel } from "../estimate-ui";
 import { estimateItemsEditorData } from "./estimate-items-editor.data";
 import { estimateItemFromMaterial } from "./estimate-items-editor.materials";
+
+const iconButton =
+  "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-paper text-primary hover:bg-canvas focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50";
 
 export type EstimateEditorItem = EstimateItemInput & {
   id: string;
@@ -117,7 +120,7 @@ export function EstimateItemsEditor({
   }
 
   return (
-    <section aria-labelledby={`${id}-title`} aria-busy={pending} className={`${estimatePanel} grid gap-5`}>
+    <section aria-labelledby={`${id}-title`} aria-busy={pending} className={`${estimatePanel} @container grid min-w-0 gap-5`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 id={`${id}-title`} className="m-0 text-lg font-semibold">{c.title}</h2>
         <p className="m-0 text-sm text-muted">{c.count(items.length)}</p>
@@ -134,10 +137,22 @@ export function EstimateItemsEditor({
           return code && (showErrors || !editable || touched.has(`${item.id}:${field}`)) ? c.errors[code] : undefined;
         };
         return (
-          <fieldset key={item.id} ref={(element) => {
+          <div key={item.id} className="flex min-w-0 items-start gap-3">
+          {editable && <div className="flex shrink-0 flex-col gap-2 pt-4">
+            <button type="button" className={iconButton} disabled={pending || index === 0}
+              aria-label={c.action(c.moveUp, c.line(index + 1))} title={c.moveUp}
+              onClick={() => move(index, index - 1)}><ArrowUpwardOutlined aria-hidden="true" className="size-5" /></button>
+            <button type="button" className={iconButton} disabled={pending || index === items.length - 1}
+              aria-label={c.action(c.moveDown, c.line(index + 1))} title={c.moveDown}
+              onClick={() => move(index, index + 1)}><ArrowDownwardOutlined aria-hidden="true" className="size-5" /></button>
+            <button type="button" className={iconButton} disabled={pending}
+              aria-label={c.action(c.remove, c.line(index + 1))} title={c.remove}
+              onClick={() => remove(index)}><CloseOutlined aria-hidden="true" className="size-5" /></button>
+          </div>}
+          <fieldset ref={(element) => {
             if (element) lineRefs.current.set(item.id, element);
             else lineRefs.current.delete(item.id);
-          }} disabled={pending} className="m-0 grid min-w-0 gap-4 rounded-xl border border-line p-4">
+          }} disabled={pending} className="m-0 grid min-w-0 flex-1 gap-4 rounded-xl border border-line p-4">
             <legend className="px-2 text-sm font-semibold">{c.line(index + 1)}</legend>
             {item.catalog && <div className="grid gap-1 rounded-lg bg-canvas p-3">
               <p className="m-0 text-sm font-semibold wrap-anywhere">{c.catalogSource(item.catalog.name)}</p>
@@ -148,67 +163,67 @@ export function EstimateItemsEditor({
             </div>}
             {!item.catalog && item.unit && <p className="m-0 text-sm text-muted wrap-anywhere">{c.catalogUnit(item.unit)}</p>}
             {editable ? <>
-              <TextField
-                label={c.descriptionLabel}
-                required
-                name={`description-${item.id}`}
-                value={item.description}
-                disabled={pending}
-                onChange={(event) => change(item.id, { description: event.target.value })}
-                onBlur={() => touch(item.id, "description")}
-                error={!!error("description")}
-                helperText={error("description") ?? c.descriptionHint}
-                slotProps={{ input: { className: "has-focus-visible:focus-ring" }, htmlInput: { maxLength: estimateItemLimits.descriptionLength } }}
-              />
-              <div className="grid min-w-0 gap-4 sm:grid-cols-3">
+              <div className="grid min-w-0 items-start gap-4 @lg:grid-cols-[minmax(0,2fr)_minmax(0,0.8fr)_minmax(6.75rem,1fr)_minmax(max-content,0.9fr)_minmax(0,1.2fr)]">
                 <TextField
-                  label={c.quantity}
+                  label={c.descriptionLabel}
                   required
-                  name={`quantity-${item.id}`}
-                  value={item.quantity}
+                  name={`description-${item.id}`}
+                  value={item.description}
                   disabled={pending}
-                  onChange={(event) => change(item.id, { quantity: event.target.value })}
-                  onBlur={() => touch(item.id, "quantity")}
-                  error={!!error("quantity")}
-                  helperText={error("quantity") ?? c.quantityHint}
-                  slotProps={{ input: { className: "has-focus-visible:focus-ring" }, htmlInput: { inputMode: "decimal" } }}
+                  onChange={(event) => change(item.id, { description: event.target.value })}
+                  onBlur={() => touch(item.id, "description")}
+                  error={!!error("description")}
+                  helperText={error("description")}
+                  slotProps={{ input: { className: "has-focus-visible:focus-ring" }, htmlInput: { maxLength: estimateItemLimits.descriptionLength } }}
                 />
-                <TextField
-                  label={c.unitPrice}
-                  required
-                  name={`unitPrice-${item.id}`}
-                  value={item.unitPrice}
-                  disabled={pending}
-                  onChange={(event) => change(item.id, { unitPrice: event.target.value })}
-                  onBlur={() => touch(item.id, "unitPrice")}
-                  error={!!error("unitPrice")}
-                  helperText={error("unitPrice") ?? c.priceHint}
-                  slotProps={{ input: { className: "has-focus-visible:focus-ring" }, htmlInput: { inputMode: "decimal" } }}
-                />
-                <div className="grid content-start gap-2" role="group" aria-label={c.amount}>
-                  <span className="text-sm font-semibold text-muted">{c.amount}</span>
-                  <MoneyText cents={calculation?.amountCents} className="text-base font-semibold" />
+                <div className="grid min-w-0 gap-4 sm:grid-cols-3 @lg:contents">
+                  <TextField
+                    label={c.quantity}
+                    required
+                    name={`quantity-${item.id}`}
+                    value={item.quantity}
+                    disabled={pending}
+                    onChange={(event) => change(item.id, { quantity: event.target.value })}
+                    onBlur={() => touch(item.id, "quantity")}
+                    error={!!error("quantity")}
+                    helperText={error("quantity")}
+                    slotProps={{ input: { className: "has-focus-visible:focus-ring" }, htmlInput: { inputMode: "decimal" } }}
+                  />
+                  <TextField
+                    label={c.unitPrice}
+                    required
+                    name={`unitPrice-${item.id}`}
+                    value={item.unitPrice}
+                    disabled={pending}
+                    onChange={(event) => change(item.id, { unitPrice: event.target.value })}
+                    onBlur={() => touch(item.id, "unitPrice")}
+                    error={!!error("unitPrice")}
+                    helperText={error("unitPrice")}
+                    slotProps={{ input: { className: "has-focus-visible:focus-ring" }, htmlInput: { inputMode: "decimal" } }}
+                  />
+                  <div className="grid content-start gap-2 @lg:-mt-2 @lg:gap-0" role="group" aria-label={c.amount}>
+                    <span className="text-sm font-semibold text-muted">{c.amount}</span>
+                    <MoneyText cents={calculation?.amountCents} className="text-base font-semibold" />
+                  </div>
+                </div>
+                <div className="flex flex-wrap content-start gap-x-6 gap-y-2 @lg:flex-col @lg:gap-y-0">
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm @lg:min-h-0 @lg:py-1">
+                    <input type="checkbox" checked={item.taxable} disabled={pending}
+                      className="h-5 w-5 shrink-0 accent-primary focus-visible:focus-ring"
+                      onChange={(event) => change(item.id, { taxable: event.target.checked })} />
+                    {c.taxable}
+                  </label>
+                  <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm @lg:min-h-0 @lg:py-1">
+                    <input type="checkbox" checked={item.included} disabled={pending}
+                      className="h-5 w-5 shrink-0 accent-primary focus-visible:focus-ring"
+                      onChange={(event) => {
+                        touch(item.id, "unitPrice");
+                        change(item.id, event.target.checked ? { included: true, unitPrice: "0.00" } : { included: false });
+                      }} />
+                    {c.included}
+                  </label>
                 </div>
               </div>
-              <div className="flex flex-wrap gap-x-6 gap-y-2">
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                  <input type="checkbox" checked={item.taxable} disabled={pending}
-                    className="h-5 w-5 shrink-0 accent-primary focus-visible:focus-ring"
-                    onChange={(event) => change(item.id, { taxable: event.target.checked })} />
-                  {c.taxable}
-                </label>
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                  <input type="checkbox" checked={item.included} disabled={pending}
-                    aria-describedby={`${id}-included-hint-${index}`}
-                    className="h-5 w-5 shrink-0 accent-primary focus-visible:focus-ring"
-                    onChange={(event) => {
-                      touch(item.id, "unitPrice");
-                      change(item.id, event.target.checked ? { included: true, unitPrice: "0.00" } : { included: false });
-                    }} />
-                  {c.included}
-                </label>
-              </div>
-              <p id={`${id}-included-hint-${index}`} className="m-0 text-sm leading-6 text-muted">{c.includedHint}</p>
             </> : <>
               <p className="m-0 whitespace-pre-wrap text-sm leading-6 wrap-anywhere">{item.description}</p>
               <dl className="m-0 grid gap-4 sm:grid-cols-3">
@@ -232,12 +247,8 @@ export function EstimateItemsEditor({
                 <p key={field} className="m-0 text-sm text-error">{error(field)}</p>)}
             </>}
             {calculation?.errors.amount && <p role="alert" className="m-0 text-sm text-error">{c.errors[calculation.errors.amount]}</p>}
-            {editable && <div className="flex flex-wrap gap-2">
-              <button type="button" className={estimateButton} disabled={pending || index === 0} onClick={() => move(index, index - 1)}>{c.moveUp}</button>
-              <button type="button" className={estimateButton} disabled={pending || index === items.length - 1} onClick={() => move(index, index + 1)}>{c.moveDown}</button>
-              <button type="button" className={estimateButton} disabled={pending} onClick={() => remove(index)}>{c.remove}</button>
-            </div>}
           </fieldset>
+          </div>
         );
       })}
       {editable && <div className="flex flex-wrap gap-3">

@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { FormFeedback } from "@salesmora/ui";
+import { FormFeedback, MoneyText } from "@salesmora/ui";
+import { documentPanel, documentPrimary } from "../../documents/document-ui";
 import { EstimatePreviewPaper } from "../estimate-preview-paper/estimate-preview-paper";
 import { estimateButton } from "../estimate-ui";
 import { publicEstimateViewData as c } from "./public-estimate-view.data";
@@ -24,6 +25,14 @@ export function PublicEstimateView({ source, onPrint, onReload }: PublicEstimate
         <p className="m-0 text-lg font-semibold">{c.heading}</p>
         <p className="mb-0 mt-2 text-sm leading-6">{c.guidance}</p>
       </header>
+      {review.squareDeposit && <aside aria-label="Estimate deposit" className={`${documentPanel} mx-auto mb-4 grid max-w-letter gap-3 print:hidden`}>
+        <h2 className="m-0 text-lg font-semibold">Estimate deposit</h2>
+        <MoneyText cents={review.snapshot.amounts.depositCents} />
+        {review.squareDeposit.status === "ready" && review.squareDeposit.paymentUrl
+          ? <a href={review.squareDeposit.paymentUrl} target="_blank" rel="noopener noreferrer" referrerPolicy="no-referrer"
+            className={`${documentPrimary} justify-self-start`}>Pay deposit with Square</a>
+          : <p className="m-0 text-sm" role="status">The Square deposit link is being prepared. Refresh this page shortly.</p>}
+      </aside>}
       <EstimatePreviewPaper source={review.snapshot} onPrint={onPrint} />
     </> : review.state === "loading" ? <div className="mx-auto max-w-letter bg-paper p-6">
       <p role="status" className="m-0 text-base">{c.loading}</p>

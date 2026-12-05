@@ -141,6 +141,7 @@ export function WorkspaceShell({
             calendarHref={`/calendar?workspace=${encodeURIComponent(workspaceId)}`}
             estimatesHref={`/estimates?workspace=${encodeURIComponent(workspaceId)}`}
             invoicesHref={`/invoices?workspace=${encodeURIComponent(workspaceId)}`}
+            integrationsHref={`/integrations?workspace=${encodeURIComponent(workspaceId)}`}
             workflowsHref={`/workflows?workspace=${encodeURIComponent(workspaceId)}`}
             reportsHref={`/reports?workspace=${encodeURIComponent(workspaceId)}`}
             servicesSettingsHref={authorizedPages.includes("service-settings") ? `/settings/services?workspace=${encodeURIComponent(workspaceId)}` : undefined}
@@ -177,6 +178,7 @@ export function WorkspaceShell({
               "estimates",
               "invoices",
               "reports",
+              "integrations",
               "settings",
             ]}
             authorizedPages={[

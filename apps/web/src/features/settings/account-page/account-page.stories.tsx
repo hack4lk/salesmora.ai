@@ -16,6 +16,14 @@ export const Owner: Story = { play: async ({ canvasElement }) => {
   await expect(c.queryByText('Personal settings')).not.toBeInTheDocument();
 } };
 export const Teammate: Story = { args: { viewerRole: 'field' } };
+export const DeletionDetails: Story = { play: async ({ canvasElement }) => {
+  const c = within(canvasElement);
+  await expect(c.queryByText(copy.ownerConsequences[0])).not.toBeInTheDocument();
+  await userEvent.click(c.getByRole('button', { name: copy.deletionDetails }));
+  const details = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: copy.deletionDetails }));
+  await expect(details.getByText(copy.retention)).toBeVisible();
+  await expect(details.getAllByRole('listitem').map(item => item.textContent)).toEqual([...copy.ownerConsequences]);
+} };
 export const OwnerConfirmation: Story = { play: async ({ canvasElement }) => {
   const c = within(canvasElement);
   await userEvent.click(c.getByRole('button', { name: copy.ownerTitle }));

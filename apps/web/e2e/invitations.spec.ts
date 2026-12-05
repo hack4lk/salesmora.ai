@@ -51,6 +51,52 @@ async function setup(request:APIRequestContext,verifyBefore=false){
 async function accept(request:APIRequestContext,token:string,data:object={token}){
  return request.post('/api/invitations/accept',{headers,data});
 }
+test('owners can invite a teammate after setup from Team settings',async({page,browser})=>{
+ const owner=page.context().request;
+ await signUp(owner,ownerEmail);
+ const response=await owner.post('/api/workspaces',{headers,data:{...input(),team:{invitations:[]}}});
+ expect(response.status()).toBe(201);
+ const {workspaceId}=await response.json();
+ const teamPath=`/settings/team?workspace=${workspaceId}`;
+ await page.goto(teamPath);
+ async function sendInvite(){
+  await page.getByRole('button',{name:'Invite teammate',exact:true}).click();
+  const dialog=page.getByRole('dialog',{name:'Invite a teammate'});
+  await dialog.getByRole('textbox',{name:'Email address'}).fill(invitedEmail.toUpperCase());
+  await dialog.getByRole('combobox',{name:'Role'}).selectOption('office');
+  await dialog.getByRole('button',{name:'Send invitation'}).click();
+ }
+ if(process.env.SALESMORA_BILLING_TEST==='1'){
+  await sendInvite();
+  const dialog=page.getByRole('dialog',{name:'Invite a teammate'});
+  await expect(dialog.getByText(/reached its teammate limit/)).toBeVisible();
+  expect(await db('workspaceInvitations').where({workspaceId})).toHaveLength(0);
+  await dialog.getByRole('button',{name:'Cancel',exact:true}).click();
+  await db('workspaces').where({id:workspaceId}).update({planOverride:'standard',planOverrideEndsAt:new Date(Date.now()+3600000),planOverrideReason:'Fictional invitation test',planOverrideId:crypto.randomUUID()});
+ }
+ await sendInvite();
+ await expect(page.getByText('Invitation queued. Verify your email address to send it.')).toBeVisible();
+ expect(await inbox(invitedEmail)).toHaveLength(0);
+ expect(await db('workspaceInvitations').where({workspaceId,email:invitedEmail}).first()).toMatchObject({status:'pending_verification',role:'office'});
+ await owner.get(await mailLink(ownerEmail,'Verify your SalesMora.ai email'));
+ await mailLink(invitedEmail,'Join Invitation Plumbing on SalesMora.ai');
+ await page.reload();
+ await sendInvite();
+ await expect(page.getByText('Invitation sent.')).toBeVisible();
+ expect(await inbox(invitedEmail)).toHaveLength(1);
+ expect(await db('workspaceInvitations').where({workspaceId})).toHaveLength(1);
+
+ const admin=await browser.newContext();
+ try{
+  await signUp(admin.request,secondEmail);
+  const teammate=await db('users').where({email:secondEmail}).first('id');
+  await db('workspaceMemberships').insert({workspaceId,userId:teammate.id,role:'admin'});
+  const adminPage=await admin.newPage();
+  await adminPage.goto(teamPath);
+  await expect(adminPage.getByRole('heading',{name:'Team',exact:true})).toBeVisible();
+  await expect(adminPage.getByRole('button',{name:'Invite teammate',exact:true})).toHaveCount(0);
+ }finally{await admin.close();}
+});
 test('verification releases both invitations once; tokens are hashed and expire in seven days',async({request})=>{
  await signUp(request,ownerEmail);
  expect((await request.post('/api/workspaces',{headers,data:input()})).status()).toBe(201);

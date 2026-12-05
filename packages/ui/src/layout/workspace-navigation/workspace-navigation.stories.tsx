@@ -26,6 +26,7 @@ export const CustomDestinations: Story = {
     materialsHref: '/materials?workspace=fixture',
     reportsHref: '/reports?workspace=fixture',
     workflowsHref: '/workflows?workspace=fixture',
+    integrationsHref: '/integrations?workspace=fixture',
     leadCaptureHref: '/lead-capture?workspace=fixture',
     settingsHref: '/settings?workspace=fixture',
   },
@@ -49,6 +50,8 @@ export const Owner: Story = {args: { permissionsHref: '/settings/permissions?wor
   await expect(c.getByRole('img',{name:copy.brandName})).toHaveAttribute('src',copy.logoSrc);
   await expect(c.getByRole('link',{name:copy.items.find(item=>item.id==='home')!.label})).toHaveAttribute('aria-current','page');
   await expect(c.getByRole('navigation',{name:copy.management})).toBeVisible();
+  // Settings children stay collapsed while the user is outside Settings.
+  await expect(c.queryByRole('link',{name:copy.permissions})).not.toBeInTheDocument();
   await userEvent.click(c.getByRole('link',{name:copy.items.find(item=>item.id==='jobs')!.label}));
   await expect(args.onNavigate).toHaveBeenCalledWith('jobs');
 }};
@@ -263,3 +266,16 @@ export const CalendarWithoutGantt: Story = {
 };
 export const JobNotifications: Story = { args: { currentPage: 'settings', currentSettingsPage: 'job-notifications', jobNotificationsHref: '/settings/job-notifications?workspace=fictional-workspace' }, play: async ({ canvasElement }) => { const c = await openNavigationIfMobile(canvasElement); await expect(c.getByRole('link', { name: copy.jobNotifications })).toHaveAttribute('aria-current', 'page'); } };
 export const NoJobNotifications: Story = { args: { currentPage: 'settings', notificationsHref: '/settings/notifications?workspace=fictional-workspace' }, play: async ({ canvasElement }) => { const c = await openNavigationIfMobile(canvasElement); await expect(c.queryByRole('link', { name: copy.jobNotifications })).not.toBeInTheDocument(); } };
+
+export const Integrations: Story = {
+  args: { currentPage: 'integrations', authorizedPages: ['home', 'integrations', 'settings'], integrationsHref: '/integrations?workspace=fixture' },
+  play: async ({ canvasElement, args }) => {
+    const canvas = await openNavigationIfMobile(canvasElement);
+    const management = within(canvas.getByRole('navigation', { name: copy.management }));
+    const link = management.getByRole('link', { name: 'Integrations' });
+    await expect(link).toHaveAttribute('href', args.integrationsHref);
+    await expect(link).toHaveAttribute('aria-current', 'page');
+    await userEvent.click(link);
+    await expect(args.onNavigate).toHaveBeenCalledWith('integrations');
+  },
+};

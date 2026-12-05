@@ -38,6 +38,7 @@ describe("invoice navigation authorization", () => {
   it("does not show disabled or unauthorized invoice access", async () => {
     expect(enabledPermissions).not.toContain("invoices.read");
     expect(enabledPermissions).not.toContain("invoices.issue");
+    expect(enabledPermissions).not.toContain("invoices.export");
     const disabled = context();
     disabled.enabledPermissions = disabled.enabledPermissions.filter(id => id !== "invoices.read");
     expect(await workspaceNavigationPages(disabled)).not.toContain("invoices");
@@ -72,7 +73,7 @@ describe("local invoice activation", () => {
       const { enabledPermissions: enabledForEnvironment, workspaceNavigationPages: navigation } =
         await import("./permissions");
       for (const permission of ["invoices.read", "invoices.create", "invoices.update", "invoices.issue",
-        "invoices.send", "invoices.paymentRecord", "invoices.void", "invoices.decide"] as const) {
+        "invoices.send", "invoices.paymentRecord", "invoices.void", "invoices.decide", "invoices.export"] as const) {
         expect(enabledForEnvironment.includes(permission)).toBe(allowed);
       }
       const owner = context();
@@ -112,7 +113,7 @@ describe("local invoice activation", () => {
       try {
         const { enabledPermissions: enabledForEnvironment, workspaceNavigationPages: navigation } = await import("./permissions");
         for (const permission of ["invoices.read", "invoices.create", "invoices.update", "invoices.issue",
-          "invoices.send", "invoices.paymentRecord", "invoices.void", "invoices.decide"] as const) {
+          "invoices.send", "invoices.paymentRecord", "invoices.void", "invoices.decide", "invoices.export"] as const) {
           expect(enabledForEnvironment.includes(permission)).toBe(invoiceAllowed);
         }
         for (const permission of ["reports.read", "reports.export", "reports.financial.read"] as const) {
@@ -135,5 +136,19 @@ describe("local invoice activation", () => {
         vi.resetModules();
       }
     });
+  });
+});
+
+describe("integrations navigation authorization", () => {
+  it("requires the workspace integration read grant independently of Settings", async () => {
+    expect(enabledPermissions).toContain("integrations.read");
+    expect(enabledPermissions).toContain("integrations.manage");
+    expect(await workspaceNavigationPages(context())).toContain("integrations");
+    const office = context("office");
+    expect(await workspaceNavigationPages(office)).not.toContain("integrations");
+    office.policy.grants.push({ role: "office", permission: "integrations.read", scope: "enabled" });
+    const pages = await workspaceNavigationPages(office);
+    expect(pages).toContain("integrations");
+    expect(pages).not.toContain("settings");
   });
 });

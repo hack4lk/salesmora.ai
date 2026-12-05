@@ -51,6 +51,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+export const RevokeMarketingConsent: Story = {
+  args: { marketingConsent: true, onMarketingConsentChange: fn(async () => {}) },
+  play: async ({ canvasElement, args }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Revoke consent" }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole("alertdialog", { name: "Revoke consent" }));
+    await expect(dialog.getByText(new RegExp(rows[0].email.replaceAll(".", "\\.")))).toBeVisible();
+    await userEvent.click(dialog.getByRole("button", { name: "Revoke consent" }));
+    await expect(args.onMarketingConsentChange).toHaveBeenCalledWith(false, rows[0].version);
+  },
+};
 export const WithEstimates: Story = {
   args: { relatedEstimates: <RelatedEstimatesCard recordType="customer"
     estimates={relatedEstimateFixtures.map((estimate, index) => ({ ...estimate,

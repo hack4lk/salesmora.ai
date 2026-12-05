@@ -85,13 +85,13 @@ apps/web/
 │   │   │   ├── intake-review/[proposalId]/page.tsx
 │   │   │   ├── reports/page.tsx
 │   │   │   ├── calendar/page.tsx
+│   │   │   ├── integrations/page.tsx
 │   │   │   └── settings/            # Settings sub-navigation and sections
 │   │   │       ├── page.tsx
 │   │   │       ├── business/page.tsx
 │   │   │       ├── team/page.tsx
 │   │   │       ├── billing/page.tsx
-│   │   │       ├── job-notifications/page.tsx
-│   │   │       └── integrations/page.tsx
+│   │   │       └── job-notifications/page.tsx
 │   │   └── api/
 │   │       ├── agent/turn/route.ts
 │   │       ├── widgets/[publicKey]/submissions/route.ts
@@ -125,7 +125,9 @@ Use actual Next.js special files (`page.tsx`, `layout.tsx`, `loading.tsx`, `erro
 
 ### Route map against the prototypes
 
-Keep this primary sidebar on every signed-in screen, in this order: **Home, Leads, Customers, Estimates, Jobs, Calendar, Reports, Campaigns**. Anchor **Settings** at the bottom; selecting it reveals the submenu **Business profile, Team, Integrations, Workflows & notifications, Plan & billing**. Permission and plan checks determine which destinations a user can open, but do not silently change the shared labels or order.
+Keep this primary sidebar on every signed-in screen, in this order: **Home, Leads, Customers, Estimates, Jobs, Calendar, Reports, Campaigns, Integrations**. Anchor **Settings** at the bottom; selecting it reveals the submenu **Business profile, Team, Workflows & notifications, Plan & billing**. Permission and plan checks determine which destinations a user can open, but do not silently change the shared labels or order.
+
+On Settings, the Business profile card offers **Edit** to members with `settings.business.update`. The inline form saves the workspace name, business type, primary postal code, and service range. The Services settings page manages the service catalog.
 
 | Product area | Proposed route family | Prototype screens |
 |---|---|---|
@@ -134,7 +136,8 @@ Keep this primary sidebar on every signed-in screen, in this order: **Home, Lead
 | Leads and customers | `/leads`, `/leads/new`, `/leads/[leadId]`, `/customers`, `/customers/[customerId]` | 5–8 |
 | Jobs | `/jobs` (board default, `?view=table` for table), `/jobs/new`, `/jobs/[jobId]` | 9–12 and job creation/detail follow-ups |
 | Reports and exports | `/reports`, `/reports/[reportKey]`, `/exports/new` | 13–15 |
-| Settings and integrations | `/settings/...`, including `/settings/integrations` | 16, 31–32, settings subpages |
+| Settings | `/settings/...` | 16 and 31 |
+| Integrations | `/integrations` | 32 |
 | Campaigns | `/campaigns`, `/campaigns/new/source`, `/campaigns/[campaignId]`, `/campaigns/[campaignId]/setup/{source-account,intake,form,workflow,follow-up,review}` | 17–25 and 28–29 |
 | Intake review | `/intake-review`, `/intake-review/[proposalId]` | 26–27 |
 | Scheduling | `/calendar` or `/schedule` | 30–31 |

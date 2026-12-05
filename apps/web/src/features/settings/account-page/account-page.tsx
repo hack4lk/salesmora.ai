@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState } from 'react';
 import type { WorkspaceRole } from '@salesmora/contracts';
-import { PasswordField, TextField } from '@salesmora/ui';
+import { HelpTooltip, PasswordField, TextField } from '@salesmora/ui';
 import { accountPageData as copy } from './account-page.data';
 
 export interface AccountPageProps {
@@ -47,7 +47,19 @@ export function AccountPage({ viewerRole, account, billingHref = '/settings/bill
   return <div className="grid min-w-0 gap-6">
     <header><h1 className="m-0 text-heading font-semibold text-ink sm:text-heading-lg">{copy.title}</h1><p className="mb-0 mt-4 text-muted">{copy.description}</p></header>
     <section aria-labelledby={`${id}-profile`} className="rounded-2xl border border-line bg-paper p-6 sm:p-8"><h2 id={`${id}-profile`} className="m-0 text-xl font-semibold text-ink">{copy.profile}</h2><dl className="mb-0 mt-6 grid gap-6 sm:grid-cols-3">{[[copy.name,details.name],[copy.email,details.email],[copy.role,copy.roles[viewerRole]]].map(([label,value]) => <div key={label} className="min-w-0"><dt className="text-sm text-muted">{label}</dt><dd className="mb-0 ml-0 mt-2 font-semibold text-ink wrap-anywhere">{value}</dd></div>)}</dl></section>
-    <section aria-labelledby={`${id}-danger`} className="rounded-2xl border border-l-8 border-error bg-error/5 p-6 sm:p-8"><div className="flex flex-wrap items-center justify-between gap-4"><h2 id={`${id}-danger`} className="m-0 text-2xl font-semibold text-ink">{copy.danger}</h2><span className="rounded-full border border-error px-3 py-2 text-xs font-semibold text-ink">{copy.noRecovery}</span></div><h3 className="mb-0 mt-6 text-lg font-semibold text-ink">{owner ? copy.ownerTitle : copy.memberTitle}</h3><p className="text-base leading-relaxed text-ink">{owner ? copy.ownerDescription : copy.memberDescription}</p><ul className="space-y-2 pl-5 text-sm leading-6 text-ink">{(owner ? copy.ownerConsequences : copy.memberConsequences).map(item => <li key={item}>{item}</li>)}</ul><p className="my-5 text-sm leading-6 text-muted">{copy.retention}</p><button type="button" disabled={!available || complete} className={destructive} onClick={() => { reset(); setError(''); setComplete(false); dialog.current?.showModal(); cancelButton.current?.focus(); }}>{owner ? copy.ownerTitle : copy.memberTitle}</button>{account && !available && <p role="note" className="mb-0 mt-4 text-sm leading-6 text-muted">{copy.unavailable}</p>}</section>
+    <section aria-labelledby={`${id}-danger`} className="rounded-2xl border border-line bg-paper p-6 sm:p-8">
+      <div className="flex items-center gap-1">
+        <h2 id={`${id}-danger`} className="m-0 text-xl font-medium text-ink">{copy.danger}</h2>
+        <HelpTooltip label={copy.deletionDetails} paragraphs={owner ? [copy.retention] : []}
+          orderedItems={owner ? copy.ownerConsequences : copy.memberConsequences} />
+      </div>
+      <h3 className="mb-0 mt-3 text-base font-medium text-ink">{owner ? copy.ownerTitle : copy.memberTitle}</h3>
+      <p className="mb-5 mt-2 text-sm leading-6 text-ink">{owner ? copy.ownerDescription : copy.memberDescription}</p>
+      <button type="button" disabled={!available || complete}
+        className="inline-flex min-h-11 max-w-full cursor-pointer items-center justify-center rounded-xl border border-line bg-paper px-4 py-3 text-sm font-medium text-error hover:bg-error/5 focus-visible:focus-ring disabled:cursor-not-allowed disabled:text-muted"
+        onClick={() => { reset(); setError(''); setComplete(false); dialog.current?.showModal(); cancelButton.current?.focus(); }}>{owner ? copy.ownerTitle : copy.memberTitle}</button>
+      {account && !available && <p role="note" className="mb-0 mt-4 text-sm leading-6 text-muted">{copy.unavailable}</p>}
+    </section>
     {owner && <section className="rounded-2xl border border-line bg-paper p-6"><h2 className="m-0 text-lg font-semibold text-ink">{copy.transferTitle}</h2><p className="mb-0 mt-3 text-sm leading-6 text-muted">{copy.transferNote}</p><p className="mb-4 mt-4 text-sm leading-6 text-muted">{copy.cancellation}</p><a className={button} href={billingHref}>{copy.billing}</a></section>}
     {complete && <p role="status" className="rounded-xl border border-line bg-canvas p-4 text-sm leading-6 text-ink">{onDelete ? copy.accepted : copy.complete}{onDelete && <a href="/login" className="ml-2 font-semibold text-primary underline focus-visible:focus-ring">{copy.signIn}</a>}</p>}
     <dialog ref={dialog} aria-labelledby={`${id}-confirm`} aria-describedby={`${id}-consequences`} onCancel={event => { if (pending) event.preventDefault(); else reset(); }} className="m-auto max-h-full w-full max-w-form overflow-y-auto rounded-2xl border border-line bg-paper p-6 text-ink shadow-xl backdrop:bg-ink/50 sm:p-8">

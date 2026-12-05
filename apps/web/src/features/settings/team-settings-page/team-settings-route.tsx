@@ -11,11 +11,13 @@ import { useApiMutation } from '../../api/use-api-mutation';
 import { ApiRequestError } from '../../api/api-request';
 import { isApiAccessError } from '../../api/api-query';
 import { TeamSettingsPage } from './team-settings-page';
+import type { InviteTeammateAction } from './team-settings-page.types';
 
-export function TeamSettingsRoute({ initial }: { initial: TeamSettingsSnapshot }) {
-  return <SettingsQueryBoundary workspaceId={initial.workspaceId}><Host initial={initial}/></SettingsQueryBoundary>;
+type RouteProps = { initial: TeamSettingsSnapshot; inviteTeammateAction?: InviteTeammateAction };
+export function TeamSettingsRoute(props: RouteProps) {
+  return <SettingsQueryBoundary workspaceId={props.initial.workspaceId}><Host {...props}/></SettingsQueryBoundary>;
 }
-function Host({ initial }: { initial: TeamSettingsSnapshot }) {
+function Host({ initial, inviteTeammateAction }: RouteProps) {
   const client = useQueryClient(), scope = useApiQueryScope();
   const [page, setPage] = useState(initial.page), [pageSize, setPageSize] = useState(initial.pageSize);
   const [conflict, setConflict] = useState(false), [error, setError] = useState('');
@@ -31,6 +33,7 @@ function Host({ initial }: { initial: TeamSettingsSnapshot }) {
   const current = query.data;
   return <div className="grid gap-5">{error && <FormFeedback kind="error" message={error}/>}
     <TeamSettingsPage settingsHref={`/settings?workspace=${encodeURIComponent(initial.workspaceId)}`} members={current?.members ?? []}
+      inviteTeammateAction={inviteTeammateAction}
       total={current?.total ?? 0} page={current?.page ?? page} pageSize={pageSize} canManage={!!current?.canManage}
       state={query.isError ? 'error' : current ? 'ready' : 'loading'} pending={mutation.isPending} conflict={conflict}
       onPageChange={next => { setPage(next); setError(''); }} onPageSizeChange={size => { setPageSize(size as 10 | 20 | 50); setPage(1); setError(''); }}

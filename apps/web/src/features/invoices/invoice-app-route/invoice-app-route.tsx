@@ -21,6 +21,7 @@ type Props = {
   canConvert: boolean;
   canRecordPayments: boolean;
   canVoid?: boolean;
+  canExportQuickBooks?: boolean;
   canBrowseMaterials?: boolean;
   canViewMaterialPrices?: boolean;
   mode: "list" | "new" | "detail" | "review" | "payment" | "void";
@@ -29,7 +30,7 @@ type Props = {
 };
 
 export function InvoiceAppRoute({
-  identity, allowedKinds, canCreate, canConvert, canRecordPayments, canVoid,
+  identity, allowedKinds, canCreate, canConvert, canRecordPayments, canVoid, canExportQuickBooks,
   canBrowseMaterials = false, canViewMaterialPrices = false, mode, invoiceListMode, invoiceId,
 }: Props) {
   const router = useRouter();
@@ -48,7 +49,7 @@ export function InvoiceAppRoute({
     canRecordPayments={canRecordPayments}
     onRecordPayment={id => router.push(`/invoices/${encodeURIComponent(id)}/payment`)} />;
   if (mode === "review" && invoiceId) return <InvoiceReviewRoute identity={identity} invoiceId={invoiceId}
-    onBack={() => open(invoiceId)} onList={() => router.push("/invoices")}
+    canExportQuickBooks={canExportQuickBooks} onBack={() => open(invoiceId)} onList={() => router.push("/invoices")}
     onPreview={() => router.push(`/invoices/${encodeURIComponent(invoiceId)}/preview?workspace=${encodeURIComponent(identity.workspaceId)}`)}
     onVoid={canVoid ? () => router.push(`/invoices/${encodeURIComponent(invoiceId)}/void`) : undefined} />;
   if (mode === "payment" && invoiceId) return <InvoicePaymentRecordingRoute identity={identity} invoiceId={invoiceId} />;

@@ -110,7 +110,8 @@ export const AddAndRemove: Story = {
     await userEvent.click(canvas.getByRole("button", { name: c.add }));
     await expect(canvas.queryByRole("combobox")).not.toBeInTheDocument();
     const added = within(canvas.getByRole("group", { name: c.line(2) }));
-    await userEvent.click(added.getByRole("button", { name: c.remove }));
+    await expect(added.getByRole("textbox", { name: c.descriptionLabel })).toHaveFocus();
+    await userEvent.click(canvas.getByRole("button", { name: c.action(c.remove, c.line(2)) }));
     await expect(canvas.queryByRole("group", { name: c.line(2) })).not.toBeInTheDocument();
     await expect(canvas.getByRole("textbox", { name: c.descriptionLabel })).toHaveFocus();
   },
@@ -119,7 +120,7 @@ export const RemoveLastLine: Story = {
   args: { items: [c.stories.lines[0]] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: c.remove }));
+    await userEvent.click(canvas.getByRole("button", { name: c.action(c.remove, c.line(1)) }));
     await expect(canvas.getByRole("button", { name: c.add })).toHaveFocus();
     await expect(canvas.getByText(c.empty)).toBeVisible();
   },
@@ -127,16 +128,15 @@ export const RemoveLastLine: Story = {
 export const KeyboardReorder: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);
-    const second = within(canvas.getByRole("group", { name: c.line(2) }));
-    second.getByRole("button", { name: c.moveUp }).focus();
+    canvas.getByRole("button", { name: c.action(c.moveUp, c.line(2)) }).focus();
     await userEvent.keyboard("{Enter}");
     await expect(args.onChange).toHaveBeenCalledWith([c.stories.lines[1], c.stories.lines[0], c.stories.lines[2]]);
     const first = within(canvas.getByRole("group", { name: c.line(1) }));
     await expect(first.getByRole("textbox", { name: c.descriptionLabel })).toHaveValue(c.stories.lines[1].description);
     await expect(first.getByRole("textbox", { name: c.descriptionLabel })).toHaveFocus();
-    await expect(first.getByRole("button", { name: c.moveUp })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: c.action(c.moveUp, c.line(1)) })).toBeDisabled();
     await expect(canvas.getByRole("status")).toHaveTextContent(c.moved(2, 1));
-    first.getByRole("button", { name: c.moveDown }).focus();
+    canvas.getByRole("button", { name: c.action(c.moveDown, c.line(1)) }).focus();
     await userEvent.keyboard(" ");
     await expect(within(canvas.getByRole("group", { name: c.line(2) })).getByRole("textbox", { name: c.descriptionLabel }))
       .toHaveValue(c.stories.lines[1].description);
@@ -217,7 +217,7 @@ export const MaximumLines: Story = {
     await expect(canvas.getByRole("button", { name: c.add })).toBeDisabled();
     await expect(canvas.getByRole("button", { name: c.addMaterial })).toBeDisabled();
     await expect(canvas.getAllByRole("group", { name: /^Line item \d+$/ })).toHaveLength(100);
-    await userEvent.click(within(canvas.getByRole("group", { name: c.line(100) })).getByRole("button", { name: c.remove }));
+    await userEvent.click(canvas.getByRole("button", { name: c.action(c.remove, c.line(100)) }));
     await expect(canvas.getByRole("button", { name: c.add })).toBeEnabled();
     await expect(canvas.getByRole("button", { name: c.addMaterial })).toBeEnabled();
     await userEvent.click(canvas.getByRole("button", { name: c.add }));

@@ -122,6 +122,7 @@ Sending does not bypass required estimate fields, recipient validation, lifecycl
 |---|---|---|---|---|---|---|
 | `settings.business.read` | Read business-settings page/DTO | ✓ | ✓ | — | — | Agreed |
 | `settings.business.update` | Edit approved business settings | ✓ | ✓ | — | — | Agreed |
+| `invoices.export` | Export issued invoice CSV to QuickBooks Online | W | W | — | — | Paid workspace and enabled integration |
 | `integrations.read` | Read safe connector status/configuration DTO | ✓ | ✓ | — | — | Agreed |
 | `integrations.manage` | Connect/reconnect/disconnect/configure integration | ✓ | ✓ | — | — | Agreed |
 | `team.read` | Workspace team-management directory | ✓ | ✓ | — | — | Proposed |
@@ -167,7 +168,7 @@ Account profile, Sign out, and session recovery are identity functions, not work
 | Campaigns | `campaigns.read` |
 | Settings → Business | `settings.business.read` |
 | Settings → Team | `team.read` |
-| Settings → Integrations | `integrations.read` |
+| Integrations | `integrations.read` |
 | Settings → Permissions | Current Owner plus `permissions.read` |
 | Settings → Billing | Current Owner plus `billing.manage` until a separate read capability is defined |
 

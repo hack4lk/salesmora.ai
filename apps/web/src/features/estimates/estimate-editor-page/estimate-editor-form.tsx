@@ -222,7 +222,15 @@ export function EstimateEditorForm({
             error={showErrors ? review.internalNotes : undefined}
             onChange={(internalNotes) => onChange({ ...values, internalNotes })}
           />;
+  const depositCents = review.calculation.depositCents ?? 0;
+  const availableSquareRevision = seed.squareDepositRevision;
+  const squareDeposit = availableSquareRevision || values.squareDepositRevision ? {
+    cents: depositCents, selected: !!values.squareDepositRevision,
+    available: !!availableSquareRevision && depositCents > 0,
+    onChange: (selected: boolean) => onChange({ ...values, squareDepositRevision: selected ? availableSquareRevision : null }),
+  } : undefined;
   const payment = <EstimatePaymentOption
+            squareDeposit={editable ? squareDeposit : undefined}
             value={values.paymentLink ?? ""} canEdit={editable} pending={pending} showErrors={showErrors}
             onChange={paymentLink => onChange({ ...values, paymentLink })}
           />;

@@ -1,3 +1,4 @@
+import { squareEstimateDepositLocation } from "../integrations/square-checkout-store";
 import {serviceDisplaySql} from '../services/store';
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
@@ -97,6 +98,7 @@ type EstimateRow = {
   termsNote: string;
   paymentTerms: string;
   paymentLink: string;
+  squareDepositRevision?: string | null;
   internalNotes: string;
   depositType: "none" | "percent" | "amount";
   depositValue: string;
@@ -137,6 +139,7 @@ export type EstimateEditorRecord = {
 
 export type EstimateEditorSeed = {
   creationCustomerId?: string;
+  squareDepositRevision?: string;
   workspaceId: string;
   timezone: string;
   today: string;
@@ -625,6 +628,7 @@ function valuesForRow(row: EstimateRow, items: EstimateItemRow[]): EstimateDraft
     scope: row.scope,
     internalNotes: row.internalNotes,
     paymentLink: row.paymentLink,
+    ...(row.squareDepositRevision && { squareDepositRevision: row.squareDepositRevision }),
   });
 }
 
@@ -931,11 +935,13 @@ async function seed(
   const createAllowed = effectiveParent?.href
     ? await creationAllowed(trx, context, effectiveParent)
     : false;
+  const square = !row || row.status === "draft" ? await squareEstimateDepositLocation(trx, context.workspaceId) : undefined;
   return {
     workspaceId: context.workspaceId,
     ...base,
     parent: effectiveParent,
     existingEstimates,
+    ...(square && { squareDepositRevision: square.revision }),
     estimate,
     members,
     capabilities: capabilities(context, row, job, createAllowed),
@@ -1186,6 +1192,12 @@ async function priorOperationResult(
   };
 }
 
+async function validateSquareDepositChoice(trx: Knex.Transaction, workspaceId: string, revision?: string | null) {
+  if (revision && (await squareEstimateDepositLocation(trx, workspaceId))?.revision !== revision) {
+    throw new EstimateDraftValidationError("Square setup changed. Review the estimate payment method.");
+  }
+}
+
 export async function createEstimateDraftInTransaction(
   trx: Knex.Transaction,
   context: AuthorizationContext,
@@ -1254,6 +1266,7 @@ export async function createEstimateDraftInTransaction(
     jobId: parent.type === "job" ? parent.id : null,
     customerId: parent.customer?.id ?? null,
   };
+  await validateSquareDepositChoice(trx, context.workspaceId, values.squareDepositRevision);
   const amountFields = totalFields(values);
   const [row] = await trx("estimates")
     .insert({
@@ -1275,6 +1288,7 @@ export async function createEstimateDraftInTransaction(
       termsNote: values.terms.termsNote,
       paymentTerms: values.terms.paymentTerms,
       paymentLink: values.paymentLink ?? "",
+      squareDepositRevision: values.squareDepositRevision ?? null,
       internalNotes: values.internalNotes,
       validUntil: values.terms.validUntil || null,
       ...amountFields,
@@ -1350,6 +1364,11 @@ export async function updateEstimateDraftInTransaction(
     const fields = changedEstimateDraftFields(
       valuesForRow(row, await itemsForEstimate(trx, context.workspaceId, row.id)), values,
     );
+    if (values.squareDepositRevision !== undefined && values.squareDepositRevision !== row.squareDepositRevision) {
+      await validateSquareDepositChoice(trx, context.workspaceId, values.squareDepositRevision);
+    }
+    if (values.squareDepositRevision !== undefined && values.squareDepositRevision !== (row.squareDepositRevision ?? null) &&
+      !fields.includes("paymentLink")) fields.push("paymentLink");
     const amountFields = totalFields(values);
     const [updated] = await trx("estimates")
       .where({ workspaceId: context.workspaceId, id: row.id, version: input.expectedVersion })
@@ -1364,6 +1383,7 @@ export async function updateEstimateDraftInTransaction(
         termsNote: values.terms.termsNote,
         paymentTerms: values.terms.paymentTerms,
         paymentLink: values.paymentLink ?? row.paymentLink,
+        ...(values.squareDepositRevision !== undefined && { squareDepositRevision: values.squareDepositRevision }),
         internalNotes: values.internalNotes,
         validUntil: values.terms.validUntil || null,
         ...amountFields,
@@ -1439,7 +1459,7 @@ async function duplicateDraftReview(
   const parent = await parentRecord(trx, context, row.parentType, estimateParentId(row), true);
   const saved = valuesForRow(row, await itemsForEstimate(trx, context.workspaceId, row.id));
   const values = estimateDraftValuesSchema.parse({
-    ...saved, paymentLink: "",
+    ...saved, paymentLink: "", squareDepositRevision: undefined,
     details: { ...saved.details, name: `${saved.details.name.slice(0, 113)} (copy)`, recipientName: "", recipientEmail: "" },
     terms: { ...saved.terms, validUntil: "" },
   });

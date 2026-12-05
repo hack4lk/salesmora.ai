@@ -35,6 +35,8 @@ export const publicInvoiceViewData = {
     external: "opens an external payment website",
     printedLink: "External payment link",
   },
+  squarePaymentPending: "The Square payment link is being prepared. Refresh this page shortly.",
+  payWithSquare: "Pay with Square",
   noPaymentLink: "No online payment link is available. Contact the business to arrange payment.",
   stories: {
     notice: "Fictional data. Nothing is issued, fetched, stored, or paid.",

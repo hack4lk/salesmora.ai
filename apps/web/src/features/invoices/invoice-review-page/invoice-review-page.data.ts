@@ -1,6 +1,19 @@
 import { invoiceCreationFlowData } from "../invoice-creation-flow/invoice-creation-flow.data";
 
 export const invoiceReviewPageData = {
+  square: {
+    title: "Invoice payment",
+    option: "Pay with Square",
+    pasteLink: "Paste a payment link",
+    linkHint: "Create a payment link with your payment provider, then paste its HTTPS URL here. Leave it blank if you’re collecting payment another way.",
+    locationChanged: "Square setup changed. Review your payment choice before issuing this invoice.",
+    statuses: {
+      queued: "Square is preparing the payment link.",
+      ready: "The Square payment link is ready on the customer invoice.",
+      failed: "Square couldn’t prepare the payment link. Review this invoice in Square before taking another payment.",
+      cancelled: "Square payment setup was canceled.",
+    },
+  },
   title: "Review invoice",
   description: "Review the saved invoice before issuing or sending it.",
   issuedTitle: "Invoice issued",

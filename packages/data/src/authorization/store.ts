@@ -148,7 +148,7 @@ export async function initializeWorkspacePolicy(trx: Knex.Transaction, identity:
     ...(["owner", "admin"] as const).map(role => ({ role, permission: "workflows.publish" as const, scope: "enabled" as const })),
     ...(["owner", "admin"] as const).map(role => ({ role, permission: "workflows.manage" as const, scope: "enabled" as const })),
     ...(["owner", "admin"] as const).flatMap(role =>
-      (["invoices.read", "invoices.create", "invoices.update", "invoices.issue", "invoices.send", "invoices.paymentRecord", "invoices.void", "invoices.decide"] as const)
+      (["invoices.read", "invoices.create", "invoices.update", "invoices.issue", "invoices.send", "invoices.paymentRecord", "invoices.void", "invoices.decide", "invoices.export"] as const)
         .map(permission => ({ role, permission, scope: "workspace" as const }))),
     {role: "office", permission: "leadCapture.archive", scope: "workspace"},
     {role: "field", permission: "jobs.schedule.update", scope: "assigned"},

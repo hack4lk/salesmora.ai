@@ -146,5 +146,54 @@
       "enterprise"
     ],
     "productStatus": "implemented"
+  },
+  {
+    "slug": "quickbooks-invoice-export",
+    "title": "Export an invoice to QuickBooks Online",
+    "roles": [
+      "owner",
+      "admin",
+      "office",
+      "field"
+    ],
+    "capabilities": [
+      "integrations.read"
+    ],
+    "plans": [
+      "free"
+    ],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "google-calendar-visits",
+    "title": "Add a SalesMora visit to Google Calendar",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["integrations.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "slack-integration-alerts",
+    "title": "Send SalesMora alerts to Slack",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["integrations.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "constant-contact-enrollment",
+    "title": "Add opted-in customers to Constant Contact",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["integrations.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "square-sandbox-setup",
+    "title": "Connect a Square Sandbox location",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["integrations.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
   }
 ]

@@ -6,6 +6,7 @@ import { resolveAuthorizedCollectionScope } from '@salesmora/domain';
 import { withWorkspaceAuthorization, withWorkspaceRecipientAuthorization, AuthorizationAccessError, WorkspaceSuspendedError } from '../authorization/store';
 import { withoutSuspendedWorkspaces } from '../accounts/workspace-hold';
 import { scoped } from '../work-orders/store';
+import { enqueueSlackVisitChange } from '../integrations/slack-deliveries';
 type Ref = Pick<CalendarRecordRef, 'type' | 'id'>;
 type Notice = { id: string; workspaceId: string; userId: string; event: VisitNotificationRecord['event']; actorName: string; before: CalendarScheduleSnapshot; after: CalendarScheduleSnapshot; timezone: string; createdAt: Date; readAt: Date | null };
 function jobs(trx: Knex.Transaction, context: AuthorizationContext) {
@@ -59,6 +60,9 @@ export async function notifyVisitChange(trx: Knex.Transaction, context: Authoriz
     }
   }
   const actor = await trx('users').where({ id: context.userId }).first('name'), workspace = await trx('workspaces').where({ id: context.workspaceId }).first('timezone');
+  if (event === 'cleared' || event === 'rescheduled') {
+    await enqueueSlackVisitChange(trx, context.workspaceId, operationId, workspace.timezone, before, after);
+  }
   for (const userId of recipients) {
     if (userId === context.userId) continue;
     try {

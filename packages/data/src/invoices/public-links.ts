@@ -1,3 +1,5 @@
+import { squareCheckoutAllowedForWorkspace } from '../integrations/square';
+import { squareCheckouts } from '../integrations/square-checkout-store';
 import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
@@ -166,9 +168,15 @@ async function withPublicInvoice<T>(
       ? "no-payment-required"
       : payment ? "paid"
         : snapshot.content.dueDate < rows[0].today ? "overdue" : "unpaid";
+    const squarePayment = squareCheckoutAllowedForWorkspace(process.env, workspace.id) && !payment && customerResponse.status !== "declined"
+      ? await trx(squareCheckouts).where({
+        workspaceId: workspace.id, invoiceId: link.invoiceId, snapshotHash: issuance.snapshotHash,
+      }).whereIn("status", ["ready", "queued"]).first<{ paymentUrl: string | null; status: "ready" | "queued" }>("paymentUrl", "status") : undefined;
     const response = publicInvoiceReadSchema.parse({
       state: "ready",
       paymentStatus,
+      ...(squarePayment?.paymentUrl && { squarePaymentUrl: squarePayment.paymentUrl }),
+      ...(squarePayment?.status === "queued" && { squarePaymentPending: true }),
       invoiceId: link.invoiceId,
       snapshotHash: issuance.snapshotHash,
       customerResponse,
@@ -347,9 +355,12 @@ export async function respondToPublicInvoice(
       { source: "customer", linkId: link.id, actorId: null, actorName: null }, now,
     );
     const { paymentLink, ...content } = response.paper.content;
+    const { squarePaymentUrl, squarePaymentPending, ...rest } = response;
     return publicInvoiceReadSchema.parse({
-      ...response,
+      ...rest,
       customerResponse,
+      ...(input.decision !== "declined" && squarePaymentUrl && { squarePaymentUrl }),
+      ...(input.decision !== "declined" && squarePaymentPending && { squarePaymentPending }),
       paper: {
         ...response.paper,
         content: input.decision === "declined" ? content : { ...content, ...(paymentLink === undefined ? {} : { paymentLink }) },

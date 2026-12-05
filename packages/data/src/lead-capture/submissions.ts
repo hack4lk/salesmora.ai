@@ -7,6 +7,7 @@ import { captureOperationalState } from './capacity';
 import { resolveCaptureAssignment } from '../lead-assignment-settings/store';
 import { PlanCapacityError } from '../billing/entitlements';
 import { insertAdmittedLead } from '../leads/admission';
+import { enqueueSlackCapturedLead, enqueueSlackIntakeReview } from '../integrations/slack-deliveries';
 export type CaptureSubmissionLimits = { challengeAfter: number; hardLimit: number; sourceRequestsPerMinute: number; maxPendingItems: number; maxRetainedBytes: number };
 type Input = { proof: CaptureSubmissionContext; submission: CapturePublicSubmission; clientHash: string; limits: CaptureSubmissionLimits };
 type Denied = { state: 'unavailable' | 'invalid' | 'conflict' | 'stale' | 'challenge-error' } | { state: 'rate-limited'; retryAt: string };
@@ -133,12 +134,16 @@ export async function commitCaptureSubmission(db: Knex, input: Input, tokenHash?
       await trx('leadActivity').where({ id: leadId, workspaceId: pub.workspaceId }).update({ actorType: 'system', actorName: 'Lead Capture', changes: JSON.stringify({ source: 'website', origin: 'lead_capture', receiptId, configurationVersion: pub.configurationVersion }) });
       if (configuration.workflow.tags.length) await trx('leadTags').insert(configuration.workflow.tags.map(tag => ({ workspaceId: pub.workspaceId, leadId, tag })));
       await recordLeadRouting(trx, pub.workspaceId, leadId, assignment);
+      await enqueueSlackCapturedLead(trx, pub.workspaceId, leadId);
       if (!assignment.routing && assignment.assigneeId && configuration.workflow.notifyAssigned) {
         const id = randomUUID(), user = await trx('users').where({ id: assignment.assigneeId }).first('name');
         await trx('leadActivity').insert({ id, workspaceId: pub.workspaceId, leadId, actorType: 'system', actorName: 'Lead Capture', type: 'assigned', changes: JSON.stringify({ from: null, to: user.name, ownerId: assignment.assigneeId, toVersion: 1 }), createdAt: now });
         await trx('assignmentNotifications').insert({ id, workspaceId: pub.workspaceId, leadId, userId: assignment.assigneeId, createdAt: now }); await trx('assignmentEmailOutbox').insert({ id });
       }
-    } else await trx('intakeItems').insert({ id: randomUUID(), workspaceId: pub.workspaceId, sourceId: pub.sourceId, receiptId, version: 1, definitionVersion: pub.configurationVersion, workflowVersion: pub.configurationVersion, status: 'awaiting', answers: JSON.stringify(answers), flags: JSON.stringify([...flags]) });
+    } else {
+      await trx('intakeItems').insert({ id: randomUUID(), workspaceId: pub.workspaceId, sourceId: pub.sourceId, receiptId, version: 1, definitionVersion: pub.configurationVersion, workflowVersion: pub.configurationVersion, status: 'awaiting', answers: JSON.stringify(answers), flags: JSON.stringify([...flags]) });
+      await enqueueSlackIntakeReview(trx, pub.workspaceId);
+    }
     await trx('captureInputUsage').where({ workspaceId: pub.workspaceId }).increment('retainedBytes', bytes);
     const source = await trx('captureSources').where({ workspaceId: pub.workspaceId, id: pub.sourceId }).first('version');
     await trx('captureSourceEvents').insert({ id: randomUUID(), workspaceId: pub.workspaceId, sourceId: pub.sourceId, kind: 'receipt.accepted', actor: JSON.stringify({ kind: 'service', service: 'website' }), data: JSON.stringify({ sourceVersion: source.version, configurationVersion: pub.configurationVersion, requestId: input.submission.requestId }) });

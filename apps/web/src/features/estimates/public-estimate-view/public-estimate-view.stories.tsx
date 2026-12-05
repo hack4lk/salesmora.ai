@@ -45,6 +45,16 @@ export const Sent: Story = {
     await expect(canvas.getAllByRole("button")).toHaveLength(1);
   },
 };
+export const PayDepositWithSquare: Story = {
+  args: { source: { ...ready, squareDeposit: { status: "ready", paymentUrl: "https://squareupsandbox.com/pay-invoice/estimate-deposit" } } },
+  play: async ({ canvasElement }) => {
+    const deposit = within(within(canvasElement).getByRole("complementary", { name: "Estimate deposit" }));
+    const action = deposit.getByRole("link", { name: "Pay deposit with Square" });
+    await expect(action).toHaveAttribute("href", "https://squareupsandbox.com/pay-invoice/estimate-deposit");
+    await expect(action).toHaveAttribute("rel", "noopener noreferrer");
+  },
+};
+
 export const PublishedWithoutEmail: Story = {
   args: { source: captured({ ...d, recipientEmail: "" }) },
   play: Sent.play,

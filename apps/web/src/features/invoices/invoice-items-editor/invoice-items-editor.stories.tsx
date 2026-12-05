@@ -54,7 +54,7 @@ export const AddAndRemove: Story = {
     const line = within(canvas.getByRole("group", { name: shared.line(1) }));
     await expect(line.getByRole("textbox", { name: shared.descriptionLabel })).toHaveFocus();
     await expect(args.onChange).toHaveBeenCalledWith([expect.objectContaining({ quantity: "1", unitPrice: "", included: false })]);
-    await userEvent.click(line.getByRole("button", { name: shared.remove }));
+    await userEvent.click(canvas.getByRole("button", { name: shared.action(shared.remove, shared.line(1)) }));
     await expect(canvas.getByRole("button", { name: shared.add })).toHaveFocus();
     await expect(canvas.getByText(shared.empty)).toBeVisible();
   },

@@ -17,7 +17,7 @@ export const accountPageData = {
   memberDescription: 'Permanently delete your personal account. The workspace and its records remain available to your teammates. This cannot be undone.',
   transferTitle: 'Want to delete only your personal account?', transferNote: 'Transfer ownership to a teammate first. Each workspace must have an Owner.',
   cancellation: 'Want to stop paying and keep your workspace? Cancel your subscription in Billing instead.',
-  billing: 'Go to Billing', noRecovery: 'No recovery period',
+  billing: 'Go to Billing', deletionDetails: 'About permanent deletion',
   ownerConsequences: ['All teammates lose access immediately.', 'Workspace records and assistant history are queued for permanent removal.', 'Subscription cancellation is processed immediately and retried if the payment provider is unavailable. There is no automatic refund.'],
   memberConsequences: ['Your account access ends immediately.', 'Workspace records remain with the workspace.', 'Deleting your account does not cancel the workspace subscription.'],
   retention: 'Access ends on confirmation. Application data is permanently purged by a background process after subscription cancellation is verified. Stripe retains payment and invoice records; SalesMora retains billing, security audit and usage accounting records. Backup copies expire under the hosting retention policy. There is no recovery period.',

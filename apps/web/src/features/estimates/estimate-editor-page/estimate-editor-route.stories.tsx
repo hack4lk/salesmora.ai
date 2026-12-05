@@ -49,6 +49,27 @@ type Story = StoryObj<typeof meta>;
 export const SavedDraft: Story = { play: async ({ canvasElement }) => {
   await expect(await within(canvasElement).findByRole('textbox', { name: /^Estimate name/ })).toHaveValue('Kitchen remodel estimate');
 } };
+const squareRevision = '39f9db1a-7cae-4ce4-8e38-d54cf232c8a1';
+export const SquareDepositDraft: Story = {
+  args: { seed: { ...estimateSeedFixture, squareDepositRevision: squareRevision,
+    estimate: { ...estimateSeedFixture.estimate!, values: { ...estimateSeedFixture.estimate!.values,
+      paymentLink: 'https://payments.example.test/manual-estimate',
+      terms: { ...estimateSeedFixture.estimate!.values.terms, deposit: { type: 'percent', value: '25' } },
+    } } } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = within(canvas.getByRole('region', { name: 'Payment option' }));
+    const square = card.getByRole('radio', { name: /Pay deposit with Square/ });
+    await userEvent.click(square);
+    await expect(square).toBeChecked();
+    await expect(card.queryByRole('textbox', { name: /Payment link/ })).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Save draft' }));
+    await expect(await canvas.findByText('Draft saved.')).toBeVisible();
+    await expect(writes).toHaveBeenCalledWith(expect.objectContaining({ values: expect.objectContaining({
+      squareDepositRevision: squareRevision, paymentLink: 'https://payments.example.test/manual-estimate',
+    }) }));
+  },
+};
 export const SaveRetryRetainsDraft: Story = {
   beforeEach: () => { writeStatus = 500; },
   play: async ({ canvasElement }) => {

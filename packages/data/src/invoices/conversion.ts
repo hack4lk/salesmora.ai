@@ -1,3 +1,4 @@
+import { squareEstimateDepositUnresolved } from "../integrations/square-checkout-store";
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Knex } from "knex";
@@ -105,6 +106,9 @@ async function loadReview(trx: Knex.Transaction, context: AuthorizationContext, 
   const { row, status } = await loadEstimateLifecycleContext(trx, context, estimateId, lock);
   if (status !== "accepted" || row.archivedAt) {
     throw new InvoiceDraftValidationError("Only an active Accepted estimate can be converted.");
+  }
+  if (await squareEstimateDepositUnresolved(trx, context.workspaceId, estimateId)) {
+    throw new InvoiceDraftValidationError("This estimate has a Square deposit awaiting reconciliation.");
   }
   const frozen = await trx("estimate_snapshots").where({ workspaceId: context.workspaceId, estimateId: row.id })
     .first<{ id: string; content: unknown; contentHash: string }>("id", "content", "contentHash");

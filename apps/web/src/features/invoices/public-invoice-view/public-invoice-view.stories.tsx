@@ -59,6 +59,16 @@ export const Unpaid: Story = {
   },
 };
 
+export const SquareCheckout: Story = {
+  args: { source: { ...unpaid, squarePaymentUrl: "https://squareupsandbox.com/pay-invoice/example",
+    paper: { ...unpaid.paper, content: { ...unpaid.paper.content, paymentLink: undefined } } } },
+  play: async ({ canvasElement }) => {
+    const action = within(canvasElement).getByRole("link", { name: /Pay with Square/ });
+    await expect(action).toHaveAttribute("href", "https://squareupsandbox.com/pay-invoice/example");
+    await expect(action).toHaveAttribute("rel", "noopener noreferrer");
+  },
+};
+
 export const OverdueRemainsPayable: Story = {
   args: {
     source: {

@@ -13,6 +13,7 @@ import { customerListResultSchema, customerDetailResultSchema, customerLeadCandi
 import { Pagination, Toast, FormFeedback } from "@salesmora/ui";
 import {
   customerQuerySchema,
+  customerMarketingNoticeVersion,
   type CustomerQuery,
   type CustomerRecord,
   type CustomerListResult,
@@ -170,6 +171,7 @@ function CustomersContent({
   const [dialog, setDialog] = useState(false),
     [editing, setEditing] = useState(false),
     [values, setValues] = useState<CustomerValues>(empty),
+    [marketingConsent, setMarketingConsent] = useState(false),
     [matches, setMatches] = useState<CustomerDuplicateMatch[]>([]),
     [action, setAction] = useState<CustomerRowAction>(),
     [busy, setBusy] = useState(false),
@@ -395,7 +397,7 @@ function CustomersContent({
   const save = (value: CustomerValues, allowDuplicate = false) =>
     editing
       ? mutation("update", { values: value })
-      : send({ workspaceId, values: value, allowDuplicate }, true).then(
+      : send({ workspaceId, values: value, allowDuplicate, ...(marketingConsent && { marketingConsent: customerMarketingNoticeVersion }) }, true).then(
           () => {},
         );
   const selectAction = async (id: string, next: CustomerRowAction) => {
@@ -450,6 +452,10 @@ function CustomersContent({
             relatedEstimates={current && detailState === "ready" && <RelatedEstimates key={`${workspaceId}:${current.id}:${current.version}`} workspaceId={workspaceId} recordType="customer" recordId={current.id} />}
             pending={busy || state === "loading" || detailState === "loading"}
             customer={current}
+            marketingConsent={detail?.marketingConsent}
+            onMarketingConsentChange={(consent, expectedVersion) => mutation("marketing-consent", {
+              consent: consent ? customerMarketingNoticeVersion : false, expectedVersion,
+            })}
             members={detail?.members ?? []}
             capabilities={caps}
             leads={detail?.leads ?? []}
@@ -532,6 +538,7 @@ function CustomersContent({
                   onClick={() => {
                     setEditing(false);
                     setValues(empty);
+                    setMarketingConsent(false);
                     setMatches([]);
                     setError("");
                     setConflict(false);
@@ -580,6 +587,7 @@ function CustomersContent({
                       ? () => {
                           setEditing(false);
                           setValues(empty);
+                          setMarketingConsent(false);
                           setMatches([]);
                           setDialog(true);
                         }
@@ -671,6 +679,8 @@ function CustomersContent({
         value={values}
         members={list.members}
         editing={editing}
+        marketingConsent={marketingConsent}
+        onMarketingConsentChange={setMarketingConsent}
         pending={busy}
         disabled={editing ? !caps.update : !caps.create}
         onChange={setValues}

@@ -303,6 +303,7 @@ export const estimateDraftValuesSchema = z.object({
   scope: z.string().trim().max(5000),
   internalNotes: z.string().trim().max(5000),
   paymentLink: estimatePaymentLinkSchema.optional(),
+  squareDepositRevision: z.uuid().nullable().optional(),
 }).strict();
 export type EstimateDraftValues = z.infer<typeof estimateDraftValuesSchema>;
 

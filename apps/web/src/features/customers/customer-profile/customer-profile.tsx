@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { Pagination, FormFeedback, StatusBadge } from "@salesmora/ui";
+import { ConfirmDialog, Pagination, FormFeedback, StatusBadge } from "@salesmora/ui";
 import type {
   CustomerRecord,
   CustomerCapabilities,
@@ -28,6 +28,8 @@ export type CustomerProfileProps = {
   relatedEstimates?: React.ReactNode;
   pending?: boolean;
   customer?: CustomerRecord;
+  marketingConsent?: boolean;
+  onMarketingConsentChange?: (consent: boolean, expectedVersion: number) => Promise<void>;
   members: readonly CustomerMember[];
   capabilities: CustomerCapabilities;
   leads: readonly LinkedCustomerRecord[];
@@ -60,6 +62,8 @@ export function CustomerProfile({
   relatedEstimates,
   pending = false,
   customer,
+  marketingConsent,
+  onMarketingConsentChange,
   members,
   capabilities,
   leads,
@@ -89,6 +93,7 @@ export function CustomerProfile({
   onRetry,
 }: CustomerProfileProps) {
   const [tab, setTab] = useState(initialTab);
+  const [consentReview, setConsentReview] = useState<{ email: string; version: number; consent: boolean }>();
   if (!capabilities.read || state !== "ready" || !customer)
     return (
       <section className={`${customerPanel} grid gap-5`}>
@@ -207,7 +212,21 @@ export function CustomerProfile({
       </nav>
       {tab === "overview" && (
         <div className="grid min-w-0 items-start gap-6 xl:grid-cols-2">
-          <CustomerContactCard customer={customer} members={members} />
+          <div className="grid min-w-0 gap-6">
+            <CustomerContactCard customer={customer} members={members} />
+            {marketingConsent !== undefined && customer.email && (
+              <section className={customerPanel}>
+                <h2 className="m-0 text-base font-semibold">{c.marketingConsent.title}</h2>
+                <p className="mb-0 mt-2 text-sm text-muted">{marketingConsent ? c.marketingConsent.active : c.marketingConsent.inactive}</p>
+                {capabilities.update && !customer.archived && onMarketingConsentChange && (
+                  <button type="button" disabled={pending} className={`${customerButton} mt-4`}
+                    onClick={() => setConsentReview({ email: customer.email, version: customer.version, consent: !marketingConsent })}>
+                    {marketingConsent ? c.marketingConsent.revoke : c.marketingConsent.record}
+                  </button>
+                )}
+              </section>
+            )}
+          </div>
           <section className={customerPanel}>
             <LinkedRecordList
               records={leads.slice(0, 3)}
@@ -305,6 +324,17 @@ export function CustomerProfile({
             />
           )}
         </div>
+      )}
+      {consentReview && onMarketingConsentChange && (
+        <ConfirmDialog open pending={pending}
+          title={consentReview.consent ? c.marketingConsent.record : c.marketingConsent.revoke}
+          description={consentReview.consent ? c.marketingConsent.recordDescription(consentReview.email) : c.marketingConsent.revokeDescription(consentReview.email)}
+          confirmLabel={consentReview.consent ? c.marketingConsent.record : c.marketingConsent.revoke}
+          onClose={() => setConsentReview(undefined)}
+          onConfirm={async () => {
+            await onMarketingConsentChange(consentReview.consent, consentReview.version);
+            setConsentReview(undefined);
+          }} />
       )}
     </div>
   );

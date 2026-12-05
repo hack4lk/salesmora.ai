@@ -7,6 +7,8 @@ export const customerFormData = {
   contact: "Customer contact information",
   name: "Full name",
   email: "Email",
+  marketingConsent: "Customer agreed to receive marketing emails",
+  marketingConsentHelp: "Record this only when the customer gave permission for marketing at this email address.",
   phone: "Phone",
   business: "This is a business customer",
   company: "Company name",

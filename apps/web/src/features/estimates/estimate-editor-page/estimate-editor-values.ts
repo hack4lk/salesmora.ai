@@ -11,4 +11,5 @@ export type EstimateEditorValues = {
   scope: string;
   internalNotes: string;
   paymentLink?: string;
+  squareDepositRevision?: string | null;
 };

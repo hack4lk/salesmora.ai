@@ -2,6 +2,7 @@ import {serviceChoices,resolveWorkspaceService,ServiceSettingsInvalid} from '../
 import { notifyJobCreated, notifyJobStatusChanged, notifyJobAssignmentChanged, notifyJobDeadlineChanged } from '../notifications/jobs';
 import { resolveReviewedJobDeadline } from "./deadline";
 import { notifyVisitChange } from "../notifications/visits";
+import { queueCustomerMarketingFirstJob } from '../integrations/customer-marketing-enrollments';
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
@@ -170,6 +171,7 @@ export async function createJobInTransaction(
     createdAt,
   );
   await notifyJobCreated(trx, context, id, submissionId);
+  await queueCustomerMarketingFirstJob(trx, context.workspaceId, customer.id, id);
   if (options.requireRead) await record(trx, context, id);
   return { jobId: id, version: 1 };
 }

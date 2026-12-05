@@ -1,3 +1,4 @@
+import { squareInvoiceBlocksManualPayment } from '../integrations/square-checkout-store';
 import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
@@ -262,7 +263,8 @@ export async function readInvoicePayment(
           : "Former member"
         : null,
       history,
-      canManagePayments: !voided && canManagePayments(context, input.invoiceId),
+      canManagePayments: !voided && canManagePayments(context, input.invoiceId) &&
+        !await squareInvoiceBlocksManualPayment(trx, context.workspaceId, input.invoiceId),
     });
   });
 }
@@ -288,7 +290,8 @@ export async function mutateInvoicePayment(
     }).first("id")) {
       throw new InvoicePaymentConflictError();
     }
-    if (row.snapshotHash !== input.expectedSnapshotHash) {
+    if (row.snapshotHash !== input.expectedSnapshotHash ||
+        await squareInvoiceBlocksManualPayment(trx, context.workspaceId, input.invoiceId)) {
       throw new InvoicePaymentConflictError();
     }
     const amountCents = snapshot.amounts.totalCents;

@@ -1,3 +1,4 @@
+import { squareCheckoutLocation, squareCheckouts } from '../integrations/square-checkout-store';
 import { createHash } from "node:crypto";
 import type { Knex } from "knex";
 import {
@@ -134,7 +135,9 @@ export async function readInvoiceIssuanceReview(
   const input = invoiceIssuanceReviewQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
-    const { review } = await loadReview(trx, context, input.invoiceId, false);
+    const { review: baseReview } = await loadReview(trx, context, input.invoiceId, false);
+    const checkout = baseReview.canIssue ? await squareCheckoutLocation(trx, identity.workspaceId, baseReview.paper) : undefined;
+    const review = checkout ? { ...baseReview, squareCheckoutRevision: checkout.revision } : baseReview;
     if (!review.paper?.content.business.logoPath) return invoiceStaffIssuanceReviewSchema.parse(review);
     const business = { ...review.paper.content.business,
       logoPath: `/api/invoices/${input.invoiceId}/review-logo?version=${review.version}&reviewHash=${review.reviewHash}` };
@@ -197,12 +200,17 @@ export async function issueInvoice(
       throw new InvoiceIssuanceConflictError();
     }
     if (!review.paper || review.issues.length) throw new InvoiceDraftValidationError(review.issues.join(" ") || "The invoice is incomplete.");
+    const checkout = input.squareCheckout ? await squareCheckoutLocation(trx, context.workspaceId, review.paper) : undefined;
+    if (input.squareCheckout && checkout?.revision !== input.squareCheckout) throw new InvoiceIssuanceConflictError();
     const [counter] = await trx("workspaceInvoiceCounters").insert({ workspaceId: context.workspaceId, lastNumber: 1 })
       .onConflict("workspaceId").merge({ lastNumber: trx.raw('?? + 1', ['workspaceInvoiceCounters.lastNumber']) })
       .returning<{ lastNumber: number }[]>("lastNumber");
     const number = counter.lastNumber;
+    const content = { ...review.paper.content };
+    if (checkout) delete content.paymentLink;
+    else if (input.paymentLink !== undefined) content.paymentLink = input.paymentLink;
     const snapshot = invoiceIssuedSnapshotSchema.parse({
-      ...review.paper, content: { ...review.paper.content, number: `INV-${String(number).padStart(4, "0")}` },
+      ...review.paper, content: { ...content, number: `INV-${String(number).padStart(4, "0")}` },
     });
     if (!validInvoiceIssuedSnapshot(snapshot)) throw new InvoiceDraftValidationError("The issued invoice snapshot is invalid.");
     const snapshotHash = hash(snapshot);
@@ -210,6 +218,10 @@ export async function issueInvoice(
       workspaceId: context.workspaceId, invoiceId: input.invoiceId, number, draftVersion: review.version,
       snapshot: JSON.stringify(snapshot), snapshotHash, reviewHash: input.reviewHash, requestHash,
       submissionId: input.submissionId, actorId: context.userId, issuedAt: clock.issuedAt,
+    });
+    if (checkout) await trx(squareCheckouts).insert({
+      workspaceId: context.workspaceId, invoiceId: input.invoiceId, snapshotHash,
+      connectionRevision: checkout.revision, merchantId: checkout.merchantId, locationId: checkout.locationId,
     });
     return invoiceIssuanceResultSchema.parse({
       invoiceId: input.invoiceId, number: snapshot.content.number, snapshotHash, issuedAt: clock.issuedAt.toISOString(),
@@ -260,10 +272,12 @@ export async function readIssuedInvoice(
     const { row, snapshot } = await issuedRow(trx, context, input.invoiceId);
     const business = { ...snapshot.content.business,
       logoPath: snapshot.content.business.logoPath ? `/api/invoices/${row.invoiceId}/logo` : null };
+    const checkout = await trx(squareCheckouts).where({ workspaceId: context.workspaceId, invoiceId: row.invoiceId })
+      .first<{ status: string }>('status');
     // Staff use the invoice-authorized logo route, not the captured settings URL.
     return invoiceIssuedStaffReadSchema.parse({ invoiceId: row.invoiceId,
       paper: { ...snapshot, content: { ...snapshot.content, business } },
-      snapshotHash: row.snapshotHash, issuedAt: row.issuedAt.toISOString() });
+      snapshotHash: row.snapshotHash, issuedAt: row.issuedAt.toISOString(), ...(checkout && { squareCheckoutStatus: checkout.status }) });
   });
 }
 

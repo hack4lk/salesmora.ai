@@ -31,10 +31,16 @@ const meta = {
   ],
   render: function Preview(args) {
     const [value, setValue] = useState(args.value);
+    const [marketingConsent, setMarketingConsent] = useState(args.marketingConsent ?? false);
     return (
       <CustomerForm
         {...args}
         value={value}
+        marketingConsent={marketingConsent}
+        onMarketingConsentChange={args.onMarketingConsentChange && (consent => {
+          setMarketingConsent(consent);
+          args.onMarketingConsentChange?.(consent);
+        })}
         onChange={(next) => {
           setValue(next);
           args.onChange(next);
@@ -46,6 +52,19 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
+export const MarketingConsent: Story = {
+  args: { value: { ...emptyCustomer, email: "customer@example.test" }, onMarketingConsentChange: fn() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const consent = canvas.getByRole("checkbox", { name: copy.marketingConsent });
+    await expect(consent).not.toBeChecked();
+    await userEvent.click(consent);
+    await expect(consent).toBeChecked();
+    await userEvent.clear(canvas.getByRole("textbox", { name: copy.email }));
+    await expect(consent).not.toBeChecked();
+    await expect(consent).toBeDisabled();
+  },
+};
 export const Filled: Story = { args: { value: rows[0], editing: true } };
 export const Business: Story = { args: { value: rows[2], editing: true } };
 export const MoreDetails: Story = { args: { value: rows[0], moreOpen: true } };

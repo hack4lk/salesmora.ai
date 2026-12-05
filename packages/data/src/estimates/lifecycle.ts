@@ -1,3 +1,4 @@
+import { squareEstimateCheckouts } from "../integrations/square-checkout-store";
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
@@ -71,6 +72,9 @@ export async function voidEstimateInTransaction(
   if (row.version !== input.expectedVersion) throw new EstimateDraftConflictError();
   if (row.archivedAt || !["sent", "published"].includes(status)) {
     throw new EstimateDraftValidationError("Only an active Sent or Published estimate can be withdrawn.");
+  }
+  if (await trx(squareEstimateCheckouts).where({ workspaceId: identity.workspaceId, estimateId: row.id, publishStarted: true }).first("estimateId")) {
+    throw new EstimateDraftValidationError("Resolve the Square deposit before withdrawing this estimate.");
   }
   const [updated] = await trx("estimates").where({ workspaceId: identity.workspaceId, id: row.id, version: input.expectedVersion })
     .update({ status: "void", voidReason: input.reason, version: row.version + 1, updatedAt: trx.fn.now() })

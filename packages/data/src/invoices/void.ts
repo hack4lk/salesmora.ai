@@ -1,3 +1,4 @@
+import { squareInvoiceMayBePayable } from '../integrations/square-checkout-store';
 import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
@@ -58,7 +59,8 @@ export async function readInvoiceVoid(
       ...input, snapshotHash: row.snapshotHash, status, invoiceNumber: snapshot.content.number,
       invoiceName: snapshot.content.name, customerName: snapshot.content.recipientName,
       issueDate: snapshot.content.issueDate, totalCents: snapshot.amounts.totalCents,
-      canVoid: mayVoid(context, input.invoiceId),
+      canVoid: mayVoid(context, input.invoiceId) &&
+        !await squareInvoiceMayBePayable(trx, context.workspaceId, input.invoiceId),
     });
   });
 }
@@ -73,6 +75,7 @@ export async function voidInvoice(
     if (!mayVoid(context, input.invoiceId)) throw new AuthorizationAccessError();
     const { row, snapshot } = await issuance(trx, context.workspaceId, input.invoiceId);
     if (row.snapshotHash !== input.expectedSnapshotHash ||
+        await squareInvoiceMayBePayable(trx, context.workspaceId, input.invoiceId) ||
         await trx("invoiceVoids").where({ workspaceId: context.workspaceId, invoiceId: input.invoiceId }).first("id") ||
         await currentInvoicePayment(trx, context.workspaceId, input.invoiceId, snapshot.amounts.totalCents)) {
       throw new InvoiceDraftConflictError();

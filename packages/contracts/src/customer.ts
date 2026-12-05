@@ -1,4 +1,5 @@
 import { z } from "zod";
+export const customerMarketingNoticeVersion = "email-marketing-v1";
 export const customerValuesSchema = z
   .object({
     name: z.string().trim().min(1).max(200),
@@ -87,8 +88,10 @@ export const customerCreateSchema = z
     submissionId: z.uuid(),
     values: customerValuesSchema,
     allowDuplicate: z.boolean().default(false),
+    marketingConsent: z.literal(customerMarketingNoticeVersion).optional(),
   })
-  .strict();
+  .strict()
+  .refine(value => !value.marketingConsent || !!value.values.email, { path: ["values", "email"], message: "Marketing consent requires a customer email address." });
 const expected = {
   workspaceId: z.uuid(),
   submissionId: z.uuid(),
@@ -136,6 +139,7 @@ export const customerMutationSchema = z.discriminatedUnion("action", [
       expectedPreviousCustomerId: z.uuid().nullable(),
     })
     .strict(),
+  z.object({ ...expected, action: z.literal("marketing-consent"), consent: z.union([z.literal(customerMarketingNoticeVersion), z.literal(false)]) }).strict(),
 ]);
 export type CustomerMutation = z.output<typeof customerMutationSchema>;
 export const customerExportColumns = [
@@ -196,6 +200,7 @@ export type CustomerListResult = {
 };
 export type CustomerDetailResult = {
   customer: CustomerRecord;
+  marketingConsent?: boolean;
   leads: CustomerLead[];
   leadsTotal: number;
   events: CustomerEvent[];
@@ -232,6 +237,7 @@ export const customerListResultSchema = z.object({
 }) satisfies z.ZodType<CustomerListResult>;
 export const customerDetailResultSchema = z.object({
   ...customerReadShape, customer: customerRecordSchema, leads: z.array(customerLeadSchema), leadsTotal: z.number().int().nonnegative(),
+  marketingConsent: z.boolean().optional(),
   events: z.array(z.object({ id: z.string(), text: z.string(), actor: z.string(), createdAt: z.string(), source: z.enum(["customer", "lead", "job"]) })),
   notes: z.array(z.object({ id: z.string(), body: z.string(), author: z.string(), createdAt: z.string() })),
   activityTotal: z.number().int().nonnegative(), notesTotal: z.number().int().nonnegative(),

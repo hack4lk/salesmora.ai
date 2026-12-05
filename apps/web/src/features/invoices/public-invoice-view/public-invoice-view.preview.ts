@@ -1,5 +1,5 @@
 import { reviewInvoicePaper, type InvoicePaperSource } from "../invoice-paper/invoice-paper.preview";
-import type { InvoiceCustomerResponse } from "@salesmora/contracts";
+import { squareSandboxPaymentUrl, type InvoiceCustomerResponse } from "@salesmora/contracts";
 
 export type PublicInvoicePaymentStatus = "unpaid" | "overdue" | "paid" | "no-payment-required";
 
@@ -7,6 +7,8 @@ export type PublicInvoiceSource =
   | {
     state: "ready";
     paymentStatus: PublicInvoicePaymentStatus;
+    squarePaymentUrl?: string;
+    squarePaymentPending?: true;
     invoiceId?: string;
     snapshotHash?: string;
     customerResponse?: InvoiceCustomerResponse;
@@ -25,6 +27,7 @@ export function reviewPublicInvoice(source: PublicInvoiceSource): PublicInvoiceS
     ? source.paymentStatus === "no-payment-required"
     : total > 0 && source.paymentStatus !== "no-payment-required";
 
-  if (!paper || !requiredDetailsPresent || !paymentStatusMatchesTotal) return { state: "unavailable" };
+  if (!paper || !requiredDetailsPresent || !paymentStatusMatchesTotal ||
+    (source.squarePaymentUrl && !squareSandboxPaymentUrl.safeParse(source.squarePaymentUrl).success)) return { state: "unavailable" };
   return source;
 }
