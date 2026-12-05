@@ -2,6 +2,8 @@ import { documentPaymentOptionData } from "../../documents/document-payment-opti
 
 export const estimatePaymentOptionData = {
   ...documentPaymentOptionData,
+  pasteLink: "Paste a payment link",
+  squareDeposit: "Pay deposit with Square",
   hint: "Paste the HTTPS payment link provided by your payment provider. Verify the destination before sharing.",
   stories: {
     notice: "Fictional payment-option preview. Do not enter payment information. No payment provider is connected.",

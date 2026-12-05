@@ -11,6 +11,8 @@ import { createCaptureDraft } from './store';
 import { readCapturePublicationReview, publishCaptureDraft } from './publication';
 import { prepareCaptureSubmission, commitCaptureSubmission, recordCaptureChallengeVerification, takeCaptureRequestBudget, purgeCaptureSubmissionAbuse, type CaptureSubmissionLimits } from './submissions';
 import { processAssignmentEmails } from '../notifications/delivery';
+import { enqueueSlackGoogleCalendarIssue, enqueueSlackVisitChange, processSlackDelivery, slackConnections, slackDeliveries } from '../integrations/slack-deliveries';
+import { sealSlackWebhook, slackDeliveryConfig } from '../integrations/slack';
 const env = fileURLToPath(new URL('../../../../.env.local', import.meta.url)); if (existsSync(env)) process.loadEnvFile(env);
 const connection = process.env.TEST_DATABASE_URL;
 if (!connection || connection === process.env.DATABASE_URL || !new URL(connection).pathname.endsWith('_test') || !['localhost', '127.0.0.1'].includes(new URL(connection).hostname)) throw Error('Separate local test connection required.');
@@ -139,6 +141,83 @@ try {
     const f=await fixture(false,true); const value=input(f);value.submission.answers.postal='00501-1234';
     assert.equal((await accept(value)).state,'accepted');const lead=await db('leads').where({workspaceId:f.identity.workspaceId}).first();assert.equal(lead.postalCode,'00501');assert.equal(lead.countryCode,'US');
     const invalid=input(f);invalid.submission.answers.postal='Manhattan';assert.equal((await accept(invalid)).state,'accepted');assert.ok((await db('intakeItems').where({workspaceId:f.identity.workspaceId}).first()).flags.includes('missing'));assert.equal((await db('leads').where({workspaceId:f.identity.workspaceId})).length,1);
+  });
+  await check('Slack queues an admitted lead once, respects Slack backoff and stops after a downgrade', async () => {
+    const localSlack = { SLACK_INTEGRATION_ENABLED: 'true', BETTER_AUTH_URL: 'https://salesmora.example.test',
+      SLACK_INTEGRATION_ENCRYPTION_KEY: Buffer.alloc(32, 4).toString('base64') };
+    const previous = Object.entries(localSlack).map(([key]) => [key, process.env[key]] as const);
+    Object.assign(process.env, localSlack);
+    try {
+      const f = await fixture(false), { workspaceId } = f.identity;
+      const config = slackDeliveryConfig(process.env)!;
+      await db('workspaces').where({ id: workspaceId }).update({ planOverride: 'standard', planOverrideEndsAt: new Date(Date.now() + 86_400_000),
+        planOverrideReason: 'Fictional Slack delivery fixture', planOverrideId: randomUUID() });
+      const webhook = 'https://hooks.slack.com/services/T1234/B1234/fixture';
+      await db(slackConnections).insert({ workspaceId, revision: randomUUID(), credential: sealSlackWebhook(config, workspaceId, webhook),
+        teamName: 'Fictional Slack', channelId: 'C1234', channelName: '#dispatch-test', enabled: true });
+      const value = input(f);
+      assert.equal((await accept(value)).state, 'accepted');
+      assert.equal((await commitCaptureSubmission(web, value)).state, 'accepted');
+      assert.equal((await accept(input(f, { answers: { ...value.submission.answers, name: 'Possible duplicate' } }))).state, 'accepted');
+      const queued = db(slackDeliveries).where({ workspaceId });
+      assert.equal((await queued.clone()).length, 1);
+      const first = await queued.clone().first();
+      await processSlackDelivery(worker, config, async (destination, message) => {
+        assert.equal(destination, webhook);
+        assert.match(message, /New captured lead · LD-\d+/);
+        assert.ok(message.includes(`/leads/${first.leadId}?workspace=${workspaceId}`));
+        assert.doesNotMatch(message, /Visitor|Original custom answer|@example.test/);
+        return { status: 'rate-limited', delaySeconds: 40 };
+      });
+      const deferred = await queued.clone().first();
+      assert.equal(deferred.status, 'queued');
+      assert.ok(new Date(deferred.availableAt).getTime() >= Date.now() + 38_000);
+      await web.transaction(trx => enqueueSlackGoogleCalendarIssue(trx, workspaceId, 'fictional-google-error', ['J-0001']));
+      await processSlackDelivery(worker, config, async () => { assert.fail('Backoff must apply to other alerts for the connection.'); });
+      const issue = await queued.clone().where('kind', 'google-calendar-failed').first();
+      assert.equal(issue.attempts, 0);
+      await db(slackConnections).where({ workspaceId }).update({ retryAfter: null });
+      await queued.clone().where({ id: first.id }).update({ availableAt: new Date(0) });
+      await processSlackDelivery(worker, config, async () => ({ status: 'uncertain' }));
+      assert.equal((await queued.clone().where({ id: first.id }).first()).status, 'uncertain');
+      await db('workspaces').where({ id: workspaceId }).update({ planOverride: null, planOverrideEndsAt: null, planOverrideReason: null, planOverrideId: null });
+      await queued.clone().where({ id: issue.id }).update({ availableAt: new Date(0) });
+      await processSlackDelivery(worker, config, async () => { assert.fail('Free workspaces must never send.'); });
+      assert.equal((await queued.clone().where({ id: issue.id }).first()).status, 'cancelled');
+      await db('workspaces').where({ id: workspaceId }).update({ planOverride: 'standard', planOverrideEndsAt: new Date(Date.now() + 86_400_000),
+        planOverrideReason: 'Fictional Slack delivery fixture', planOverrideId: randomUUID() });
+      await db(slackConnections).where({ workspaceId }).update({ alertKinds: JSON.stringify(['lead-unassigned', 'intake-waiting', 'visit-changed']) });
+      assert.equal((await accept(input(f))).state, 'accepted');
+      assert.equal(await queued.clone().where({ kind: 'captured-lead' }).count('* as n').first().then(row => Number(row?.n)), 1);
+      const unassigned = await queued.clone().where({ kind: 'lead-unassigned' }).first();
+      assert.ok(new Date(unassigned.availableAt).getTime() >= Date.now() + 29 * 60_000);
+      await queued.clone().where({ id: unassigned.id }).update({ availableAt: new Date(0) });
+      await db('leads').where({ id: unassigned.leadId }).update({ ownerId: f.identity.userId });
+      await processSlackDelivery(worker, config, async () => { assert.fail('Assigned leads must not trigger a reminder.'); });
+      assert.equal((await queued.clone().where({ id: unassigned.id }).first()).status, 'cancelled');
+      for (let item = 0; item < 2; item++) {
+        assert.equal((await accept(input(f, { answers: { name: '', email: '', service: '' } }))).state, 'accepted');
+      }
+      const batches = await queued.clone().where({ kind: 'intake-waiting' });
+      assert.equal(batches.length, 1);
+      assert.ok(new Date(batches[0].availableAt).getTime() >= Date.now() + 59 * 60_000);
+      await queued.clone().where({ id: batches[0].id }).update({ availableAt: new Date(0) });
+      await processSlackDelivery(worker, config, async (_destination, message) => {
+        assert.match(message, /Intake needs review · [23] items waiting/);
+        assert.ok(message.includes(`/intake?workspace=${workspaceId}`));
+        return { status: 'sent' };
+      });
+      const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'America/New_York' });
+      await web.transaction(trx => enqueueSlackVisitChange(trx, workspaceId, 'test-visit', 'America/New_York',
+        { scheduledDate: date, arrivalWindow: null }, { scheduledDate: null, arrivalWindow: null }));
+      await processSlackDelivery(worker, config, async (_destination, message) => {
+        assert.match(message, /Last-minute visit change · Canceled/);
+        assert.ok(message.includes(`/calendar?workspace=${workspaceId}`));
+        return { status: 'sent' };
+      });
+    } finally {
+      for (const [key, value] of previous) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
   });
   console.log(`Capture submission rehearsal passed (${groups} groups).`);
 } finally { if (priorBilling === undefined) delete process.env.BILLING_SANDBOX_ENABLED; else process.env.BILLING_SANDBOX_ENABLED = priorBilling; await web.destroy(); await worker.destroy(); await db.destroy(); if (created) await owner.raw('DROP DATABASE ??', [name]); await owner.destroy(); }

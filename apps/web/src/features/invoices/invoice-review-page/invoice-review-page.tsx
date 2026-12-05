@@ -1,8 +1,12 @@
 "use client";
 
+import type { ReactNode } from "react";
 import { estimatePaymentLinkSchema, type InvoiceCustomerResponse } from "@salesmora/contracts";
 import { FormFeedback, ProgressSteps, StatusBadge } from "@salesmora/ui";
+import { DocumentPaymentOption } from "../../documents/document-payment-option/document-payment-option";
+import { invoicePaymentOptionData } from "../invoice-payment-option/invoice-payment-option.data";
 import { documentPanel } from "../../documents/document-ui";
+import { DocumentPaymentChoices } from "../../documents/document-square-payment/document-square-payment";
 import { estimatePaperDate } from "../../estimates/estimate-preview-paper/estimate-preview-paper.preview";
 import { estimateButton, estimateDate } from "../../estimates/estimate-ui";
 import { InvoiceDeliveryReview, type InvoiceDeliveryReviewProps, type InvoiceDeliveryReviewState } from "../invoice-delivery-review/invoice-delivery-review";
@@ -35,15 +39,24 @@ export type InvoiceReviewPageProps = Omit<InvoiceDeliveryReviewProps, "state"> &
   onPreview?: () => void;
   previewDisabled?: boolean;
   onVoid?: () => void;
+  quickBooksExport?: ReactNode;
+  manualPaymentLink?: string;
+  onManualPaymentLinkChange?: (value: string) => void;
+  squareCheckoutSelected?: boolean;
+  onSquareCheckoutChange?: (selected: boolean) => void;
+  squareCheckoutStatus?: "queued" | "ready" | "failed" | "cancelled";
 };
 
 /** The host authorizes and binds the reviewed version; this page only adds presentation checks. */
 export function InvoiceReviewPage({
   state, invoiceId, customerResponse, canRecordResponse = false, responsePending = false, responseError, responseRecordedBy, onRespond,
-  onBack, backLabel, onLogoLoad, onLogoError, onPreview, previewDisabled = false, onVoid, ...delivery
+  onBack, backLabel, onLogoLoad, onLogoError, onPreview, previewDisabled = false, onVoid, quickBooksExport, manualPaymentLink, onManualPaymentLinkChange, squareCheckoutSelected, onSquareCheckoutChange, squareCheckoutStatus, ...delivery
 }: InvoiceReviewPageProps) {
   const ready = state.kind === "draft" || state.kind === "issued";
-  const source = ready ? state.source : null;
+  const paymentLink = state.kind === "draft" ? (manualPaymentLink ?? state.source.content.paymentLink ?? "") : "";
+  const source = ready ? state.kind === "draft" ? { ...state.source, content: {
+    ...state.source.content, paymentLink: squareCheckoutSelected ? undefined : paymentLink.trim(),
+  } } : state.source : null;
   const paper = source && reviewInvoicePaper(source);
   const content = source && source.content;
   const paperReady = !!paper && !!content
@@ -106,6 +119,18 @@ export function InvoiceReviewPage({
             {estimateDate(customerResponse.respondedAt)}
           </time>}
           {customerResponse.reason && <p className="m-0 whitespace-pre-wrap wrap-anywhere text-sm">{customerResponse.reason}</p>}
+        </section>}
+        {state.kind === "issued" && quickBooksExport}
+        {state.kind === "draft" && onManualPaymentLinkChange && <DocumentPaymentOption standardPanel
+          value={paymentLink} copy={{ ...invoicePaymentOptionData, title: c.square.title, hint: c.square.linkHint }}
+          canEdit showErrors showCustomerCallout={false}
+          pending={delivery.pending || !delivery.reviewReady} onChange={onManualPaymentLinkChange}
+          hideLinkField={!!squareCheckoutSelected}
+          methodChoice={onSquareCheckoutChange && <DocumentPaymentChoices manualLabel={c.square.pasteLink} squareLabel={c.square.option}
+            selected={squareCheckoutSelected} disabled={delivery.pending || !delivery.reviewReady} onChange={onSquareCheckoutChange} />} />}
+        {state.kind === "issued" && squareCheckoutStatus && <section className={`${documentPanel} grid min-w-0 gap-4`} aria-label={c.square.title}>
+          <h2 className="m-0 text-lg font-semibold">{c.square.title}</h2>
+          <p className="m-0 text-sm" role="status">{c.square.statuses[squareCheckoutStatus]}</p>
         </section>}
         <InvoiceDeliveryReview {...delivery} state={deliveryState} reviewReady={delivery.reviewReady && paperReady} />
         <section className={`${documentPanel} grid gap-2`}>

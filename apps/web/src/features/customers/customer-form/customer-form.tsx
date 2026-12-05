@@ -14,6 +14,8 @@ export type CustomerFormProps = {
   error?: string;
   conflict?: boolean;
   moreOpen?: boolean;
+  marketingConsent?: boolean;
+  onMarketingConsentChange?: (consent: boolean) => void;
   onChange: (value: CustomerValues) => void;
   onSubmit: (value: CustomerValues) => Promise<void>;
   onCancel?: () => void;
@@ -29,6 +31,8 @@ export function CustomerForm({
   error,
   conflict,
   moreOpen,
+  marketingConsent = false,
+  onMarketingConsentChange,
   onChange,
   onSubmit,
   onCancel,
@@ -42,8 +46,12 @@ export function CustomerForm({
       Partial<Record<keyof CustomerValues, string>>
     >({});
   const blocked = busy || !!pending || !!disabled || !!reviewRequired;
+  const canRecordConsent = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email.trim());
   const change = (patch: Partial<CustomerValues>) => {
     if (!blocked) {
+      if (patch.email !== undefined && patch.email.trim().toLowerCase() !== value.email.trim().toLowerCase()) {
+        onMarketingConsentChange?.(false);
+      }
       onChange({ ...value, ...patch });
       setErrors({});
       setFailure("");
@@ -65,11 +73,7 @@ export function CustomerForm({
         const next: typeof errors = {};
         if (!value.name.trim() || value.name.trim().length > 200)
           next.name = c.nameError;
-        if (
-          value.email &&
-          !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.email.trim())
-        )
-          next.email = c.emailError;
+        if (value.email && !canRecordConsent) next.email = c.emailError;
         if (
           value.phone &&
           (!/^[+()\d\s.-]+$/.test(value.phone.trim()) ||
@@ -139,6 +143,17 @@ export function CustomerForm({
             }}
           />
         ))}
+        {!editing && onMarketingConsentChange && (
+          <div className="grid gap-1">
+            <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-ink">
+              <input type="checkbox" className="size-5 shrink-0 accent-primary focus-visible:focus-ring"
+                checked={marketingConsent} disabled={!canRecordConsent} aria-describedby={`${id}-marketing-consent`}
+                onChange={event => onMarketingConsentChange(event.target.checked)} />
+              {c.marketingConsent}
+            </label>
+            <p className="m-0 text-sm text-muted" id={`${id}-marketing-consent`}>{c.marketingConsentHelp}</p>
+          </div>
+        )}
         <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm font-semibold text-ink">
           <input
             type="checkbox"

@@ -8,10 +8,11 @@ export type HelpTooltipProps = {
   /** Describe the topic, for example “About choosing a Gmail example”. */
   label: string;
   paragraphs: readonly string[];
+  orderedItems?: readonly string[];
 };
 
 /** Opens contextual help on click, tap, or keyboard activation. */
-export function HelpTooltip({ label, paragraphs }: HelpTooltipProps) {
+export function HelpTooltip({ label, paragraphs, orderedItems }: HelpTooltipProps) {
   const id = useId();
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const close = () => setAnchor(null);
@@ -37,6 +38,9 @@ export function HelpTooltip({ label, paragraphs }: HelpTooltipProps) {
           </button>
         </div>
         {paragraphs.map((paragraph, index) => <p key={index} className="m-0 text-sm leading-6">{paragraph}</p>)}
+        {!!orderedItems?.length && <ol className="m-0 list-decimal space-y-2 pl-5 text-sm leading-6">
+          {orderedItems.map(item => <li key={item}>{item}</li>)}
+        </ol>}
       </div>
     </Popover>
   </>;

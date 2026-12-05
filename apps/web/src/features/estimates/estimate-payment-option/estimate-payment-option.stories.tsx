@@ -6,7 +6,12 @@ import { estimatePaymentOptionData as c } from "./estimate-payment-option.data";
 
 function EditablePreview(args: EstimatePaymentOptionProps) {
   const [value, setValue] = useState(args.value);
-  return <EstimatePaymentOption {...args} value={value} onChange={next => { setValue(next); args.onChange?.(next); }} />;
+  const [square, setSquare] = useState(!!args.squareDeposit?.selected);
+  return <EstimatePaymentOption {...args} value={value} onChange={next => { setValue(next); args.onChange?.(next); }}
+    squareDeposit={args.squareDeposit && { ...args.squareDeposit, selected: square, onChange: selected => {
+      setSquare(selected);
+      args.squareDeposit?.onChange(selected);
+    } }} />;
 }
 const meta = {
   title: "Estimates/EstimatePaymentOption",
@@ -43,6 +48,30 @@ export const OptionalField: Story = {
     await userEvent.type(input, c.stories.link);
     await expect(input).toHaveValue(c.stories.link);
     await expect(args.onChange).toHaveBeenLastCalledWith(c.stories.link);
+  },
+};
+export const SquareOrPaymentLink: Story = {
+  args: { canEdit: true, onChange: fn(), squareDeposit: { cents: 25000, selected: false, onChange: fn() } },
+  render: args => <EditablePreview {...args} />,
+  play: async ({ canvasElement, args }) => {
+    const card = within(within(canvasElement).getByRole("region", { name: c.title }));
+    const square = card.getByRole("radio", { name: /Pay deposit with Square.*250/ });
+    const link = card.getByRole("radio", { name: c.pasteLink });
+    await expect(link).toBeChecked();
+    await userEvent.click(square);
+    await expect(square).toBeChecked();
+    await expect(card.queryByRole("textbox", { name: c.field })).toBeNull();
+    await expect(args.squareDeposit?.onChange).toHaveBeenCalledWith(true);
+    await userEvent.click(link);
+    await expect(card.getByRole("textbox", { name: c.field })).toHaveValue(c.stories.link);
+  },
+};
+export const NoDeposit: Story = {
+  args: { canEdit: true, onChange: fn(), squareDeposit: { cents: 0, selected: false, onChange: fn() } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("radio", { name: /Pay deposit with Square/ })).toBeNull();
+    await expect(canvas.getByRole("textbox", { name: c.field })).toBeVisible();
   },
 };
 export const NotProvided: Story = {

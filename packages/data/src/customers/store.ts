@@ -23,6 +23,8 @@ import {
 } from "../authorization/store";
 import { csvLine } from "../leads/csv";
 import { scopedJobQuery } from "../jobs/query";
+import { queueCustomerMarketingEnrollment } from '../integrations/customer-marketing-enrollments';
+import { hasCustomerMarketingConsent, normalizeMarketingEmail, recordCustomerMarketingConsent, revokeCustomerMarketingConsent } from "./marketing-consent";
 export class CustomerConflictError extends Error {
   constructor(
     message = "This record changed. Reload its latest details before trying again.",
@@ -365,6 +367,8 @@ const eventLabels: Record<string, string> = {
   linked: "Lead linked",
   unlinked: "Lead unlinked",
   note: "Team note added",
+  "marketing-consent-recorded": "Email marketing consent recorded",
+  "marketing-consent-revoked": "Email marketing consent revoked",
 };
 export async function readCustomer(
   db: Knex,
@@ -472,6 +476,7 @@ export async function readCustomer(
         .limit(20);
       return {
         customer,
+        marketingConsent: await hasCustomerMarketingConsent(trx, context.workspaceId, customer.id, customer.email),
         leads: linked.map((row) => ({
           ...leadDTO(row),
           canUnlink:
@@ -700,6 +705,10 @@ export async function createCustomer(
         id,
         workspaceId: identity.workspaceId,
       });
+      if (input.marketingConsent) {
+        await recordCustomerMarketingConsent(trx, identity, id, v.email, "customer-create");
+        await queueCustomerMarketingEnrollment(trx, identity.workspaceId, id, 'customer-created', id);
+      }
       await event(trx, context, id, "created");
       await trx("customerOperations").insert({
         id: input.submissionId,
@@ -775,9 +784,22 @@ export async function mutateCustomer(
       };
       if (input.action === "update") {
         await ownerValid(trx, context, input.values.ownerId);
+        if (normalizeMarketingEmail(customer.email) !== normalizeMarketingEmail(input.values.email)) {
+          await revokeCustomerMarketingConsent(trx, identity, customer.id, customer.email);
+        }
         Object.assign(patch, input.values, {
           ownerId: input.values.ownerId || null,
         });
+      }
+      if (input.action === "marketing-consent") {
+        if (input.consent) {
+          if (!customer.email) throw new CustomerValidationError("Add an email address before recording marketing consent.");
+          await recordCustomerMarketingConsent(trx, identity, customer.id, customer.email, "customer-profile");
+          type = "marketing-consent-recorded";
+        } else {
+          await revokeCustomerMarketingConsent(trx, identity, customer.id, customer.email);
+          type = "marketing-consent-revoked";
+        }
       }
       if (input.action === "archive") {
         patch.archivedAt = input.archived ? trx.fn.now() : null;

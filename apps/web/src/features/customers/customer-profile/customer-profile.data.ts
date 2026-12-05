@@ -1,4 +1,13 @@
 export const customerProfileData = {
+  marketingConsent: {
+    title: "Email marketing consent",
+    active: "Consent recorded",
+    inactive: "No consent recorded",
+    record: "Record consent",
+    revoke: "Revoke consent",
+    recordDescription: (email: string) => `Confirm that the customer agreed to receive marketing emails at ${email}.`,
+    revokeDescription: (email: string) => `Remove consent for marketing emails at ${email}.`,
+  },
   back: "Back to customers",
   edit: "Edit contact",
   export: "Export CSV",

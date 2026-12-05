@@ -30,7 +30,19 @@ export const ADMIN_IDENTITY_TABLES = [
 
 const MIGRATION_TABLES = ['knex_migrations', 'knex_migrations_lock'];
 // Tables holding credentials or tokens that the admin app must never read (§5.2).
-const GMAIL_RUNTIME_GRANTS: Record<string, { web: string; worker: string | null }> = {
+const RESTRICTED_RUNTIME_GRANTS: Record<string, { web: string; worker: string | null }> = {
+  customerEmailMarketingConsents: { web: 'SELECT, INSERT, UPDATE', worker: 'SELECT' },
+  workspaceMailchimpConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: 'SELECT' },
+  workspaceConstantContactConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: 'SELECT, UPDATE' },
+  workspaceSquareConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: 'SELECT, UPDATE' },
+  squareEstimateCheckouts: { web: 'SELECT, INSERT', worker: 'SELECT, UPDATE' },
+  squareInvoiceCheckouts: { web: 'SELECT, INSERT', worker: 'SELECT, UPDATE' },
+  constantContactEnrollments: { web: 'SELECT, INSERT', worker: 'SELECT, INSERT, UPDATE' },
+  customerJobHistory: { web: 'SELECT, INSERT', worker: 'SELECT, INSERT' },
+  mailchimpEnrollments: { web: 'SELECT, INSERT', worker: 'SELECT, INSERT, UPDATE' },
+  workspaceGoogleCalendars: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  workspaceSlackConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: 'SELECT, UPDATE' },
+  slackIntegrationDeliveries: { web: 'SELECT, INSERT, UPDATE', worker: 'SELECT, INSERT, UPDATE' },
   captureGmailWorkerReadiness: { web: 'SELECT', worker: 'SELECT, INSERT, UPDATE' },
   captureGmailSamplePreviews: { web: 'SELECT, INSERT, DELETE', worker: null },
   captureGmailSampleBindings: { web: 'SELECT, INSERT', worker: 'SELECT' },
@@ -45,7 +57,7 @@ const GMAIL_RUNTIME_GRANTS: Record<string, { web: string; worker: string | null 
 };
 const ADMIN_HIDDEN_TABLES = [
   'verifications', 'rateLimits', 'userIdentityFingerprints', 'invoiceDeliveries', 'invoicePaymentEvents', 'invoiceVoids', 'invoiceCustomerResponses',
-  ...Object.keys(GMAIL_RUNTIME_GRANTS),
+  ...Object.keys(RESTRICTED_RUNTIME_GRANTS),
 ];
 const ADMIN_COLUMN_ALLOWLISTS: Record<string, string[]> = {
   accounts: ['userId', 'providerId'],
@@ -178,7 +190,7 @@ async function applyRuntimeGrantsInTransaction(db: Knex) {
     }
   }
   for (const table of await existingTables(db, schema, ['invoiceCreationCancellations',
-    'invoiceEstimateConversions', 'invoiceConversionReceipts', 'invoiceIssuances', 'invoiceIssuanceCancellations'])) {
+    'invoiceEstimateConversions', 'invoiceConversionReceipts', 'invoiceIssuances', 'invoiceIssuanceCancellations', 'invoiceQuickBooksExports'])) {
     for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
       await db.raw('REVOKE UPDATE, DELETE, TRUNCATE ON ?? FROM ??', [table, role]);
       await db.raw('GRANT SELECT, INSERT ON ?? TO ??', [table, role]);
@@ -225,15 +237,14 @@ async function applyRuntimeGrantsInTransaction(db: Knex) {
       await db.raw('GRANT SELECT, INSERT ON ?? TO ??', [table, RUNTIME_LOGIN_ROLES.web]);
     }
   }
-  // Remove inherited broad grants before assigning each Gmail runtime its explicit privileges.
-  // Stable account identities and eligibility/message dedupe records are retained until workspace purge.
-  for (const table of await existingTables(db, schema, Object.keys(GMAIL_RUNTIME_GRANTS))) {
+  // Remove inherited broad grants before assigning explicit credential and integration privileges.
+  for (const table of await existingTables(db, schema, Object.keys(RESTRICTED_RUNTIME_GRANTS))) {
     await db.raw('REVOKE ALL ON ?? FROM PUBLIC', [table]);
     for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
       await db.raw('REVOKE ALL ON ?? FROM ??', [table, role]);
     }
     for (const runtime of ['web', 'worker'] as const) {
-      const privileges = GMAIL_RUNTIME_GRANTS[table][runtime], role = RUNTIME_LOGIN_ROLES[runtime];
+      const privileges = RESTRICTED_RUNTIME_GRANTS[table][runtime], role = RUNTIME_LOGIN_ROLES[runtime];
       if (privileges && roles.has(role)) await db.raw(`GRANT ${privileges} ON ?? TO ??`, [table, role]);
     }
   }

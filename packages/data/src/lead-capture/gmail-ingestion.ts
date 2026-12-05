@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import { enqueueSlackIntakeReview } from '../integrations/slack-deliveries';
 import { captureAnswersSchema, captureEvidenceSchema, captureAnswerIssues } from '@salesmora/contracts';
 import { assertLeadCapacity, PlanCapacityError } from '../billing/entitlements';
 import { captureCapacity } from './capacity';
@@ -34,6 +35,7 @@ export async function commitGmailIntake(db: Knex, scope: GmailWorkerScope, lease
     const receiptId = randomUUID(), intakeId = randomUUID();
     await trx('captureReceipts').insert({ id: receiptId, workspaceId: scope.workspaceId, sourceId: lease.sourceId, sourceType: 'gmail', configurationVersion: lease.configurationVersion, definitionVersion: lease.configurationVersion, workflowVersion: lease.configurationVersion, dedupeKey: `${lease.accountId}:${lease.messageId}`, inputHash: captureDraftFingerprint({ evidence, answers }), connectionId: lease.accountId, messageId: lease.messageId, admission: 'review', evidence: JSON.stringify(evidence), originalAnswers: JSON.stringify(answers), receivedAt: example.receivedAt });
     await trx('intakeItems').insert({ id: intakeId, workspaceId: scope.workspaceId, sourceId: lease.sourceId, receiptId, version: 1, definitionVersion: lease.configurationVersion, workflowVersion: lease.configurationVersion, status: 'awaiting', answers: JSON.stringify(answers), flags: JSON.stringify(flags) });
+    await enqueueSlackIntakeReview(trx, scope.workspaceId);
     await trx('captureGmailMessageJobs').where({ id: lease.id }).update({ state: 'accepted', receiptId, leaseId: null, leaseUntil: null, failure: null });
     await trx('captureSourceEvents').insert({ id: randomUUID(), workspaceId: scope.workspaceId, sourceId: lease.sourceId, kind: 'receipt.accepted', actor: JSON.stringify({ kind: 'service', service: 'gmail' }), data: JSON.stringify({ receiptId, intakeId, configurationVersion: lease.configurationVersion, admission: 'review' }) });
     await trx('captureSources').where({ workspaceId: scope.workspaceId, id: lease.sourceId }).update({ lastActivityAt: trx.fn.now() });

@@ -37,7 +37,8 @@ function ReadyInvoice({ source }: {
     ...paper,
     content: { ...paper.content, paymentLink: undefined },
   };
-  const paymentLink = paper.content.paymentLink ?? "";
+  const squarePaymentUrl = source.customerResponse?.status === "declined" ? undefined : source.squarePaymentUrl;
+  const paymentLink = squarePaymentUrl ?? paper.content.paymentLink ?? "";
   const canPay = paymentStatus === "unpaid" || paymentStatus === "overdue";
   return <>
     <header className="mx-auto mb-6 flex max-w-6xl flex-wrap items-center justify-between gap-4 print:hidden">
@@ -57,8 +58,8 @@ function ReadyInvoice({ source }: {
           </div>
           <p className="m-0 text-sm leading-6">{statusMessage(paymentStatus, paper.content.dueDate)}</p>
           {canPay && paymentLink
-            ? <DocumentPaymentOption value={paymentLink} copy={c.payment} showCustomerCallout />
-            : canPay && <p className="m-0 text-sm leading-6 text-muted">{c.noPaymentLink}</p>}
+            ? <DocumentPaymentOption value={paymentLink} copy={squarePaymentUrl ? { ...c.payment, action: c.payWithSquare } : c.payment} showCustomerCallout />
+            : canPay && <p className="m-0 text-sm leading-6 text-muted">{source.squarePaymentPending ? c.squarePaymentPending : c.noPaymentLink}</p>}
         </aside>
         <InvoicePaper source={publicPaper} />
       </div>

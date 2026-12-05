@@ -10,8 +10,19 @@ import { invoicePreviewPageData as previewCopy } from "../invoice-preview-page/i
 
 function ReviewStory(props: InvoiceReviewPageProps) {
   const [email, setEmail] = useState(props.email);
+  const [squareSelected, setSquareSelected] = useState(props.squareCheckoutSelected);
+  const [paymentLink, setPaymentLink] = useState(props.manualPaymentLink);
   const [customerResponse, setCustomerResponse] = useState(props.customerResponse);
-  return <InvoiceReviewPage {...props} customerResponse={customerResponse}
+  return <InvoiceReviewPage {...props} customerResponse={customerResponse} squareCheckoutSelected={squareSelected}
+    manualPaymentLink={paymentLink}
+    onManualPaymentLinkChange={props.onManualPaymentLinkChange ? value => {
+      setPaymentLink(value);
+      props.onManualPaymentLinkChange?.(value);
+    } : undefined}
+    onSquareCheckoutChange={props.onSquareCheckoutChange ? selected => {
+      setSquareSelected(selected);
+      props.onSquareCheckoutChange?.(selected);
+    } : undefined}
     onRespond={props.onRespond ? async request => {
       await props.onRespond?.(request);
       setCustomerResponse(request.decision === "declined"
@@ -57,6 +68,37 @@ export const Draft: Story = {
     canvas.getByRole("heading", { name: c.title }).scrollIntoView();
   },
 };
+export const SquarePaymentChoice: Story = {
+  args: { onSquareCheckoutChange: fn(), onManualPaymentLinkChange: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const square = canvas.getByRole("radio", { name: c.square.option });
+    const link = canvas.getByRole("textbox", { name: "Payment link (optional)" });
+    const url = "https://payments.example.test/new-invoice";
+    await expect(canvas.getByRole("radio", { name: c.square.pasteLink })).toBeChecked();
+    await userEvent.clear(link);
+    await userEvent.type(link, url);
+    await expect(args.onManualPaymentLinkChange).toHaveBeenLastCalledWith(url);
+    await userEvent.click(square);
+    await expect(link).not.toBeInTheDocument();
+    await expect(square).toBeChecked();
+    await expect(args.onSquareCheckoutChange).toHaveBeenCalledWith(true);
+    await expect(canvas.getByRole("heading", { name: c.square.title, level: 2 })).toBeVisible();
+    await expect(canvas.queryByRole("link", { name: /Pay invoice/i })).toBeNull();
+    await userEvent.click(canvas.getByRole("radio", { name: c.square.pasteLink }));
+    await expect(canvas.getByRole("textbox", { name: "Payment link (optional)" })).toHaveValue(url);
+    await userEvent.click(canvas.getByRole("button", { name: delivery.save }));
+    await expect(args.onSaveWithoutEmail).toHaveBeenCalledOnce();
+  },
+};
+
+export const SquarePaymentPreparing: Story = {
+  args: { state: { kind: "issued", source: invoicePaperIssuedFixture, delivery: "not-sent" }, squareCheckoutStatus: "queued" },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText(c.square.statuses.queued)).toBeVisible();
+  },
+};
+
 export const InvalidEmail: Story = {
   args: { email: "" },
   play: async ({ canvasElement, args }) => {

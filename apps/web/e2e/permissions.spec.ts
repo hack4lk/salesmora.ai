@@ -41,15 +41,57 @@ async function audits(workspaceId: string) { return db('authorizationAudit').whe
 test.beforeEach(async () => { await db.raw('TRUNCATE users, accounts, sessions, verifications, "rateLimits" CASCADE'); });
 test.afterAll(async () => { await db.raw('TRUNCATE users, accounts, sessions, verifications, "rateLimits" CASCADE'); await db.destroy(); });
 
+test('Business profile changes persist and a revoked editor cannot save an open form', async ({ page, browser }) => {
+  const owner = page.context().request;
+  await account(owner, 'business-profile-owner@example.test');
+  const workspaceId = await workspace(owner);
+  const settingsPath = `/settings?workspace=${workspaceId}`;
+  await page.goto(settingsPath);
+  const profile = page.getByRole('region', { name: 'Business profile', exact: true });
+  await profile.getByRole('button', { name: 'Edit business profile' }).click();
+  await profile.getByRole('textbox', { name: 'Business name' }).fill('Fictional Heating');
+  await profile.getByRole('combobox', { name: 'Business type' }).selectOption('hvac');
+  await profile.getByRole('textbox', { name: 'Primary ZIP / postal code' }).fill('10013');
+  await profile.getByRole('combobox', { name: 'Service range' }).selectOption('25-miles');
+  await profile.getByRole('button', { name: 'Save business profile' }).click();
+  await expect(profile.getByText('Business profile saved.')).toBeVisible();
+  await page.reload();
+  await expect(profile.getByText('Fictional Heating', { exact: true })).toBeVisible();
+  await expect(profile.getByText('10013')).toBeVisible();
+  await expect(profile.getByText('Within 25 miles')).toBeVisible();
+
+  const admin = await browser.newContext();
+  try {
+    const userId = await account(admin.request, 'business-profile-admin@example.test');
+    await db('workspaceMemberships').insert({ workspaceId, userId, role: 'admin' });
+    const adminPage = await admin.newPage();
+    await adminPage.goto(settingsPath);
+    const adminProfile = adminPage.getByRole('region', { name: 'Business profile', exact: true });
+    await adminProfile.getByRole('button', { name: 'Edit business profile' }).click();
+    await adminProfile.getByRole('textbox', { name: 'Business name' }).fill('Unauthorized rename');
+    const before = await policy(owner, workspaceId);
+    const revoked = await owner.post('/api/permissions', { headers, data: change(before, 'admin', 'settings.business.update') });
+    expect(revoked.status()).toBe(200);
+    await adminProfile.getByRole('button', { name: 'Save business profile' }).click();
+    await expect(adminProfile.getByText('You no longer have permission to edit this business profile.')).toBeVisible();
+    await adminPage.reload();
+    await expect(adminProfile.getByText('Fictional Heating', { exact: true })).toBeVisible();
+    await expect(adminProfile.getByRole('button', { name: 'Edit business profile' })).toHaveCount(0);
+  } finally {
+    await admin.close();
+  }
+});
+
 test('Owner navigates from Home, reviews and persists changes with an audit; Office loses access immediately', async ({ page, request }) => {
   const ownerId = await account(page.context().request, 'owner-permissions@example.test');
   const workspaceId = await workspace(page.context().request);
   const officeId = await account(request, 'office-permissions@example.test');
   await db('workspaceMemberships').insert({ workspaceId, userId: officeId, role: 'office' });
   await page.goto(`/home?workspace=${workspaceId}`);
-  await expect(page.getByRole('link', { name: 'Permissions', exact: true })).toHaveAttribute('href', `/settings/permissions?workspace=${workspaceId}`);
+  await expect(page.getByRole('link', { name: 'Permissions', exact: true })).toHaveCount(0);
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await expect(page).toHaveURL(`/settings?workspace=${workspaceId}`);
+  await expect(page.getByRole('link', { name: 'Permissions', exact: true })).toHaveAttribute('href', `/settings/permissions?workspace=${workspaceId}`);
   for (const width of [1440, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     await expect(page.getByRole('heading', { name: 'Settings', exact: true, level: 1 })).toBeVisible();

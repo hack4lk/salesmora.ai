@@ -58,6 +58,50 @@ export const ReadOnly: Story = { args: { visit: { ...fixtures.shared, canResched
   await expect(args.onSchedule).not.toHaveBeenCalled();
 } };
 export const Unscheduled: Story = { args: { visit: { ...fixtures.job, scheduledDate: null, arrivalWindow: null, crew: [], completionDeadline: null, nextStep: null } } };
+const sampleEventUrl = 'https://calendar.google.com/calendar/event?eid=sample';
+export const AddToGoogleCalendar: Story = {
+  args: { googleCalendar: { state: 'ready', onAdd: fn() } },
+  play: async ({ canvasElement, args }) => {
+    const d = await dialogFor(canvasElement);
+    await expect(d.getByText(copy.googleCalendar.title, { exact: true })).toBeVisible();
+    await expect(d.getByText(copy.googleCalendar.fields)).toBeVisible();
+    await userEvent.click(d.getByRole('button', { name: copy.googleCalendar.add }));
+    const googleCalendar = args.googleCalendar;
+    const onAdd = googleCalendar?.state === 'ready' ? googleCalendar.onAdd : undefined;
+    await expect(onAdd).toHaveBeenCalledTimes(1);
+    await expect(onAdd).toHaveBeenCalledWith(fixtures.shared.id);
+  },
+};
+export const AddingToGoogleCalendar: Story = {
+  args: { googleCalendar: { state: 'pending', onAdd: fn() } },
+  play: async ({ canvasElement }) => {
+    const d = await dialogFor(canvasElement);
+    await expect(d.getByRole('button', { name: copy.googleCalendar.pending })).toBeDisabled();
+  },
+};
+export const AddedToGoogleCalendar: Story = {
+  args: { googleCalendar: { state: 'added', eventUrl: sampleEventUrl } },
+  play: async ({ canvasElement }) => {
+    const d = await dialogFor(canvasElement);
+    await expect(d.getByRole('link', { name: copy.googleCalendar.open })).toHaveAttribute('href', sampleEventUrl);
+    await expect(d.queryByRole('button', { name: copy.googleCalendar.add })).toBeNull();
+  },
+};
+export const RetryGoogleCalendar: Story = {
+  args: { googleCalendar: { state: 'error', onAdd: fn() } },
+  play: async ({ canvasElement }) => {
+    const d = await dialogFor(canvasElement);
+    await expect(d.getByText(copy.googleCalendar.error)).toBeVisible();
+    await expect(d.getByRole('button', { name: copy.googleCalendar.add })).toBeEnabled();
+  },
+};
+export const UnscheduledWithGoogleCalendar: Story = {
+  args: { ...Unscheduled.args, ...AddToGoogleCalendar.args },
+  play: async ({ canvasElement }) => {
+    const d = await dialogFor(canvasElement);
+    await expect(d.queryByRole('button', { name: copy.googleCalendar.add })).toBeNull();
+  },
+};
 export const Waiting: Story = { args: { visit: { ...fixtures.job, waiting: true, records: [{ ...fixtures.job.records[0], type: 'job', status: 'waiting' }] } } };
 export const Overdue: Story = { args: { visit: { ...fixtures.shared, completionDeadline: { date: '2026-10-19', overdue: true } } } };
 export const LongContent: Story = { args: { visit: fixtures.long } };

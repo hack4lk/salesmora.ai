@@ -1,6 +1,7 @@
 import 'server-only';
-import { randomBytes } from 'node:crypto';
-import { PlanCapacityError, assertSeatCapacity, AuthorizationAccessError, loadWorkspaceAuthorization, invitationLifetimeMs, invitationTokenHash as hash, invitationURL, newInvitationToken } from '@salesmora/data';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { workspaceInvitationSchema } from '@salesmora/contracts';
+import { PlanCapacityError, assertSeatCapacity, AuthorizationAccessError, loadWorkspaceAuthorization, invitationLifetimeMs, invitationTokenHash as hash, invitationURL, newInvitationToken, withCurrentWorkspaceMutation } from '@salesmora/data';
 import { authorize } from '@salesmora/domain';
 import { authorizedWorkspace, enabledPermissions } from '../authorization/permissions';
 import { database } from '../workspaces/store';
@@ -11,9 +12,13 @@ interface InvitationRow {
   id: string; workspaceId: string; email: string; role: 'admin' | 'office' | 'field'; inviterId: string | null; status: string;
   tokenHash: string | null; expiresAt: Date | null; acceptedBy: string | null;
 }
-export async function deliverOwnerInvitations(ownerId: string, sendEmail = sendInvitationEmail) {
+type InvitationTarget = { id: string; workspaceId: string };
+export async function deliverOwnerInvitations(ownerId: string, sendEmail = sendInvitationEmail, target?: InvitationTarget) {
   const db = database();
-  const rows = await db('workspaceInvitations as i').join('workspaces as w','i.workspaceId','w.id').where('w.ownerId',ownerId).whereIn('i.status',['queued','pending_verification']).select('i.id', 'i.workspaceId');
+  const rows = await db('workspaceInvitations as i').join('workspaces as w','i.workspaceId','w.id').where('w.ownerId',ownerId)
+    .whereIn('i.status',['queued','pending_verification']).modify(query => {
+      if (target) query.where({ 'i.id': target.id, 'i.workspaceId': target.workspaceId });
+    }).select('i.id', 'i.workspaceId');
   let sent = 0;
   for (const { id, workspaceId } of rows) {
     const delivered = await authorizedWorkspace(ownerId, workspaceId, true, async (trx) => {
@@ -48,9 +53,50 @@ export async function deliverOwnerInvitations(ownerId: string, sendEmail = sendI
   }
   return sent;
 }
-export async function safelyDeliverOwnerInvitations(ownerId: string) {
-  try { return await deliverOwnerInvitations(ownerId); }
+export async function safelyDeliverOwnerInvitations(ownerId: string, target?: InvitationTarget) {
+  try { return await deliverOwnerInvitations(ownerId, sendInvitationEmail, target); }
   catch { console.error('Invitation queue processing failed. Pending invitations can be retried from Home.'); return 0; }
+}
+
+export async function inviteWorkspaceTeammate(ownerId: string, workspaceId: string, raw: unknown) {
+  const input = workspaceInvitationSchema.safeParse(raw);
+  if (!input.success) return 'invalid' as const;
+  const { email, role } = input.data;
+  const db = database();
+  const invitation = await withCurrentWorkspaceMutation(db, { userId: ownerId, workspaceId }, enabledPermissions, async (trx, context) => {
+    if (context.membership.role !== 'owner' || !authorize(context, { permission: 'team.invite', targetRole: role }).allowed) throw new AuthorizationAccessError();
+
+    const member = await trx('workspaceMemberships as m').join('users as u', 'u.id', 'm.userId')
+      .where('m.workspaceId', workspaceId).whereRaw('lower(u.email) = ?', [email]).first('m.userId');
+    if (member) return 'member' as const;
+    const existing = await trx<InvitationRow>('workspaceInvitations').where({ workspaceId, email }).first();
+    const active = existing && (['queued', 'pending_verification'].includes(existing.status) ||
+      existing.status === 'sent' && existing.expiresAt && new Date(existing.expiresAt).getTime() > Date.now());
+    if (existing && active) {
+      if (existing.role !== role) return 'existing' as const;
+      if (existing.status === 'sent') return 'sent' as const;
+      return { id: existing.id, workspaceId };
+    }
+
+    await assertSeatCapacity(trx, workspaceId, 1);
+    const owner = await trx('users').where({ id: ownerId }).first('emailVerified');
+    const status = owner?.emailVerified ? 'queued' : 'pending_verification';
+    const id = existing?.id ?? randomUUID();
+    if (existing) {
+      await trx('workspaceInvitations').where({ workspaceId, id }).update({
+        role, status, inviterId: ownerId, createdAt: trx.fn.now(), tokenHash: null, expiresAt: null,
+        sentAt: null, acceptedAt: null, acceptedBy: null, lastAttemptAt: null, deliveryAttempts: 0,
+      });
+    } else {
+      await trx('workspaceInvitations').insert({ id, workspaceId, email, role, status, inviterId: ownerId });
+    }
+    return { id, workspaceId };
+  });
+  if (typeof invitation === 'string') return invitation;
+  await safelyDeliverOwnerInvitations(ownerId, invitation);
+  const current = await db<InvitationRow>('workspaceInvitations').where(invitation).first('status');
+  if (current?.status === 'sent' || current?.status === 'accepted') return 'sent' as const;
+  return current?.status === 'pending_verification' ? 'pending_verification' as const : 'queued' as const;
 }
 export type InvitationView = { availability: 'ready' | 'accepted'; invitation: InvitationSummary; workspaceId: string } | { availability: InvitationUnavailable };
 export async function getInvitation(token: unknown, userId?: string): Promise<InvitationView> {

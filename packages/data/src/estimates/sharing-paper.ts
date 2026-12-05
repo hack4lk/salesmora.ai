@@ -39,7 +39,7 @@ export function estimateDraftPaperContent(seed: EstimateEditorSeed) {
     discount: values.totals.discount,
     taxRate: values.totals.taxRate,
     deposit: values.terms.deposit,
-    paymentLink: values.paymentLink ?? "",
+    paymentLink: values.squareDepositRevision ? "" : values.paymentLink ?? "",
   });
 }
 

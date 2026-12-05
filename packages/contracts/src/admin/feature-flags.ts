@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { workspacePlanIdSchema } from '../billing';
 
-export const adminFeatureFlagIds = ['chat.enabled', 'estimate.sharing.enabled', 'invoice.sharing.enabled'] as const;
+export const adminFeatureFlagIds = ['chat.enabled', 'estimate.sharing.enabled', 'invoice.sharing.enabled', 'integrations.quickbooks.enabled'] as const;
 export const adminFeatureFlagIdSchema = z.enum(adminFeatureFlagIds);
 export type AdminFeatureFlagId = z.infer<typeof adminFeatureFlagIdSchema>;
 
@@ -25,6 +25,13 @@ export const adminFeatureFlagCatalog = {
     description: 'Allows workspaces to share issued invoices with customers.',
     owner: 'Product',
     environmentVariable: 'INVOICE_SHARING_ENABLED',
+    defaultEnabled: false,
+  },
+  'integrations.quickbooks.enabled': {
+    label: 'QuickBooks Online export',
+    description: 'Allows eligible paid workspaces to enable QuickBooks Online invoice CSV export.',
+    owner: 'Product',
+    environmentVariable: 'QUICKBOOKS_EXPORT_ENABLED',
     defaultEnabled: false,
   },
 } as const satisfies Record<AdminFeatureFlagId, {

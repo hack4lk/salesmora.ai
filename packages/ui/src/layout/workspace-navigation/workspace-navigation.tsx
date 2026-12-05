@@ -13,6 +13,7 @@ import RequestQuoteOutlined from "@mui/icons-material/RequestQuoteOutlined";
 import ReceiptLongOutlined from "@mui/icons-material/ReceiptLongOutlined";
 import BarChartOutlined from "@mui/icons-material/BarChartOutlined";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
+import IntegrationInstructionsOutlined from "@mui/icons-material/IntegrationInstructionsOutlined";
 import SettingsOutlined from "@mui/icons-material/SettingsOutlined";
 import MenuOutlined from "@mui/icons-material/MenuOutlined";
 import CloseOutlined from "@mui/icons-material/CloseOutlined";
@@ -44,6 +45,7 @@ export interface WorkspaceNavigationProps {
   invoicesHref?: string;
   reportsHref?: string;
   workflowsHref?: string;
+  integrationsHref?: string;
   /** Supply only when the server authorizes the Gantt chart. Omitted means deny. */
   ganttHref?: string;
   workOrdersHref?: string;
@@ -96,6 +98,7 @@ const icons = {
   reports: BarChartOutlined,
   workflows: AssignmentOutlined,
   campaigns: CampaignOutlined,
+  integrations: IntegrationInstructionsOutlined,
   settings: SettingsOutlined,
 };
 const controlClass =
@@ -118,6 +121,7 @@ export function WorkspaceNavigation({
   invoicesHref = "/invoices",
   reportsHref = "/reports",
   workflowsHref = "/workflows",
+  integrationsHref = "/integrations",
   ganttHref,
   workOrdersHref = "/work-orders",
   materialsHref = "/materials",
@@ -159,6 +163,7 @@ export function WorkspaceNavigation({
     invoices: invoicesHref,
     reports: reportsHref,
     workflows: workflowsHref,
+    integrations: integrationsHref,
     "work-orders": workOrdersHref,
     materials: materialsHref,
     settings: settingsHref,
@@ -235,6 +240,7 @@ export function WorkspaceNavigation({
               </ul>
             )}
             {item.id === "settings" &&
+              currentPage === "settings" &&
               (permissionsHref ||
                 aiUsageHref ||
                 billingHref ||

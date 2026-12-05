@@ -94,6 +94,16 @@
             </section>
           </div>
           <div class="stack">
+            <section class="card" id="square-method" aria-labelledby="square-method-heading">
+              <h2 id="square-method-heading">Invoice payment</h2>
+              <label><input type="radio" name="payment-method" value="link" checked> Paste a payment link</label>
+              <label><input type="radio" name="payment-method" value="square"> Pay with Square</label>
+              <div class="field" id="review-payment-link-field">
+                <label for="review-payment-link">Payment link (optional)</label>
+                <input id="review-payment-link" type="url" value="https://payments.example.test/invoice">
+                <p class="help">Create a payment link with your payment provider, then paste its HTTPS URL here.</p>
+              </div>
+            </section>
             <section class="card delivery" aria-labelledby="delivery-heading">
               <h2 id="delivery-heading">Delivery</h2>
               <p class="card-intro">Save without emailing, or send this invoice to the client.</p>
@@ -204,6 +214,7 @@
         ? "Payment options are hidden on the customer page. The invoice is still outstanding until staff void it; this response does not cancel the amount owed."
         : response === "accepted" ? "Acceptance is recorded. Payment is still outstanding until staff record it."
           : "Record the customer's response here, or let them respond using the secure invoice link. Neither action records payment.";
+      document.querySelector("#square-method").hidden = !draft;
       document.querySelector("#invoice-status").textContent = draft ? "Draft" : "Issued";
       document.querySelector("#paper-number").textContent = draft ? "Number assigned when issued" : "INV-1048 · Sample number";
       document.querySelector("#invoice-notice").textContent = draft
@@ -300,6 +311,10 @@
         customerLink.select();
         linkFeedback.textContent = "Could not copy the link. Select it and copy it manually.";
       }
+    });
+    document.querySelector("#square-method").addEventListener("change", () => {
+      document.querySelector("#review-payment-link-field").hidden =
+        document.querySelector('input[name="payment-method"]:checked').value === "square";
     });
     send.addEventListener("click", () => {
       if (!email.value || !email.validity.valid) return;

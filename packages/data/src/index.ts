@@ -284,3 +284,5 @@ export { scheduleChangeOptions, unsubscribeScheduleChanges } from './workflows/c
 export * from "./invoices/issuance";
 export { readInvoiceCustomerDecision, recordInvoiceCustomerDecision } from "./invoices/customer-responses";
 export { readInvoicePreview, readInvoicePreviewLogo } from "./invoices/issuance";
+
+export { quickBooksReleased, quickBooksSettings, changeQuickBooksSettings, mayDownloadQuickBooks, previewQuickBooksInvoiceExport, generateQuickBooksInvoiceExport } from './invoices/quickbooks';

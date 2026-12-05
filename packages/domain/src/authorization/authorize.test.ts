@@ -213,8 +213,8 @@ describe('Financial report explicit opt-in', () => {
 });
 
 describe('code-owned catalog and policy validation', () => {
-  it('has 97 unique actions, legal defaults, known dependencies and a consistent default template', () => {
-    expect(permissionIds).toHaveLength(97);
+  it('has 98 unique actions, legal defaults, known dependencies and a consistent default template', () => {
+    expect(permissionIds).toHaveLength(98);
     expect(new Set(permissionIds).size).toBe(permissionIds.length);
     expect(validateWorkspacePolicy(defaultPolicy()).ok).toBe(true);
     for (const id of permissionIds) {

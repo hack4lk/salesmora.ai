@@ -25,6 +25,7 @@ import { ensureInvoicePublicLinkInTransaction } from "./public-links";
 import { verifyInvoiceIssuedSnapshot } from "./issuance";
 import { recoverPublicLinkToken } from "../public-link-token";
 import { currentInvoiceCustomerResponse } from "./customer-responses";
+import { enqueueSlackInvoiceEmailFailure } from "../integrations/slack-deliveries";
 
 type DeliveryRow = {
   id: string;
@@ -387,6 +388,7 @@ export async function processInvoiceEmails(
           if (attempts >= 5) {
             await fail(trx, delivery, "transport");
             await trx("invoiceDeliveries").where({ id: delivery.id }).update({ attemptCount: attempts });
+            await enqueueSlackInvoiceEmailFailure(trx, delivery.workspaceId, delivery.invoiceId, delivery.id);
             summary.failed++;
           } else {
             await trx("invoiceDeliveries").where({ id: delivery.id }).update({

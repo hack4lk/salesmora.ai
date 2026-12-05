@@ -15,6 +15,10 @@ export type CalendarVisitPeek = CalendarVisitPreview & {
   location: string | null;
   nextStep: string | null;
 };
+type GoogleCalendarAction =
+  | { state: 'ready' | 'pending'; onAdd: (visitId: string) => void }
+  | { state: 'error'; onAdd: (visitId: string) => void; message?: string }
+  | { state: 'added'; eventUrl: string };
 export type CalendarVisitPeekDrawerProps = {
   open: boolean;
   visit: CalendarVisitPeek | null;
@@ -24,12 +28,14 @@ export type CalendarVisitPeekDrawerProps = {
   onOpenRecord: (record: { type: 'job' | 'work_order'; id: string }) => void;
   /** Authority for every affected active record must be computed by the server. */
   onSchedule?: (visitId: string) => void;
+  /** The host provides this action only for visits and destinations the viewer is authorized to export. */
+  googleCalendar?: GoogleCalendarAction;
   /** Handoff identity only. The host closes this drawer and reauthorizes context in the global assistant. */
   onAskAssistant?: (visitId: string) => void;
   assistantDisabled?: boolean;
 };
 const action = 'min-h-11 cursor-pointer rounded-xl border border-line bg-paper px-4 py-2 text-sm font-semibold text-primary hover:bg-canvas focus-visible:focus-ring';
-export function CalendarVisitPeekDrawer({ open, visit, state = 'ready', onClose, onRetry, onOpenRecord, onSchedule, onAskAssistant, assistantDisabled = false }: CalendarVisitPeekDrawerProps) {
+export function CalendarVisitPeekDrawer({ open, visit, state = 'ready', onClose, onRetry, onOpenRecord, onSchedule, googleCalendar, onAskAssistant, assistantDisabled = false }: CalendarVisitPeekDrawerProps) {
   const work = calendarWorkTimeSummary(visit?.workTime);
   const ready = state === 'ready' && visit !== null;
   const people = visit ? [...new Map(visit.crew.map(person => [person.id, person])).values()] : [];
@@ -58,6 +64,19 @@ export function CalendarVisitPeekDrawer({ open, visit, state = 'ready', onClose,
             <dd className="m-0 grid gap-2 text-sm"><span className="font-semibold">{visit.scheduledDate ? <time dateTime={visit.scheduledDate}>{eventCopy.date(visit.scheduledDate)}</time> : copy.noDate}</span>
               <span>{visit.arrivalWindow ? eventCopy.window(visit.arrivalWindow) : eventCopy.noWindow}</span>
               <span className="text-xs text-muted">{copy.timezone}: {visit.timezone}</span>
+              {visit.scheduledDate && googleCalendar && <div className="grid min-w-0 gap-2 border-t border-line pt-3">
+                <p className="m-0 font-semibold">{copy.googleCalendar.title}</p>
+                {googleCalendar.state !== 'added' && <p className="m-0 leading-6 text-muted">{copy.googleCalendar.fields}</p>}
+                {googleCalendar.state === 'added'
+                  ? <a className={`${action} w-fit no-underline`} href={googleCalendar.eventUrl} target="_blank" rel="noopener noreferrer">{copy.googleCalendar.open}</a>
+                  : <button type="button" className={`${action} w-fit disabled:cursor-not-allowed disabled:text-muted`}
+                    disabled={googleCalendar.state === 'pending'} onClick={() => googleCalendar.onAdd(visit.id)}>
+                    {googleCalendar.state === 'pending' ? copy.googleCalendar.pending : copy.googleCalendar.add}
+                  </button>}
+                {googleCalendar.state === 'pending' && <span role="status" className="sr-only">{copy.googleCalendar.pending}</span>}
+                {googleCalendar.state === 'added' && <span role="status" className="sr-only">{copy.googleCalendar.added}</span>}
+                {googleCalendar.state === 'error' && <FormFeedback kind="error" message={googleCalendar.message ?? copy.googleCalendar.error} />}
+              </div>}
             </dd>
           </div>
           {work && <div><dt className="text-xs font-semibold text-muted">Planned work</dt><dd className="m-0 mt-1 text-sm leading-6">{work.range} · {work.duration}{visit.workTimezone && visit.workTimezone !== visit.timezone ? ` · ${visit.workTimezone}` : ''}</dd></div>}

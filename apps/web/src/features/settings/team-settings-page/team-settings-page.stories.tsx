@@ -35,6 +35,19 @@ export const Overview: Story = { play: async ({ canvasElement }) => {
   const c = within(canvasElement); await expect(c.getByRole('heading', { name: 'Team' })).toBeVisible();
   await expect(c.getAllByText('Not set').length).toBeGreaterThan(0);
 } };
+export const InviteTeammate: Story = {
+  args: { inviteTeammateAction: fn(async () => 'sent' as const) },
+  play: async ({ canvasElement, args }) => {
+    const c = within(canvasElement);
+    await userEvent.click(c.getByRole('button', { name: 'Invite teammate' }));
+    const dialog = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Invite a teammate' }));
+    await userEvent.type(dialog.getByRole('textbox', { name: 'Email address' }), 'Teammate@example.test');
+    await userEvent.selectOptions(dialog.getByRole('combobox', { name: 'Role' }), 'office');
+    await userEvent.click(dialog.getByRole('button', { name: 'Send invitation' }));
+    await expect(await c.findByText('Invitation sent.')).toBeVisible();
+    await expect(args.inviteTeammateAction).toHaveBeenCalledWith({ email: 'teammate@example.test', role: 'office' });
+  },
+};
 export const WorkZipCodes: Story = { play: async ({ canvasElement }) => { const d = await openEditor(canvasElement); await expect(d.getByLabelText('Work ZIP codes')).toHaveValue('10001, 10002, 10003, 10004, 10005'); } };
 export const SaveCoverage: Story = { play: async ({ canvasElement, args }) => {
   const d = await openEditor(canvasElement); await userEvent.clear(d.getByLabelText('Work ZIP codes'));

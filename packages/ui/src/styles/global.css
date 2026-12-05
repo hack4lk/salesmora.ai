@@ -1,7 +1,7 @@
 @layer theme, base, mui, components, utilities;
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
 
-/* Scan shared components/stories and the consuming web app. */
+/* Scan source directories so generated build output cannot introduce utilities. */
 @source '../';
 @source '../../../../apps/web/src';
 @source '../../../../apps/admin/src';

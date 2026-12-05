@@ -31,6 +31,7 @@ export async function publicEstimateSource(token: string): Promise<{ source: Pub
     const paper = read.snapshot;
     const source: PublicEstimateSource = {
       state: "ready",
+      ...(read.squareDeposit && { squareDeposit: read.squareDeposit }),
       snapshot: {
         ...paper,
         content: {

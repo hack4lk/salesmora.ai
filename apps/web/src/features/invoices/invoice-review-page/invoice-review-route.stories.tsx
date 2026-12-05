@@ -167,6 +167,25 @@ export const IssueWithoutEmail: Story = {
   },
 };
 
+export const IssueWithPastedPaymentLink: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const link = await canvas.findByRole("textbox", { name: "Payment link (optional)" });
+    const save = canvas.getByRole("button", { name: delivery.save });
+    await waitFor(() => expect(link).toBeEnabled());
+    await userEvent.clear(link);
+    await userEvent.type(link, "http://payments.example.test/invoice");
+    await expect(save).toBeDisabled();
+    const url = "https://payments.example.test/invoice";
+    await userEvent.clear(link);
+    await userEvent.type(link, url);
+    await expect(save).toBeEnabled();
+    await userEvent.click(save);
+    await expect(await canvas.findByText("INV-0001")).toBeVisible();
+    await expect(writes).toHaveBeenCalledWith(expect.objectContaining({ paymentLink: url, reviewHash: hash }));
+  },
+};
+
 export const IssueAndQueueEmail: Story = {
   beforeEach: () => { scenario = "send"; },
   play: async ({ canvasElement }) => {

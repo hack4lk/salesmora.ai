@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   estimateEmailDestinationSchema,
+  estimatePaymentLinkSchema,
   estimateDecisionReviewSchema,
   estimateSharingReviewSchema,
   materialListResultSchema,
@@ -125,6 +126,8 @@ function valuesFromSeed(seed: EstimateEditorSeed, currentUserId: string): Estima
 }
 
 function apiValues(values: EstimateEditorValues): EstimateDraftValues {
+  const paymentLink = values.paymentLink?.trim() ?? "";
+  const saveLink = !values.squareDepositRevision || estimatePaymentLinkSchema.safeParse(paymentLink).success;
   return {
     details: values.details,
     items: values.items.map((item) => ({
@@ -140,7 +143,8 @@ function apiValues(values: EstimateEditorValues): EstimateDraftValues {
     terms: values.terms,
     scope: values.scope,
     internalNotes: values.internalNotes,
-    paymentLink: values.paymentLink?.trim() ?? "",
+    ...(saveLink && { paymentLink }),
+    ...(values.squareDepositRevision !== undefined && { squareDepositRevision: values.squareDepositRevision }),
   };
 }
 

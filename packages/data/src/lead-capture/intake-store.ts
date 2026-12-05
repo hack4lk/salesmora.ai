@@ -6,6 +6,7 @@ import { authorize, resolveAuthorizedCollectionScope } from '@salesmora/domain';
 import { withWorkspaceAuthorization, AuthorizationAccessError, type WorkspaceIdentity } from '../authorization/store';
 import { assertLeadCapacity, PlanCapacityError } from '../billing/entitlements';
 import { insertAdmittedLead } from '../leads/admission';
+import { enqueueSlackCapturedLead } from '../integrations/slack-deliveries';
 import { updateLeadInTransaction } from '../leads/update';
 import { resolveCaptureAssignment } from '../lead-assignment-settings/store';
 import { captureDraftFingerprint, CaptureDraftConflictError, CaptureDraftValidationError } from './store';
@@ -141,6 +142,7 @@ export async function decideIntake(db: Knex, identity: WorkspaceIdentity, enable
       await trx('leadActivity').where({ id: resultingLeadId, workspaceId: identity.workspaceId }).update({ changes: JSON.stringify({ source: view.source.type, origin: 'lead_capture', receiptId: view.receipt.id, reviewId: input.reviewId }) });
       if (view.configuration.workflow!.tags.length) await trx('leadTags').insert(view.configuration.workflow!.tags.map(tag => ({ workspaceId: identity.workspaceId, leadId: resultingLeadId, tag })));
       await recordLeadRouting(trx, identity.workspaceId, resultingLeadId, assignment);
+      await enqueueSlackCapturedLead(trx, identity.workspaceId, resultingLeadId);
       if (!current.assignment.routing && current.assignment.assigneeId && view.configuration.workflow!.notifyAssigned) {
         const id = randomUUID(), assignee = await trx('users').where({ id: current.assignment.assigneeId }).first('name');
         await trx('leadActivity').insert({ id, workspaceId: identity.workspaceId, leadId: resultingLeadId, actorId: identity.userId, actorType: 'user', actorName: (await trx('users').where({ id: identity.userId }).first('name')).name, type: 'assigned', changes: JSON.stringify({ from: null, to: assignee.name, ownerId: current.assignment.assigneeId, toVersion: 1 }), createdAt: now });

@@ -9,7 +9,7 @@ import { useApiQuery } from '../../api/use-api-query';
 import { useApiMutation } from '../../api/use-api-mutation';
 import { apiReadOptions, invalidateWorkspaceResources } from '../../api/api-read-options';
 import { apiRequest, ApiRequestError } from '../../api/api-request';
-import { calendarResultSchema, calendarVisitSchema, calendarAdvisoryResultSchema, calendarSavedResultSchema } from '@salesmora/contracts';
+import { calendarResultSchema, calendarVisitSchema, calendarAdvisoryResultSchema, calendarSavedResultSchema, googleCalendarVisitResult } from '@salesmora/contracts';
 import { isApiAccessError } from '../../api/api-query';
 import { FormFeedback } from '@salesmora/ui';
 import { calendarQueryFromURL, calendarScheduleSchema, type CalendarResult, type CalendarVisit, type CalendarQueryValue } from '@salesmora/contracts';
@@ -23,13 +23,14 @@ function parameters(query: CalendarQueryValue) {
   return new URLSearchParams({ workspace: query.workspaceId, date: query.date ?? '', view: 'week', person: query.person,
     recordType: query.recordType, status: query.status, customerQuery: query.customerQuery, queuePage: String(query.queuePage) });
 }
-export interface CalendarRouteProps { initial: CalendarResult; initialVisit?: CalendarVisit; initialUpdatedAt: number }
+type GoogleCalendarResult = { state: 'pending' } | { state: 'error'; message?: string } | { state: 'added'; eventUrl: string };
+export interface CalendarRouteProps { initial: CalendarResult; initialVisit?: CalendarVisit; initialUpdatedAt: number; googleCalendarRevision?: string }
 export function CalendarRoute(props: CalendarRouteProps) {
   return <ApiQueryScopeBoundary scope={{ viewerId: props.initial.viewerId, workspaceId: props.initial.query.workspaceId }}>
     <CalendarContent key={`${props.initial.viewerId}:${props.initial.query.workspaceId}`} {...props} />
   </ApiQueryScopeBoundary>;
 }
-function CalendarContent({ initial, initialVisit, initialUpdatedAt }: CalendarRouteProps) {
+function CalendarContent({ initial, initialVisit, initialUpdatedAt, googleCalendarRevision }: CalendarRouteProps) {
   const router = useRouter(), search = useSearchParams(), workspaceId = initial.query.workspaceId;
   const client = useQueryClient(), scope = { viewerId: initial.viewerId, workspaceId };
   const [availabilityPerson, setAvailabilityPerson] = useState<string>();
@@ -62,6 +63,28 @@ function CalendarContent({ initial, initialVisit, initialUpdatedAt }: CalendarRo
     initialData: visitId === initialVisit?.id ? initialVisit : undefined, initialDataUpdatedAt: initialUpdatedAt });
   const detail = detailQuery.isError ? undefined : detailQuery.data;
   const peekState = detailQuery.isError ? 'error' : detailQuery.isPending ? 'loading' : 'ready';
+  const [googleResults, setGoogleResults] = useState<Record<string, GoogleCalendarResult>>({});
+  const googleInFlight = useRef(new Set<string>());
+  const googleKey = googleCalendarRevision && detail?.id === visitId && detail?.scheduledDate && detail.canReschedule
+    ? `${googleCalendarRevision}:${detail.id}` : undefined;
+  const googleResult = googleKey ? googleResults[googleKey] : undefined;
+  async function addToGoogleCalendar(id: string) {
+    if (!googleKey || !googleCalendarRevision || detail?.id !== id || peekState !== 'ready' || googleInFlight.current.has(googleKey)) return;
+    googleInFlight.current.add(googleKey);
+    setGoogleResults(current => ({ ...current, [googleKey]: { state: 'pending' } }));
+    try {
+      const { eventUrl } = await apiRequest(`/api/calendar/${encodeURIComponent(id)}/google-calendar`, {
+        method: 'POST', body: { workspaceId, revision: detail.revision, connectionRevision: googleCalendarRevision },
+        parse: value => googleCalendarVisitResult.parse(value), failureMessage: peekCopy.googleCalendar.error,
+      });
+      setGoogleResults(current => ({ ...current, [googleKey]: { state: 'added', eventUrl } }));
+    } catch (error) {
+      const message = error instanceof ApiRequestError && error.status === 409 ? peekCopy.googleCalendar.stale
+        : error instanceof ApiRequestError && error.status === 422 && error.details && typeof error.details === 'object' &&
+          'code' in error.details && error.details.code === 'google-calendar-access' ? peekCopy.googleCalendar.access : undefined;
+      setGoogleResults(current => ({ ...current, [googleKey]: { state: 'error', message } }));
+    } finally { googleInFlight.current.delete(googleKey); }
+  }
   const scheduleMutation = useApiMutation('calendar', raw => calendarSavedResultSchema.parse(raw), copy.error);
   const workspaceAssistant = useWorkspaceAssistant(),setAssistantContext = workspaceAssistant?.setPageContext;
   const assistantReturnFocus = useRef<HTMLDivElement>(null);
@@ -185,6 +208,9 @@ function CalendarContent({ initial, initialVisit, initialUpdatedAt }: CalendarRo
       queuePagination={{ page: list.query.queuePage, total: list.unscheduledTotal, onPage: queuePage => navigate({ ...query, queuePage }) }}
       peek={visitId ? { open: true, visit: detail?.id === visitId ? detail : null, state: detail?.id === visitId ? peekState : peekState === 'error' ? 'error' : 'loading', onClose: close,
         onRetry: () => { void detailQuery.refetch({ throwOnError: true }).catch(() => setError(copy.unavailable)); },
+        googleCalendar: googleKey ? googleResult?.state === 'added' ? googleResult : {
+          ...(googleResult ?? { state: 'ready' }), onAdd: id => { void addToGoogleCalendar(id); },
+        } : undefined,
         assistantDisabled:workspaceAssistant?.status !== 'ready' || state !== 'ready' || loadedKey !== queryKey || peekState !== 'ready' || detail?.id !== visitId,
         onAskAssistant:workspaceAssistant && workspaceAssistant.status !== 'unavailable' ? id => {
           if (workspaceAssistant.status !== 'ready' || state !== 'ready' || loadedKey !== queryKey || peekState !== 'ready' || detail?.id !== id || visitId !== id || flight.current) return;

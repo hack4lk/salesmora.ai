@@ -9,6 +9,8 @@ import { initializeWorkspacePolicy, AuthorizationAccessError } from '../authoriz
 import { PlanCapacityError } from '../billing/entitlements';
 import { CaptureDraftConflictError, CaptureDraftValidationError } from './store';
 import { listIntakeItems, readIntakeItem, prepareIntakeReview, decideIntake } from './intake-store';
+import { slackConnections, slackDeliveries } from '../integrations/slack-deliveries';
+import { sealSlackWebhook, slackDeliveryConfig } from '../integrations/slack';
 import type { PermissionId, CaptureDraftConfiguration, CaptureIntakeDecision } from '@salesmora/contracts';
 const env = fileURLToPath(new URL('../../../../.env.local', import.meta.url)); if (existsSync(env)) process.loadEnvFile(env);
 const connection = process.env.TEST_DATABASE_URL;
@@ -71,6 +73,33 @@ try {
     for (const table of ['leads', 'workspaceLeadAdmissions', 'intakeDecisions', 'leadCaptureData']) assert.equal((await db(table).where({ workspaceId: f.identity.workspaceId })).length, 1);
     await assert.rejects(decide(f, { ...decision(f, i, review.reviewId, 'dismiss'), requestId: input.requestId }), CaptureDraftConflictError);
     await assert.rejects(web('intakeDecisions').where({ intakeId: i.id }).update({ decision: '{}' }));
+  });
+  await check('Slack only queues Intake Review decisions that create a new lead', async () => {
+    const slackEnv = { SLACK_INTEGRATION_ENABLED: 'true', BETTER_AUTH_URL: 'https://salesmora.example.test',
+      SLACK_INTEGRATION_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64') };
+    const previous = Object.keys(slackEnv).map(key => [key, process.env[key]] as const);
+    Object.assign(process.env, slackEnv);
+    try {
+      const f = await fixture(), { workspaceId } = f.identity;
+      const config = slackDeliveryConfig(process.env)!;
+      await db('workspaces').where({ id: workspaceId }).update({ planOverride: 'standard', planOverrideEndsAt: new Date(Date.now() + 86_400_000),
+        planOverrideReason: 'Fictional Slack intake fixture', planOverrideId: randomUUID() });
+      await db(slackConnections).insert({ workspaceId, revision: randomUUID(),
+        credential: sealSlackWebhook(config, workspaceId, 'https://hooks.slack.com/services/T1234/B1234/fixture'),
+        teamName: 'Fictional Slack', channelId: 'C1234', channelName: '#dispatch-test', enabled: true });
+      const approved = await item(f), dismissed = await item(f, 'dismissed@example.test');
+      const approval = await prepare(f, approved), dismissal = await prepare(f, dismissed);
+      const create = decision(f, approved, approval.reviewId);
+      const outbox = db(slackDeliveries).where({ workspaceId });
+      assert.equal((await outbox.clone()).length, 0);
+      await decide(f, create);
+      await decide(f, create);
+      await decide(f, decision(f, dismissed, dismissal.reviewId, 'dismiss'));
+      assert.equal((await outbox.clone()).length, 1);
+      assert.equal((await outbox.clone().first()).leadId, (await db('leads').where({ workspaceId }).first()).id);
+    } finally {
+      for (const [key, value] of previous) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    }
   });
   await check('duplicates require an explicit choice and selected link fields are the only fields changed', async () => {
     const f = await fixture(), first = await item(f), a = await prepare(f, first); await decide(f, decision(f, first, a.reviewId));

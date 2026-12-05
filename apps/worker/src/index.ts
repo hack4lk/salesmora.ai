@@ -30,6 +30,10 @@ import {
 } from "@salesmora/data";
 import { workerConfiguration } from "./config.js";
 import { startChatRetention } from "./retention.js";
+import { startSlackDeliveries } from "./slack-deliveries.js";
+import { startSquareInvoiceCheckout } from "./square-invoice-checkout.js";
+import { startConstantContactEnrollments } from "./constant-contact-enrollments.js";
+import { startMailchimpEnrollments } from "./mailchimp-enrollments.js";
 
 async function main() {
   const config = workerConfiguration();
@@ -54,6 +58,10 @@ async function main() {
   let stopRetention: (() => Promise<void>) | undefined;
   let stopFileProcessing: (() => Promise<void>) | undefined;
   let stopAdminWorkspaceExports: (() => Promise<void>) | undefined;
+  let stopSlack: (() => Promise<void>) | undefined;
+  let stopSquareCheckout: (() => Promise<void>) | undefined;
+  let stopConstantContact: (() => Promise<void>) | undefined;
+  let stopMailchimp: (() => Promise<void>) | undefined;
   async function close() {
     // All resources are attempted even when one close fails.
     const results = await Promise.allSettled([
@@ -76,6 +84,10 @@ async function main() {
       stopBilling?.(),
       stopFileProcessing?.(),
       stopAdminWorkspaceExports?.(),
+      stopSlack?.(),
+      stopMailchimp?.(),
+      stopConstantContact?.(),
+      stopSquareCheckout?.(),
       knowledge?.close(),
     ]);
     await db.destroy();
@@ -167,8 +179,12 @@ async function main() {
       stopDeletion = await startAccountDeletion(db);
       stopBilling = await startBillingReconciliation(db);
       stopFileProcessing = await startFileProcessing(db);
+      stopSquareCheckout = await startSquareInvoiceCheckout(db);
       if (config.tasks !== "retention") {
         stopAdminWorkspaceExports = await startAdminWorkspaceExports(db);
+        stopSlack = await startSlackDeliveries(db);
+        stopMailchimp = await startMailchimpEnrollments(db);
+        stopConstantContact = await startConstantContactEnrollments(db);
       }
     }
     console.log(

@@ -6,6 +6,7 @@ import {
 } from "@playwright/test";
 import { randomUUID } from "node:crypto";
 import { createDatabase } from "@salesmora/data";
+import { customerMarketingNoticeVersion } from "@salesmora/contracts";
 test.setTimeout(120000);
 const connection = process.env.TEST_DATABASE_URL;
 if (
@@ -91,6 +92,8 @@ test.afterAll(async () => {
 const path = () => `/api/customers?workspace=${workspaceId}`;
 const detail = (id = customerId) =>
   `/api/customers/${id}?workspace=${workspaceId}`;
+
+
 async function change(
   action: string,
   extra: Record<string, unknown> = {},
@@ -523,4 +526,48 @@ test("approved customer components create, edit, add notes, archive and navigate
   await expect(
     page.getByRole("link", { name: "Customers", exact: true }),
   ).toHaveCount(0);
+});
+
+test("customer marketing consent is explicit, revocable, and tied to its email address", async ({ page }) => {
+  const email = `${prefix}-consent@example.test`;
+  try {
+    await page.context().addCookies((await clients.owner.storageState()).cookies);
+    await page.goto(`/customers?workspace=${workspaceId}`);
+    await page.getByRole("button", { name: "Add customer", exact: true }).first().click();
+    const modal = page.getByRole("dialog");
+    await modal.getByRole("textbox", { name: /^Full name/ }).fill("Marketing Consent Fixture");
+    const checkbox = modal.getByRole("checkbox", { name: "Customer agreed to receive marketing emails" });
+    await expect(checkbox).toBeDisabled();
+    await modal.getByRole("textbox", { name: /^Email/ }).fill(email);
+    await expect(checkbox).not.toBeChecked();
+    await checkbox.check();
+    await modal.getByRole("button", { name: "Add customer", exact: true }).click();
+    await expect(modal).not.toBeVisible();
+    const customer = await db("customers").where({ workspaceId, email }).first("id");
+    const consent = await db("customerEmailMarketingConsents").where({ workspaceId, customerId: customer.id }).first();
+    expect(consent).toMatchObject({ email, source: "customer-create", noticeVersion: customerMarketingNoticeVersion, recordedBy: users.owner, revokedAt: null });
+
+    await page.goto(`/customers/${customer.id}?workspace=${workspaceId}`);
+    await expect(page.getByText("Consent recorded", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Revoke consent", exact: true }).click();
+    await page.getByRole("alertdialog", { name: "Revoke consent" }).getByRole("button", { name: "Revoke consent", exact: true }).click();
+    await expect(page.getByText("No consent recorded", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Record consent", exact: true }).click();
+    await page.getByRole("alertdialog", { name: "Record consent" }).getByRole("button", { name: "Record consent", exact: true }).click();
+    await expect(page.getByText("Consent recorded", { exact: true })).toBeVisible();
+
+    const { customer: current } = await (await clients.owner.get(detail(customer.id))).json();
+    const nextEmail = `${prefix}-new@example.test`;
+    const edit = await clients.owner.patch(`/api/customers/${customer.id}`, { headers, data: {
+      workspaceId, customerId: customer.id, submissionId: randomUUID(), expectedVersion: current.version,
+      action: "update", values: { ...values, name: "Marketing Consent Fixture", email: nextEmail },
+    } });
+    expect(edit.status()).toBe(200);
+    expect((await (await clients.owner.get(detail(customer.id))).json()).marketingConsent).toBe(false);
+    const history = await db("customerEmailMarketingConsents").where({ workspaceId, customerId: customer.id });
+    expect(history).toHaveLength(2);
+    expect(history.every(entry => entry.email === email && entry.revokedAt && entry.revokedBy === users.owner)).toBe(true);
+  } finally {
+    await db("customers").where({ workspaceId, email }).orWhere({ workspaceId, email: `${prefix}-new@example.test` }).delete();
+  }
 });

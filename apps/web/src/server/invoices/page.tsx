@@ -3,13 +3,13 @@ import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { estimateIdSchema } from "@salesmora/contracts";
 import { authorize, resolveAuthorizedCollectionScope } from "@salesmora/domain";
-import { AuthorizationAccessError, materialAccess, readInvoicePreview } from "@salesmora/data";
+import { AuthorizationAccessError, materialAccess, mayDownloadQuickBooks, readInvoicePreview } from "@salesmora/data";
 import { InvoiceAppRoute } from "../../features/invoices/invoice-app-route/invoice-app-route";
 import type { DocumentIntakeKind } from "../../features/documents/document-intake/document-intake";
 import { WorkspaceShell } from "../../features/workspace/workspace-shell/workspace-shell";
 import { auth } from "../auth/auth";
 import { getSession } from "../auth/session";
-import { enabledPermissions, workspaceAuthorization, workspaceCapabilities, workspaceNavigationPages } from "../authorization/permissions";
+import { authorizedWorkspace, enabledPermissions, workspaceAuthorization, workspaceCapabilities, workspaceNavigationPages } from "../authorization/permissions";
 import { database, findWorkspace } from "../workspaces/store";
 import { workspaceChatAvailable } from "../chat/config";
 import { InvoicePreviewPage } from "../../features/invoices/invoice-preview-page/invoice-preview-page";
@@ -61,15 +61,21 @@ export async function renderInvoicePage(mode: "list" | "new" | "detail" | "revie
   }
   const capabilities = workspaceCapabilities(context);
   const materials = materialAccess(context);
+  const canExportQuickBooks = mode === "review" && !!invoiceId && process.env.QUICKBOOKS_EXPORT_ENABLED === "true" &&
+    await authorizedWorkspace(session.user.id, workspace.id, false, (trx, current) => mayDownloadQuickBooks(trx, current, invoiceId))
+      .catch(error => {
+        if (error instanceof AuthorizationAccessError) return false;
+        throw error;
+      });
   const content = preview ? <InvoicePreviewPage source={preview.source} backHref={
     `/invoices/${encodeURIComponent(preview.invoiceId)}${preview.source.state === "issued" ? "/review" : ""}?workspace=${encodeURIComponent(workspace.id)}`
   } /> : mode === "preview" ? notFound() : <InvoiceAppRoute identity={{ userId: session.user.id, workspaceId: workspace.id }}
     mode={mode} invoiceId={invoiceId} canCreate={canCreate} canConvert={canConvert}
-    invoiceListMode="invoices" canRecordPayments={canRecordPayments} canVoid={canVoid}
+    invoiceListMode="invoices" canRecordPayments={canRecordPayments} canVoid={canVoid} canExportQuickBooks={canExportQuickBooks}
     canBrowseMaterials={materials.read} canViewMaterialPrices={materials.viewPrices} allowedKinds={allowedKinds} />;
   return <WorkspaceShell currentPage="invoices" workspaceId={workspace.id} workspaceName={workspace.businessName}
     user={{ name: session.user.name, email: session.user.email, role: context.membership.role }}
-    title={preview ? undefined : "Invoices"} description={preview ? undefined : "Create and review invoice Drafts."}
+    title={preview || mode === "list" ? undefined : "Invoices"} description={preview || mode === "list" ? undefined : "Create and review invoice Drafts."}
     authorizedPages={await workspaceNavigationPages(context)} assistantAvailable={capabilities.assistant && !preview}
     chatEnabled={!preview && capabilities.assistant && await workspaceChatAvailable(workspace.id)}
     chatSurface={invoiceId ? "invoice.detail" : "invoices.list"}

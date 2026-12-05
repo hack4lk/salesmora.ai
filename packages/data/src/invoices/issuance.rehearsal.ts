@@ -27,6 +27,8 @@ import { publicLinkTokenHash, recoverPublicLinkToken } from "../public-link-toke
 import { StorageAdapter } from "../files/storage-adapter";
 import { encryptFile, serializeDekEnvelope, serializeFileCiphertext } from "../files/encryption";
 import { FileStorageError, FileStore } from "../files/store";
+import { processSlackDelivery, slackConnections, slackDeliveries } from "../integrations/slack-deliveries";
+import { sealSlackWebhook, slackDeliveryConfig } from "../integrations/slack";
 
 class FixtureStorage extends StorageAdapter {
   readonly objects = new Map<string, Buffer>();
@@ -517,16 +519,41 @@ export async function checkInvoiceIssuanceService(db: Knex) {
 
     const failingRequest = { ...deliveryRequest, submissionId: randomUUID() };
     const failingQueue = await createInvoiceDelivery(db, owner, permissionIds, failingRequest);
-    for (let attempt = 1; attempt <= 5; attempt++) {
-      const expected = attempt === 5
-        ? { sent: 0, retryPending: 0, failed: 1 }
-        : { sent: 0, retryPending: 1, failed: 0 };
-      assert.deepEqual(await processInvoiceEmails(db, ["invoices.read", "invoices.send"], async () => {
-        throw new Error("PRIVATE recipient and provider details");
-      }), expected);
-      if (attempt < 5) await db("invoiceDeliveries").where({ id: failingQueue.deliveryId }).update({
-        nextAttemptAt: db.raw("clock_timestamp() - interval '1 second'"),
+    const slackEnvironment = { BETTER_AUTH_URL: "https://salesmora.example.test", SLACK_INTEGRATION_ENABLED: "true",
+      SLACK_INTEGRATION_ENCRYPTION_KEY: randomBytes(32).toString("base64") };
+    const previousSlack = Object.keys(slackEnvironment).map(key => [key, process.env[key]] as const);
+    const priorOverride = await db("workspaces").where({ id: workspaceId }).first("planOverride", "planOverrideEndsAt", "planOverrideReason", "planOverrideId");
+    try {
+      Object.assign(process.env, slackEnvironment);
+      const slack = slackDeliveryConfig(process.env)!;
+      await db("workspaces").where({ id: workspaceId }).update({ planOverride: "standard", planOverrideEndsAt: new Date(Date.now() + 86_400_000),
+        planOverrideReason: "Fictional Slack invoice fixture", planOverrideId: randomUUID() });
+      await db(slackConnections).insert({ workspaceId, revision: randomUUID(), teamName: "Fixture Slack", channelId: "C1234",
+        channelName: "#test", enabled: true, alertKinds: JSON.stringify(["invoice-email-failed"]),
+        credential: sealSlackWebhook(slack, workspaceId, "https://hooks.slack.com/services/T1234/B1234/fixture") });
+      for (let attempt = 1; attempt <= 5; attempt++) {
+        const expected = attempt === 5
+          ? { sent: 0, retryPending: 0, failed: 1 }
+          : { sent: 0, retryPending: 1, failed: 0 };
+        assert.deepEqual(await processInvoiceEmails(db, ["invoices.read", "invoices.send"], async () => {
+          throw new Error("PRIVATE recipient and provider details");
+        }), expected);
+        const alerts = await db(slackDeliveries).where({ workspaceId, kind: "invoice-email-failed", sourceKey: failingQueue.deliveryId });
+        assert.equal(alerts.length, attempt === 5 ? 1 : 0);
+        if (attempt < 5) await db("invoiceDeliveries").where({ id: failingQueue.deliveryId }).update({
+          nextAttemptAt: db.raw("clock_timestamp() - interval '1 second'"),
+        });
+      }
+      await processSlackDelivery(db, slack, async (_webhook, text) => {
+        assert.match(text, /Invoice email delivery failed · INV-\d+/);
+        assert.ok(text.includes(`/invoices/${logoQuery.invoiceId}?workspace=${workspaceId}`));
+        assert.doesNotMatch(text, /PRIVATE|@example\.test/);
+        return { status: "sent" };
       });
+    } finally {
+      for (const [key, value] of previousSlack) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+      await db(slackConnections).where({ workspaceId }).delete();
+      await db("workspaces").where({ id: workspaceId }).update(priorOverride);
     }
     const failedDelivery = await readInvoiceDelivery(db, owner, permissionIds, logoQuery);
     assert.equal(failedDelivery.delivery.state, "failed");

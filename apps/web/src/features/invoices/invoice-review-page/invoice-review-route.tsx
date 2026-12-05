@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  invoiceDeliveryQueueResultSchema, invoiceDeliveryReadSchema, invoiceDeliveryRequestSchema,
+  estimatePaymentLinkSchema, invoiceDeliveryQueueResultSchema, invoiceDeliveryReadSchema, invoiceDeliveryRequestSchema,
   invoiceIssuanceResolutionSchema, invoiceIssuanceResultSchema, invoiceIssuedStaffReadSchema,
   invoicePublicLinkResultSchema, invoiceStaffIssuanceReviewSchema, type PendingInvoiceIssuance,
   invoiceStaffDecisionRequestSchema, invoiceStaffDecisionReviewSchema,
@@ -15,6 +15,7 @@ import type { InvoiceRecoveryIdentity } from "../invoice-draft-editor/invoice-dr
 import { invoiceDeliveryReviewData as deliveryCopy } from "../invoice-delivery-review/invoice-delivery-review.data";
 import { reviewInvoicePaper } from "../invoice-paper/invoice-paper.preview";
 import { readPendingIssuance, removePendingIssuance, savePendingIssuance, subscribeToIssuanceRecovery } from "./invoice-issuance-recovery";
+import { InvoiceQuickBooksExport } from "../invoice-quickbooks-export/invoice-quickbooks-export";
 import { InvoiceReviewPage, type InvoiceReviewPageProps } from "./invoice-review-page";
 import { invoiceReviewPageData as c } from "./invoice-review-page.data";
 import type { InvoiceCustomerDecision } from "../invoice-customer-response/invoice-customer-response";
@@ -26,13 +27,13 @@ type Phase =
   | { kind: "review"; review: Review }
   | { kind: "issued"; issued: Issued };
 
-type Props = { identity: InvoiceRecoveryIdentity; invoiceId: string; onBack: () => void; onList: () => void; onVoid?: () => void; onPreview?: () => void };
+type Props = { identity: InvoiceRecoveryIdentity; invoiceId: string; onBack: () => void; onList: () => void; onVoid?: () => void; onPreview?: () => void; canExportQuickBooks?: boolean };
 
 export function InvoiceReviewRoute(props: Props) {
   return <ReviewRoute key={JSON.stringify([props.identity.userId, props.identity.workspaceId, props.invoiceId])} {...props} />;
 }
 
-function ReviewRoute({ identity, invoiceId, onBack, onList, onVoid, onPreview }: Props) {
+function ReviewRoute({ identity, invoiceId, onBack, onList, onVoid, onPreview, canExportQuickBooks }: Props) {
   const [phase, setPhase] = useState<Phase>({ kind: "loading" });
   const [recovery, setRecovery] = useState<PendingInvoiceIssuance | null | undefined>(undefined);
   const [storageError, setStorageError] = useState(false);
@@ -42,6 +43,8 @@ function ReviewRoute({ identity, invoiceId, onBack, onList, onVoid, onPreview }:
   const [deliveryRead, setDeliveryRead] = useState<ReturnType<typeof invoiceDeliveryReadSchema.parse> | null>(null);
   const [responseRead, setResponseRead] = useState<ReturnType<typeof invoiceStaffDecisionReviewSchema.parse> | null>(null);
   const [email, setEmail] = useState("");
+  const [squareRevision, setSquareRevision] = useState<string>();
+  const [linkEdit, setLinkEdit] = useState<{ reviewHash: string; value: string }>();
   const [logoLoaded, setLogoLoaded] = useState<string | null>(null);
   const [logoFailed, setLogoFailed] = useState<string | null>(null);
   const inFlight = useRef(false), mounted = useRef(false), sequence = useRef(0), recoverySequence = useRef(0);
@@ -222,12 +225,18 @@ function ReviewRoute({ identity, invoiceId, onBack, onList, onVoid, onPreview }:
 
   async function issue(recipientEmail?: string) {
     if (phase.kind !== "review" || !phase.review.paper || !phase.review.reviewHash ||
-        !phase.review.canIssue || inFlight.current || storageError || recovery !== null ||
+        !phase.review.canIssue || (!squareRevision && !estimatePaymentLinkSchema.safeParse(reviewPaymentLink?.trim() ?? "").success) || inFlight.current || storageError || recovery !== null ||
         (phase.review.paper.content.business.logoPath !== null && logoLoaded !== phase.review.paper.content.business.logoPath)) return;
+    if (squareRevision && squareRevision !== phase.review.squareCheckoutRevision) {
+      setMessage(c.square.locationChanged);
+      return;
+    }
     inFlight.current = true; setPending(true); setMessage("");
     const submission: PendingInvoiceIssuance = { userId: identity.userId, input: {
       workspaceId: identity.workspaceId, invoiceId, expectedVersion: phase.review.version,
       reviewHash: phase.review.reviewHash, submissionId: crypto.randomUUID(),
+      ...(squareRevision ? { squareCheckout: squareRevision }
+        : reviewPaymentLink !== undefined ? { paymentLink: reviewPaymentLink.trim() } : {}),
     } };
     try {
       try { await savePendingIssuance(submission); }
@@ -282,6 +291,16 @@ function ReviewRoute({ identity, invoiceId, onBack, onList, onVoid, onPreview }:
     }
   }
 
+  const squarePending = phase.kind === "issued" && phase.issued.squareCheckoutStatus === "queued";
+  useEffect(() => {
+    if (!squarePending) return;
+    const timer = setInterval(() => { if (!inFlight.current) void load(); }, 5000);
+    return () => clearInterval(timer);
+  }, [squarePending, load]);
+  const availableSquareRevision = phase.kind === "review" ? phase.review.squareCheckoutRevision : undefined;
+  const reviewHash = phase.kind === "review" ? phase.review.reviewHash : null;
+  const reviewPaymentLink = linkEdit && linkEdit.reviewHash === reviewHash ? linkEdit.value : undefined;
+
   let state: InvoiceReviewPageProps["state"];
   if (phase.kind === "review") {
     state = phase.review.paper ? { kind: "draft", source: { state: "draft", content: phase.review.paper.content } }
@@ -315,6 +334,15 @@ function ReviewRoute({ identity, invoiceId, onBack, onList, onVoid, onPreview }:
         {message && <p role="alert" className="m-0">{message}</p>}
       </section>}
     <InvoiceReviewPage state={state} invoiceId={invoiceId} email={email}
+      manualPaymentLink={reviewPaymentLink}
+      onManualPaymentLinkChange={phase.kind === "review" && phase.review.canIssue && reviewHash
+        ? value => setLinkEdit({ reviewHash, value }) : undefined}
+      squareCheckoutSelected={!!squareRevision}
+      onSquareCheckoutChange={availableSquareRevision || squareRevision
+        ? selected => setSquareRevision(selected ? availableSquareRevision : undefined) : undefined}
+      squareCheckoutStatus={phase.kind === "issued" ? phase.issued.squareCheckoutStatus : undefined}
+      quickBooksExport={canExportQuickBooks && phase.kind === "issued" ? <InvoiceQuickBooksExport workspaceId={identity.workspaceId}
+        invoiceId={invoiceId} snapshotHash={phase.issued.snapshotHash} invoiceNumber={phase.issued.paper.content.number} /> : undefined}
       onPreview={onPreview} previewDisabled={recovery !== null || storageError} onVoid={onVoid}
       customerResponse={responseRead?.customerResponse ?? deliveryRead?.customerResponse}
       canRecordResponse={responseRead?.canRecordResponse ?? false}

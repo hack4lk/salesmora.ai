@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { estimatePaperAmountsSchema, estimatePaperContentSchema } from "./estimate-sharing";
 import { publicLinkTokenSchema } from "./public-sharing";
+import { estimatePaymentLinkSchema } from "./estimate";
+import { squareSandboxPaymentUrl } from "./square-integration";
 import { invoiceCustomerResponseSchema } from "./invoice-customer-response";
 
 /** The reviewed paper omits the invoice number, which is allocated only at issuance. */
@@ -91,7 +93,7 @@ export const invoicePreviewReadSchema = z.object({
 export type InvoicePreviewRead = z.infer<typeof invoicePreviewReadSchema>;
 
 export const invoiceStaffIssuanceReviewSchema = invoiceIssuanceReviewQuerySchema.extend({
-  ...reviewFields, paper: staffReviewPaper.nullable(),
+  ...reviewFields, paper: staffReviewPaper.nullable(), squareCheckoutRevision: z.uuid().optional(),
 }).strict().refine(value => {
   if (!value.paper) return value.reviewHash === null;
   const { logoPath } = value.paper.content.business;
@@ -103,6 +105,7 @@ export const invoiceStaffIssuanceReviewSchema = invoiceIssuanceReviewQuerySchema
 export const invoiceIssuedStaffReadSchema = z.object({
   invoiceId: z.uuid(),
   paper: staffIssuedPaper,
+  squareCheckoutStatus: z.enum(["queued", "ready", "failed", "cancelled"]).optional(),
   snapshotHash: z.string().regex(/^[0-9a-f]{64}$/),
   issuedAt: z.iso.datetime(),
 }).strict().refine(value => value.paper.content.business.logoPath === null ||
@@ -128,6 +131,8 @@ export const publicInvoiceReadSchema = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("ready"),
     paymentStatus: z.enum(["unpaid", "overdue", "paid", "no-payment-required"]),
+    squarePaymentUrl: squareSandboxPaymentUrl.optional(),
+    squarePaymentPending: z.literal(true).optional(),
     invoiceId: z.uuid(),
     snapshotHash: z.string().regex(/^[0-9a-f]{64}$/),
     customerResponse: invoiceCustomerResponseSchema,
@@ -143,7 +148,9 @@ export const publicInvoiceReadSchema = z.discriminatedUnion("state", [
     ? value.paymentStatus === "no-payment-required"
     : value.paymentStatus !== "no-payment-required") &&
   (value.state !== "ready" || value.customerResponse.status !== "declined" ||
-    value.paper.content.paymentLink === undefined));
+    (value.paper.content.paymentLink === undefined && value.squarePaymentUrl === undefined && !value.squarePaymentPending)) &&
+  (value.state !== "ready" || (!value.squarePaymentUrl && !value.squarePaymentPending) ||
+    value.paymentStatus === "unpaid" || value.paymentStatus === "overdue"));
 export type PublicInvoiceRead = z.infer<typeof publicInvoiceReadSchema>;
 
 export const invoicePublicTokenSchema = publicLinkTokenSchema;
@@ -208,7 +215,9 @@ export const issueInvoiceSchema = z.object({
   expectedVersion: z.number().int().positive(),
   submissionId: z.uuid(),
   reviewHash: z.string().regex(/^[0-9a-f]{64}$/),
-}).strict();
+  squareCheckout: z.uuid().optional(),
+  paymentLink: estimatePaymentLinkSchema.optional(),
+}).strict().refine(value => !(value.squareCheckout && value.paymentLink !== undefined));
 export type IssueInvoiceInput = z.infer<typeof issueInvoiceSchema>;
 export const invoiceIssuanceResolutionSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("issued"), result: invoiceIssuanceResultSchema }).strict(),

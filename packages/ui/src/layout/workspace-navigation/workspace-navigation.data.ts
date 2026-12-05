@@ -28,6 +28,7 @@ export const workspaceNavigationData = {
     { id: 'workflows', label: 'Workflows', href: '/workflows', management: true },
     { id: 'reports', label: 'Reports', href: '/reports', management: true },
     { id: 'campaigns', label: 'Lead Capture', href: '/lead-capture', management: true },
+    { id: 'integrations', label: 'Integrations', href: '/integrations', management: true },
     { id: 'settings', label: 'Settings', href: '/settings', management: true },
   ],
   stories: {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { FormFeedback } from "@salesmora/ui";
 import { documentInput, documentPanel, documentPrimary } from "../document-ui";
 import { reviewDocumentPaymentLink } from "./document-payment-option.validation";
@@ -22,11 +22,14 @@ export type DocumentPaymentOptionProps = {
   onChange?: (value: string) => void;
   copy: DocumentPaymentOptionCopy;
   showCustomerCallout: boolean;
+  methodChoice?: ReactNode;
+  hideLinkField?: boolean;
+  standardPanel?: boolean;
 };
 
 export function DocumentPaymentOption({
   value, canEdit = false, pending = false, showErrors = false, onChange,
-  copy: c, showCustomerCallout,
+  copy: c, showCustomerCallout, methodChoice, hideLinkField = false, standardPanel = false,
 }: DocumentPaymentOptionProps) {
   const id = useId();
   const review = reviewDocumentPaymentLink(value);
@@ -34,9 +37,10 @@ export function DocumentPaymentOption({
   if (!editable && (!showCustomerCallout || review.state === "empty")) return null;
 
   return <section aria-labelledby={`${id}-title`}
-    className={`${documentPanel} grid min-w-0 gap-4 border-primary/40 bg-primary/5 break-inside-avoid print:bg-paper print:p-3`}>
+    className={`${documentPanel} grid min-w-0 gap-4 ${standardPanel ? "" : "border-primary/40 bg-primary/5"} break-inside-avoid print:bg-paper print:p-3`}>
     <h2 id={`${id}-title`} className={editable ? "m-0 text-lg font-semibold text-ink" : "sr-only"}>{c.title}</h2>
-    {editable ? <div className="grid min-w-0 gap-2">
+    {editable && methodChoice}
+    {editable ? !hideLinkField && <div className="grid min-w-0 gap-2">
       <label htmlFor={`${id}-link`} className="text-sm font-semibold">{c.field}</label>
       <input id={`${id}-link`} name="paymentLink" type="url" value={value} disabled={pending}
         autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={2048} className={documentInput}

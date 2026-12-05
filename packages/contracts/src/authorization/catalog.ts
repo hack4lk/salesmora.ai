@@ -560,6 +560,17 @@ export const permissionCatalog = {
     dependencies: ["invoices.read"],
     defaults: {"owner": "workspace", "admin": "workspace", "office": null, "field": null},
   },
+  "invoices.export": {
+    description: "Export an issued invoice to QuickBooks Online",
+    resource: "invoice",
+    mode: "record",
+    scopes: ["workspace"],
+    eligibleRoles: ["owner", "admin"],
+    locked: false,
+    reviewed: true,
+    dependencies: ["invoices.read"],
+    defaults: {"owner": "workspace", "admin": "workspace", "office": null, "field": null},
+  },
   "invoices.decide": {
     description: "Record a customer's acceptance or decline of an issued invoice",
     resource: "invoice",

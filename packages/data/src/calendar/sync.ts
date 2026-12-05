@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import type { CalendarSchedule } from "@salesmora/contracts";
 import type { Knex } from "knex";
+import { enqueueSlackVisitChange } from "../integrations/slack-deliveries";
+import { slackDeliveryConfig } from "../integrations/slack";
 
 export type CalendarRecordType = "job" | "work_order";
 export class CalendarSharedReviewRequiredError extends Error {
@@ -33,6 +35,13 @@ export async function synchronizeCalendarRecord(trx: Knex.Transaction, workspace
     await snapshotCalendarRecord(trx, workspaceId, link.visitId, type, row, "closed");
     await trx("calendarVisitRecords").where({ id: link.id, workspaceId }).update({ endedAt: trx.fn.now() });
     await trx("calendarVisits").where({ id: link.visitId, workspaceId }).increment("version", 1).update({ updatedAt: trx.fn.now() });
+    if (row.status === "canceled" && slackDeliveryConfig(process.env) &&
+      !await trx("calendarVisitRecords").where({ workspaceId, visitId: link.visitId }).whereNull("endedAt").first("id")) {
+      const before = await trx("calendarVisits").where({ workspaceId, id: link.visitId })
+        .select(trx.raw(`to_char("scheduledDate",'YYYY-MM-DD') AS "scheduledDate"`), "arrivalWindow", "workTime", "workTimezone").first();
+      const workspace = await trx("workspaces").where({ id: workspaceId }).first("timezone");
+      await enqueueSlackVisitChange(trx, workspaceId, `canceled:${id}:${row.version}`, workspace.timezone, before, { scheduledDate: null, arrivalWindow: null });
+    }
     return;
   }
   const visit = await trx("calendarVisits").where({ workspaceId, id: link.visitId })

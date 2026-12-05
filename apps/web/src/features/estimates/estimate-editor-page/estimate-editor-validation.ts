@@ -20,7 +20,7 @@ export function reviewEstimateEditorDraftValues(
   const terms = validateEstimateTerms(value.terms, { today });
   const scope = validateEstimateScope(value.scope);
   const internalNotes = validateEstimateInternalNotes(value.internalNotes);
-  const paymentLink = reviewEstimatePaymentLink(value.paymentLink ?? "");
+  const paymentLink = reviewEstimatePaymentLink(value.squareDepositRevision ? "" : value.paymentLink ?? "");
   const calculation = calculateEstimateTotals({
     items: value.items,
     ...value.totals,

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { SettingsOverview, type SettingsOverviewProps } from './settings-overview';
 import { settingsOverviewData as copy } from './settings-overview.data';
 
@@ -23,6 +23,45 @@ export const Admin: Story = { args: { permissionsHref: undefined, aiUsageHref: u
   await expect(c.queryByRole('link', { name: copy.viewAIUsage })).not.toBeInTheDocument();
   await expect(c.getByRole('heading', { name: copy.businessTitle })).toBeVisible();
   await expect(c.queryByRole('link', { name: copy.managePermissions })).not.toBeInTheDocument();
+} };
+function BusinessProfileEditPreview(args: SettingsOverviewProps) {
+  const [profile, setProfile] = useState(args.profile);
+  return <SettingsOverview {...args} profile={profile} workspaceName={profile?.businessName ?? args.workspaceName}
+    saveBusinessProfileAction={async values => {
+      const result = await args.saveBusinessProfileAction?.(values) ?? 'denied';
+      if (result === 'saved') setProfile(current => current && { ...current, ...values });
+      return result;
+    }} />;
+}
+
+export const EditBusinessProfile: Story = {
+  args: { saveBusinessProfileAction: fn(async () => 'saved' as const) },
+  render: args => <BusinessProfileEditPreview {...args} />,
+  play: async ({ canvasElement, args }) => {
+    const card = within(within(canvasElement).getByRole('region', { name: copy.businessTitle }));
+    const edit = () => card.getByRole('button', { name: copy.editBusinessProfile });
+    const name = () => card.getByRole('textbox', { name: copy.fields.businessName });
+    await userEvent.click(edit());
+    await expect(name()).toHaveFocus();
+    await userEvent.clear(name());
+    await userEvent.type(name(), 'Discarded name');
+    await userEvent.click(card.getByRole('button', { name: copy.cancel }));
+    await expect(edit()).toHaveFocus();
+    await expect(card.getByText(copy.stories.workspace, { exact: true })).toBeVisible();
+    await userEvent.click(edit());
+    await userEvent.clear(name());
+    await userEvent.type(name(), 'Northstar Plumbing & Heating');
+    await userEvent.click(card.getByRole('button', { name: copy.saveBusinessProfile }));
+    await expect(await card.findByText(copy.profileFeedback.saved)).toBeVisible();
+    await expect(card.getByText('Northstar Plumbing & Heating')).toBeVisible();
+    await expect(args.saveBusinessProfileAction).toHaveBeenCalledWith(expect.objectContaining({ businessName: 'Northstar Plumbing & Heating' }));
+  },
+};
+
+export const ViewOnlyBusinessProfile: Story = { play: async ({ canvasElement }) => {
+  const c = within(canvasElement);
+  await expect(c.getByRole('heading', { name: copy.businessTitle })).toBeVisible();
+  await expect(c.queryByRole('button', { name: copy.editBusinessProfile })).not.toBeInTheDocument();
 } };
 export const PermissionsOnly: Story = { args: { profile: null, aiUsageHref: undefined }, play: async ({ canvasElement }) => {
   const c = within(canvasElement);

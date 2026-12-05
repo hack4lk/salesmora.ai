@@ -1,10 +1,13 @@
+import { z } from "zod";
+import { squareEstimateCheckouts, squareEstimateDepositLocation, squareEstimateDepositUnresolved } from "../integrations/square-checkout-store";
+import { squareCheckoutAllowedForWorkspace, squareEstimateDepositEnabled } from "../integrations/square";
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
   estimateIdSchema,
   estimateShareTokenSchema,
   permissionIds,
-  shareEstimateSchema,
+  shareEstimateSchema, squareSandboxPaymentUrl,
   type EstimateFrozenSnapshot,
   type EstimateStatus,
   type PermissionId,
@@ -272,7 +275,16 @@ export async function shareEstimateInTransaction(
     }
     const revision = input.mode === "resend" ? null : await loadEstimateRevisionSharingReview(trx, context, estimate.id);
     if (input.mode !== "resend") validateEstimateRevisionConfirmation(revision, input.revisionReview);
+    if (revision && await squareEstimateDepositUnresolved(trx, identity.workspaceId, revision.sourceEstimateId)) {
+      throw new EstimateDraftValidationError("Resolve the prior estimate’s Square deposit before sharing this revision.");
+    }
     if (input.mode !== "publish") validateEmailRequest(input, snapshot);
+    const depositRevision = input.mode !== "resend" ? estimate.values.squareDepositRevision : undefined;
+    const depositLocation = depositRevision ? await squareEstimateDepositLocation(trx, identity.workspaceId) : undefined;
+    if (depositRevision && (source !== "ui" || depositLocation?.revision !== depositRevision ||
+        snapshot.amounts.depositCents < 1 || !z.email().safeParse(snapshot.content.recipientEmail).success)) {
+      throw new EstimateDraftValidationError("Review the Square deposit, customer email and payment method before sharing.");
+    }
     const version = estimate.version + 1;
     if (input.mode !== "resend") {
       await verifySnapshotLogo(trx, identity.workspaceId, snapshot);
@@ -290,6 +302,10 @@ export async function shareEstimateInTransaction(
         ...token, expiresAt: expiry.expiresAt,
       });
     }
+    if (depositLocation) await trx(squareEstimateCheckouts).insert({
+      workspaceId: identity.workspaceId, estimateId: estimate.id, snapshotHash,
+      connectionRevision: depositLocation.revision, merchantId: depositLocation.merchantId, locationId: depositLocation.locationId,
+    });
     if (input.mode !== "publish") {
       await trx("estimate_deliveries").insert({
         id: randomUUID(), workspaceId: identity.workspaceId, estimateId: estimate.id, snapshotId,
@@ -425,7 +441,8 @@ export async function readEstimateCustomerLink(
 type PublicEstimateInactive = {
   state: "not-found" | "expired" | "revoked" | "withdrawn" | "replaced" | "unavailable" | "rate-limited";
 };
-export type PublicEstimateRead = { state: "ready"; snapshot: EstimateSharedPaper } | PublicEstimateInactive;
+export type PublicEstimateRead = { state: "ready"; snapshot: EstimateSharedPaper;
+  squareDeposit?: { status: "queued" | "ready"; paymentUrl?: string } } | PublicEstimateInactive;
 
 export async function readPublicEstimate(
   db: Knex,
@@ -449,9 +466,23 @@ export async function readPublicEstimate(
         dedupeKey: `estimate:${row.estimateId}:viewed:${link.id}`,
       }, permissionIds);
     }
-    return sharedPaper(row);
+    let squareDeposit;
+    if (squareEstimateDepositEnabled(process.env) && squareCheckoutAllowedForWorkspace(process.env, row.workspaceId) &&
+      await trx("estimates").where({ workspaceId: row.workspaceId, id: row.estimateId })
+        .whereIn("status", ["sent", "published", "accepted"]).whereNull("archivedAt").first("id")) {
+      const checkout = await trx(squareEstimateCheckouts).where({
+        workspaceId: row.workspaceId, estimateId: row.estimateId, snapshotHash: row.contentHash,
+      }).whereIn("status", ["queued", "ready"])
+        .first<{ status: "queued" | "ready"; paymentUrl: string | null }>("status", "paymentUrl");
+      if (checkout?.status === "queued") squareDeposit = { status: checkout.status };
+      else if (checkout?.status === "ready") {
+        const url = squareSandboxPaymentUrl.safeParse(checkout.paymentUrl);
+        if (url.success) squareDeposit = { status: checkout.status, paymentUrl: url.data };
+      }
+    }
+    return { snapshot: sharedPaper(row), ...(squareDeposit && { squareDeposit }) };
   }, allowed);
-  return result.state === "ready" ? { state: "ready", snapshot: result.value } : result;
+  return result.state === "ready" ? { state: "ready", ...result.value } : result;
 }
 
 export async function readPublicEstimateLogo(
