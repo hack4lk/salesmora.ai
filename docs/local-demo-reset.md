@@ -35,6 +35,10 @@ Run `pnpm db:reset:demo` from the repository root and type `reset salesmora`
 at the confirmation prompt. For unattended use, `pnpm db:reset:demo --yes`
 confirms deletion explicitly.
 
+Use `pnpm db:reset:demo --yes --discard-workflows` for a full local wipe
+that also discards saved workflows. The target and rehearsal checks still
+run before the database is replaced.
+
 If migration or seeding fails, the command reports the phase and last
 confirmed state. Inspect the database before retrying: a failed phase may have
 partially completed. Demo passwords may already have been added to `.env.local`
@@ -83,7 +87,7 @@ external data or trigger real email, payment, or integration activity.
 | Business | Plan | Login accounts |
 | --- | --- | --- |
 | Evergreen Home Services | Premium | `owner@demo.example.test`, `admin@demo.example.test`, `office@demo.example.test`, `field@demo.example.test` |
-| Cedar Handyman | Free | `free@demo.example.test` |
+| Cedar Handyman | Starter | `starter@demo.example.test` |
 | Harbor Property Care | Standard | `standard@demo.example.test` |
 
 | Login | Workspace role | Password variable |
@@ -92,7 +96,7 @@ external data or trigger real email, payment, or integration activity.
 | `admin@demo.example.test` | Premium admin | `DEMO_ADMIN_PASSWORD` |
 | `office@demo.example.test` | Premium office | `DEMO_OFFICE_PASSWORD` |
 | `field@demo.example.test` | Premium field | `DEMO_FIELD_PASSWORD` |
-| `free@demo.example.test` | Free owner | `DEMO_FREE_OWNER_PASSWORD` |
+| `starter@demo.example.test` | Starter owner | `DEMO_STARTER_OWNER_PASSWORD` |
 | `standard@demo.example.test` | Standard owner | `DEMO_STANDARD_OWNER_PASSWORD` |
 
 Demo passwords are stored in the ignored `.env.local` file, not in source
@@ -104,7 +108,7 @@ Developers can retrieve the passwords from `.env.local` locally; do not
 commit, share, or reuse them outside local development.
 
 The premium workspace contains all four roles so the same records can be
-tested with different permissions. The separate free and standard owners
+tested with different permissions. The separate Starter and Standard owners
 access their own fictional workspaces. Paid-plan status is local fixture data,
 not a real subscription or payment; billing-provider actions require their
 own separately configured sandbox.

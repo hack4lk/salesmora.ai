@@ -18,6 +18,7 @@ import { WorkspaceShell } from "../../../../features/workspace/workspace-shell/w
 import { BillingRoute } from "../../../../features/settings/billing-page/billing-route";
 import { database } from "../../../../server/workspaces/store";
 import { billingPageData as copy } from "../../../../features/settings/billing-page/billing-page.data";
+import { readLegalGateStatus } from "@salesmora/data/legal-gate";
 
 // Billing is enabled at runtime; image builds intentionally have no Stripe configuration.
 export const dynamic = "force-dynamic";
@@ -33,8 +34,9 @@ export default async function BillingSettingsPage({
   searchParams: Promise<{ workspace?: string }>;
 }) {
   if (!sandboxBillingEnabled()) notFound();
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   if (!session) redirect("/login");
+  const legal = await readLegalGateStatus(database(), session.user.id);
   const { workspace: workspaceId } = await searchParams;
   if (
     workspaceId &&
@@ -64,6 +66,7 @@ export default async function BillingSettingsPage({
       chatSurface="settings.overview"
       currentPage="settings"
       currentSettingsPage="billing"
+      featureGuideDisabled={legal.enabled && !legal.accepted}
       billingAvailable={capabilities.billing}
       jobNotificationsAvailable={capabilities.jobNotifications} permissionsAvailable={capabilities.permissions} ganttAvailable={capabilities.readGantt}
       authorizedPages={await workspaceNavigationPages(context)}
@@ -88,6 +91,7 @@ export default async function BillingSettingsPage({
         workspaceId={workspace.id}
         viewerRole={context.membership.role}
         initialSnapshot={snapshot}
+        cancellationOnly={legal.enabled && !legal.accepted}
       />
     </WorkspaceShell>
   );

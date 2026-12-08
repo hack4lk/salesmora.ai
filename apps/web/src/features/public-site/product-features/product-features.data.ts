@@ -1,10 +1,10 @@
 export const productFeaturesData = {
-  eyebrow: 'AI that works alongside you',
-  title: 'A little less chasing. A lot more clarity.',
-  description: 'Bring leads, estimates, and jobs together with an assistant that helps you find information and set up supported workflows.',
+  eyebrow: 'Your AI-first workspace',
+  title: 'Your work, connected from lead to job.',
+  description: 'SalesMora brings your work and AI teammate together, helping your team keep moving.',
   features: [
-    { icon: 'assistant', title: 'Ask your sidekick', description: 'Get help finding information and preparing supported actions in the context of your work.' },
-    { icon: 'workflow', title: 'Make busywork a workflow', description: 'Describe a supported workflow in everyday language. Review it before publishing, then let it handle the reminders.' },
-    { icon: 'connected', title: 'Keep work connected', description: 'Bring leads, estimates, and jobs together so your team can see what needs attention.' },
+    { icon: 'assistant', title: 'Your AI office teammate', description: 'Ask questions, find information, and get help preparing supported actions in the context of your work.' },
+    { icon: 'connected', title: 'From leads to jobs', description: 'Keep leads, estimates, and jobs connected so your team can see what needs attention.' },
+    { icon: 'workflow', title: 'Workflows for your team', description: 'Create workflows for scheduling and reminders, with a review before publishing.' },
   ],
 } as const;

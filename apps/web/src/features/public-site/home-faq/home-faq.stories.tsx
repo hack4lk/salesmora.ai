@@ -15,6 +15,7 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('region', { name: copy.title })).toHaveAttribute('id', 'faq');
+    await expect(canvas.queryByText(/confirmed for launch|prices shown are draft/i)).not.toBeInTheDocument();
     const first = copy.questions[0];
     const second = copy.questions[1];
     await expect(canvas.getByText(first.answer)).not.toBeVisible();
@@ -26,6 +27,11 @@ export const Default: Story = {
     await expect(canvas.getByText(first.answer)).toBeVisible();
     await userEvent.click(canvas.getByText(first.question));
     await userEvent.click(summary);
+    summary.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(canvas.getByText(second.answer)).toBeVisible();
+    await userEvent.keyboard('[Space]');
+    await expect(canvas.getByText(second.answer)).not.toBeVisible();
   },
 };
 

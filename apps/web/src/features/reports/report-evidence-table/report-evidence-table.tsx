@@ -32,6 +32,7 @@ export type ReportEvidenceTableProps = {
   pageSize: number;
   canRead: boolean;
   canExport: boolean;
+  hideExportDenied?: boolean;
   canEdit: boolean;
   state?: "ready" | "loading" | "error";
   pending?: boolean;
@@ -57,6 +58,7 @@ export function ReportEvidenceTable({
   pageSize,
   canRead,
   canExport,
+  hideExportDenied = false,
   canEdit,
   state = "ready",
   pending = false,
@@ -137,7 +139,7 @@ export function ReportEvidenceTable({
           }}
         />}
       </header>
-      {!canExport && (
+      {!canExport && !hideExportDenied && (
         <p className="m-0 text-sm text-muted">{copy.exportDenied}</p>
       )}
       {total === 0 ? (

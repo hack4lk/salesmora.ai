@@ -18,7 +18,7 @@ export interface EffectiveWorkspacePlan {
   override: { plan: PlanOverridePlan; endsAt: Date } | null;
 }
 
-const rank: Record<WorkspacePlanId, number> = { free: 0, standard: 1, premium: 2 };
+const rank: Record<WorkspacePlanId, number> = { free: 0, starter: 1, standard: 2, premium: 3 };
 const after = (value: Timestamp, now: Date) => Boolean(value) && new Date(value as Date | string).getTime() > now.getTime();
 
 /**

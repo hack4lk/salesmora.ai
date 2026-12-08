@@ -12,16 +12,19 @@ const input={business:{businessName:'Sandbox Workspace',businessType:'plumbing'}
 test.beforeEach(async()=>{await db.raw('TRUNCATE users, accounts, sessions, verifications, "rateLimits" CASCADE');await db('billingWebhookEvents').delete();});
 test.afterAll(async()=>{await db.raw('TRUNCATE users, accounts, sessions, verifications, "rateLimits" CASCADE');await db('billingWebhookEvents').delete();await db.destroy();});
 
-test('Free registration uses approved comparison and enforces the Owner-only initial seat',async({page,context})=>{
- await page.goto('/register');await expect(page.getByRole('radio',{name:'Free',exact:true})).toBeChecked();
- await page.getByRole('button',{name:'Continue with Free'}).click();
+test('Starter registration requires checkout and enforces the Owner-only initial seat',async({page,context})=>{
+ await page.goto('/register');await expect(page.getByRole('radio',{name:'Starter',exact:true})).toBeChecked();
+ await page.getByRole('button',{name:'Continue with Starter'}).click();
  await page.locator('input[name=name]').fill(details.name);await page.locator('input[name=email]').fill(details.email);
  await page.locator('input[name=password]').fill(details.password);await page.locator('input[name=confirmPassword]').fill(details.password);
- await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Create free account'}).click();await expect(page).toHaveURL(/\/setup$/);
- await expect((await db('users').first()).registrationPlan).toBe('free');
+ await page.getByRole('checkbox').check();await page.getByRole('button',{name:'Create account and continue'}).click();await expect(page).toHaveURL(/\/setup$/);
+ await expect((await db('users').first()).registrationPlan).toBe('starter');
  const over=await context.request.post('/api/workspaces',{headers,data:{...input,team:{invitations:[{email:'field@example.com',role:'field'}]}}});expect(over.status()).toBe(422);expect(await db('workspaces')).toHaveLength(0);
  const saved=await context.request.post('/api/workspaces',{headers,data:input});expect(saved.status()).toBe(201);const{workspaceId}=await saved.json();
  expect(await workspaceAIAllowance(db,workspaceId)).toMatchObject({monthlyTokens:1000000});
+ await page.goto(`/home?workspace=${workspaceId}`);
+ await expect(page).toHaveURL(new RegExp(`/setup/payment\\?workspace=${workspaceId}$`));
+ await expect(page.getByText('$4.99 USD / month',{exact:true})).toBeVisible();
 });
 
 test('paid intent persists without email verification; role, workspace, price and signature boundaries deny access',async({context,browser})=>{
@@ -53,9 +56,9 @@ test('paid intent persists without email verification; role, workspace, price an
  expect((await db('workspaceSubscriptions').where({workspaceId}).first()).plan).toBe('free');
 });
 
-test('unverified Owner can purchase; checkout retries reuse a session and choosing Free expires it',async({context,page})=>{
+test('unverified Owner can purchase Starter and checkout retries reuse a session',async({context,page})=>{
  test.skip(process.env.SALESMORA_STRIPE_LIVE_TEST!=='1','Explicit real sandbox API opt-in required');
- expect((await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'standard'}})).ok()).toBe(true);
+ expect((await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'starter'}})).ok()).toBe(true);
  const user=await db('users').first();expect(user.emailVerified).toBe(false);
  const saved=await context.request.post('/api/workspaces',{headers,data:input});const{workspaceId}=await saved.json();
  await page.goto(`/setup/payment?workspace=${workspaceId}`);
@@ -66,18 +69,23 @@ test('unverified Owner can purchase; checkout retries reuse a session and choosi
  const replies=await Promise.all(requests.map(async r=>{expect(r.status()).toBe(200);return r.json();}));expect(typeof replies[0].clientSecret).toBe('string');expect(replies[0].clientSecret === replies[1].clientSecret).toBe(true);expect(replies[0]).not.toHaveProperty('url');
  const attempts=await db('billingCheckoutAttempts').where({workspaceId});expect(attempts).toHaveLength(1);
  const embedded=await stripeSandbox().checkout.sessions.retrieve(attempts[0].sessionId);expect(embedded.ui_mode).toBe('embedded_page');expect(embedded.redirect_on_completion).toBe('never');expect(embedded.url).toBeNull();
- expect((await context.request.post('/api/billing/checkout',{headers,data:{workspaceId,action:'free'}})).status()).toBe(200);
- expect((await stripeSandbox().checkout.sessions.retrieve(attempts[0].sessionId)).status).toBe('expired');
- expect((await db('workspaceSubscriptions').where({workspaceId}).first())).toMatchObject({plan:'free',intendedPlan:'free',subscriptionId:null});
+ try {
+  expect(embedded.amount_total).toBe(499);
+  expect((await context.request.post('/api/billing/checkout',{headers,data:{workspaceId,action:'free'}})).status()).toBe(400);
+  expect((await db('workspaceSubscriptions').where({workspaceId}).first())).toMatchObject({plan:'free',intendedPlan:'starter',subscriptionId:null});
+ } finally {
+  await stripeSandbox().checkout.sessions.expire(embedded.id);
+ }
 });
 
 test('live Billing screen scopes reads to Owner and granted Admin; revocation, other workspaces and mutation deny',async({context,browser,page})=>{
- expect((await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'free'}})).ok()).toBe(true);
+ expect((await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'starter'}})).ok()).toBe(true);
  const created=await context.request.post('/api/workspaces',{headers,data:input});expect(created.status()).toBe(201);
  const {workspaceId}=await created.json();
+ await db('workspaceSubscriptions').where({workspaceId}).update({plan:'starter',status:'active',paidThrough:new Date(Date.now()+86_400_000)});
  const read=()=>context.request.get(`/api/billing/summary?workspace=${workspaceId}`);
  const response=await read();expect(response.status()).toBe(200);
- const snapshot=await response.json();expect(snapshot).toMatchObject({plan:'free',usage:{teammates:1,newLeads:0,aiTokens:'0',monthlyAITokens:1000000},payment:null,invoices:[]});
+ const snapshot=await response.json();expect(snapshot).toMatchObject({plan:'starter',usage:{teammates:1,newLeads:0,aiTokens:'0',monthlyAITokens:1000000},payment:null,invoices:[]});
  expect(snapshot).not.toHaveProperty('customerId');expect(response.headers()['cache-control']).toBe('no-store');
  await page.goto(`/settings?workspace=${workspaceId}`);await expect(page.getByRole('link',{name:'View billing'})).toBeVisible();
  await page.getByRole('link',{name:'View billing'}).click();await expect(page.getByRole('heading',{name:'Billing',exact:true})).toBeVisible();

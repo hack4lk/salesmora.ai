@@ -6,11 +6,12 @@ export const registrationScreenData = {
   description: 'Start a workspace for your business. You’ll add your business details next.',
   previewNotice: 'Storybook preview: submissions are mocked. No accounts are created.',
   sandboxNotice: 'Sandbox registration · Draft monthly prices in USD · Test payments only',
-  localNotice: 'Local development: this creates an account in your local database. Use fictional details. Legal documents are drafts.',
+  localNotice: 'Local development: this creates an account in your local database. Use fictional details.',
   successTitle: 'Account created',
   successMessage: 'Your account is ready. Opening account setup…',
   errors: {
     unavailable: 'We could not create your account. Check your details or try signing in if you already registered.',
+    unavailableCurrentDocuments: 'We could not create your account. Check your details, sign in if you already registered, or refresh this page to review the current documents.',
     rateLimited: 'Too many registration attempts. Wait a minute and try again.',
   },
   accountPrompt: 'Already have an account?',
@@ -20,7 +21,8 @@ export const registrationScreenData = {
   termsHref: publicSiteLinks.terms,
   privacyHref: publicSiteLinks.privacy,
   legal: {
-    notice: 'The Terms of Service and Privacy Policy are drafts for review and are not effective. Final legal documents must be approved before public registration opens.',
+    notice: 'The Terms of Service and Privacy Policy take effect December 8, 2026.',
+    currentNotice: 'Review the current Terms of Service and Privacy Policy before creating an account.',
   },
   stories: { serverError: 'Registration is temporarily unavailable. Please try again.' },
 } as const;

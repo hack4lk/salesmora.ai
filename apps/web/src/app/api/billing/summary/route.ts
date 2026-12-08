@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 const respond = (body:unknown,status=200) => NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function GET(request:Request) {
   if (!sandboxBillingEnabled()) return respond({error:'Billing is unavailable.'},503);
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   if (!session) return respond({error:'Sign in to continue.'},401);
   const workspace = billingCheckoutRequestSchema.shape.workspaceId.safeParse(new URL(request.url).searchParams.get('workspace'));
   if (!workspace.success) return respond({error:'Invalid workspace.'},400);

@@ -78,6 +78,17 @@ export const AccountOptions: Story = {play:async({canvasElement,args})=>{
   await userEvent.click(c.getByRole('button',{name:copy.signOut}));
   await expect(args.onSignOut).toHaveBeenCalledTimes(1);
 }};
+export const FeatureGuideAction: Story = {
+  args: { onFeatureGuide: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = await openNavigationIfMobile(canvasElement);
+    const account = canvas.getByRole('button', { name: new RegExp(copy.account) });
+    await userEvent.click(account);
+    await userEvent.click(canvas.getByRole('button', { name: copy.featureGuide }));
+    await expect(args.onFeatureGuide).toHaveBeenCalledTimes(1);
+    await expect(account).toHaveFocus();
+  },
+};
 export const Keyboard: Story = {play:async({canvasElement})=>{
   const c=await openNavigationIfMobile(canvasElement); const account=c.getByRole('button',{name:new RegExp(copy.account)});
   account.focus(); await userEvent.keyboard('{Enter}');

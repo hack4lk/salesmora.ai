@@ -1,12 +1,12 @@
 import { useId } from "react";
-import { workspacePlanIds, type WorkspacePlanId } from "@salesmora/contracts";
+import { paidWorkspacePlanIds, type PaidWorkspacePlanId } from "@salesmora/contracts";
 import { getWorkspacePlan } from "@salesmora/domain";
-import actions from "../site-actions.module.css";
+import { siteSeafoamAction } from "../site-action";
 import { planOverviewData as copy } from "./plan-overview.data";
 import styles from "./plan-overview.module.css";
 
 const icons = {
-  free: (
+  starter: (
     <path d="M5 19c0-7 4-12 14-14 1 9-3 15-10 15-2 0-4-1-4-1Zm0 0c3-4 6-7 10-9" />
   ),
   standard: <path d="M3 11 12 4l9 7M5 10v10h14V10M9 20v-6h6v6" />,
@@ -19,7 +19,7 @@ export interface PlanOverviewProps {
   createAccountHref: string;
 }
 
-function planHref(href: string, id: WorkspacePlanId) {
+function planHref(href: string, id: PaidWorkspacePlanId) {
   const hashIndex = href.indexOf("#");
   const hash = hashIndex === -1 ? "" : href.slice(hashIndex);
   const pathAndQuery = hashIndex === -1 ? href : href.slice(0, hashIndex);
@@ -33,7 +33,7 @@ function planHref(href: string, id: WorkspacePlanId) {
   return `${path}?${query}${hash}`;
 }
 
-type PlanCardProps = { id: WorkspacePlanId } & (
+type PlanCardProps = { id: PaidWorkspacePlanId } & (
   | { variant: "overview"; createAccountHref: string }
   | {
       variant: "selectable";
@@ -87,22 +87,17 @@ export function PlanCard(props: PlanCardProps) {
         <li>{copy.users(limits.teammates)}</li>
         <li>{copy.leads(limits.newLeadsPerMonth)}</li>
         <li>{copy.tokens(limits.aiTokensPerMonth)}</li>
+        <li>{copy.workflows(limits.workflows)}</li>
+        <li>{copy.capture(limits.publishedCaptureSources)}</li>
         <li>
-          {copy.workflows(copy.workflowLimits[id])}{" "}
-          <small>{copy.limitPlanned}</small>
-        </li>
-        <li>
-          {copy.capture(limits.publishedCaptureSources)}{" "}
-          <small>{copy.planned}</small>
-        </li>
-        <li>
-          {copy.storage(limits.storageBytes)} <small>{copy.planned}</small>
+          {copy.storage(limits.storageBytes)}{" "}
+          {props.variant === "selectable" && <small>{copy.planned}</small>}
         </li>
       </ul>
       {props.variant === "overview" && (
         <a
           href={props.createAccountHref}
-          className={`${actions.button} ${id === "standard" ? actions.primary : actions.secondary} ${styles.action}`}
+          className={`${siteSeafoamAction} ${styles.action}`}
         >
           {copy.action}
         </a>
@@ -131,7 +126,7 @@ export function PlanOverview({ createAccountHref }: PlanOverviewProps) {
           <p className={styles.description}>{copy.description}</p>
         </div>
         <div className={styles.grid}>
-          {workspacePlanIds.map((id) => (
+          {paidWorkspacePlanIds.map((id) => (
             <PlanCard
               key={id}
               id={id}

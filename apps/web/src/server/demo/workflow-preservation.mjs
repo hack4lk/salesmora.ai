@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 
 const ownerKeys = {
   'DEMO_OWNER_PASSWORD': 'main',
-  'DEMO_FREE_OWNER_PASSWORD': 'free',
+  'DEMO_STARTER_OWNER_PASSWORD': 'starter',
   'DEMO_STANDARD_OWNER_PASSWORD': 'standard',
 };
 
@@ -57,8 +57,13 @@ export async function collectDemoWorkflows(db, demoAccounts) {
   if (!workflows.length) return emptyDemoWorkflows();
 
   const accountByEmail = new Map(demoAccounts.map(account => [account.email, account]));
-  const userRows = await db('users').whereIn('email', demoAccounts.map(account => account.email)).select('id', 'email');
+  const starterOwner = accountByEmail.get('starter@demo.example.test');
+  if (starterOwner) accountByEmail.set('free@demo.example.test', starterOwner);
+  const userRows = await db('users').whereIn('email', [...accountByEmail.keys()]).select('id', 'email');
   const users = Object.fromEntries(userRows.map(user => [accountByEmail.get(user.email).key, user.id]));
+  if (Object.keys(users).length !== userRows.length) {
+    throw new Error('Both Starter demo account names exist; reset cannot safely preserve their workflows.');
+  }
   const workspaceIds = [...new Set(workflows.map(workflow => workflow.workspaceId))];
   const workspaceRows = await db('workspaces as w').join('users as u', 'u.id', 'w.ownerId')
     .whereIn('w.id', workspaceIds).select('w.id', 'w.timezone', 'u.email');
@@ -84,7 +89,7 @@ export async function collectDemoWorkflows(db, demoAccounts) {
   for (const membership of memberships) {
     const key = userKey.get(membership.userId);
     const workspaceKey = Object.keys(workspaces).find(name => workspaces[name] === membership.workspaceId);
-    const expectedWorkspace = key === 'DEMO_FREE_OWNER_PASSWORD' ? 'free' :
+    const expectedWorkspace = key === 'DEMO_STARTER_OWNER_PASSWORD' ? 'starter' :
       key === 'DEMO_STANDARD_OWNER_PASSWORD' ? 'standard' : 'main';
     if (key && workspaceKey === expectedWorkspace && membership.role === allowed.get(key)) {
       members.add(`${membership.workspaceId}:${membership.userId}`);

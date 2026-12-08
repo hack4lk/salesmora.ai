@@ -1,7 +1,7 @@
 export const homeCtaData = {
   eyebrow: 'Ready to get started?',
-  title: 'Make room for the work that matters.',
-  description: 'Bring your customer work together with SalesMora.',
+  title: 'Put your AI office teammate to work.',
+  description: 'Bring leads, jobs, and your team together with SalesMora.',
   createAccount: 'Create account',
   plans: 'Explore plans',
 } as const;

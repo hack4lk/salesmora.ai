@@ -28,6 +28,17 @@ async function fill(canvasElement: HTMLElement, overrides: Partial<{ email: stri
 }
 
 export const Default: Story = {};
+export const UpcomingDocuments: Story = {
+  args: { upcomingDocuments: { effectiveDate: 'January 15, 2027', termsHref: '#upcoming-terms', privacyHref: '#upcoming-privacy' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('region', { name: copy.upcoming.title })).toBeVisible();
+    await expect(canvas.getByText(copy.upcoming.effective('January 15, 2027'))).toBeVisible();
+    await expect(canvas.getByRole('link', { name: `${copy.upcoming.terms} ${copy.upcoming.newTab}` })).toHaveAttribute('href', '#upcoming-terms');
+    await expect(canvas.getByRole('link', { name: `${copy.upcoming.privacy} ${copy.upcoming.newTab}` })).toHaveAttribute('href', '#upcoming-privacy');
+    await expect(canvas.getByText(copy.upcoming.explanation)).toBeVisible();
+  },
+};
 export const RequiredValidation: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);

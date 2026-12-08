@@ -2,10 +2,25 @@
 
 Status: registration, embedded purchase, Billing and plan changes deployed to staging in sandbox mode. Account deletion, card updates, renewal recovery, lead/seat admission limits and complete invoice browsing were released together to staging on October 14, 2026. Live payments remain disabled. See the chronological sections below for details.
 
+## Starter update — December 8, 2026
+
+The plans offered to new customers are Starter at $4.99 USD per month,
+Standard at $29, and Premium at $49. Starter keeps the former Free
+allowances. All three plans use embedded subscription checkout after
+workspace setup. The underlying billing state for a workspace without an
+active subscription remains distinct from a paid Starter plan. Existing
+cancellation and payment-recovery access rules still apply.
+
+Configure `STRIPE_STARTER_MONTHLY_PRICE_ID` with an active $4.99 USD
+monthly recurring test price wherever sandbox billing runs. Existing
+Standard and Premium price mappings remain valid. The local demo reset now
+seeds one active workspace for each of the three paid tiers and does not
+create Stripe subscriptions for the seeded accounts.
+
 ## Confirmed decisions
 
 - Three workspace plans: Free, Standard and Premium. Subscriptions belong to a workspace, not an individual teammate.
-- USD monthly draft list prices: $0, $29 and $49. The user approved using these as design candidates; final commercial pricing is not approved.
+- USD monthly list prices: $0, $29 and $49. The user confirmed these prices for public display on December 6, 2026.
 - Owner manages payment methods, subscription changes and cancellation. Admin can view billing. Office and Field cannot access billing. Preserve locked Owner-only `billing.manage`; add a distinct `billing.read` capability for Owner/Admin.
 - The user already has a Stripe account. Use an isolated Stripe sandbox for local and staging payment tests. Live-mode activation is a separate approval.
 - Build and test locally; review related sections together and deploy approved sections, not individual fixes.
@@ -19,17 +34,17 @@ One local Storybook concept screen contains three alternative compositions, usin
 2. **Plan and account (recommended):** plan options beside the account form, with a live summary and a clear Free/paid continuation label. Prices and account fields remain visible together; mobile stacks plan selection above the form.
 3. **Guided setup:** account first, then plans and a review step, with a progress rail. Reduces the initial form's density but asks for account details before comparing plans.
 
-All concepts offer Free as a real selection, no preselected paid plan, no unsupported popularity claims and no charge on the account form. Paid payment terms are reviewed before subscribing. Prices are explicitly draft, and planned intake/campaign capabilities are marked as such.
+All concepts offer Free as a real selection, no preselected paid plan, no unsupported popularity claims and no charge on the account form. Paid payment terms are reviewed before subscribing. At the concept stage, prices were marked as draft and planned intake/campaign capabilities were labeled.
 
 The user selected **Compare first**. Paid checkout follows account creation and workspace details; Free skips payment. Extract this selected composition into production components after the remaining product decisions are reviewed. Concept-only state is not a billing contract or server entitlement source.
 
 ## Approved allowances and remaining package decisions
 
-The user approved the seats, all-new-lead counting, campaigns, AI tokens and storage allowances below during the walkthrough. Prices remain draft. AI tokens and the existing lead/teammate admission paths are enforced locally. Campaign/storage limits will be connected with their modules. Workflow limit enforcement remains planned.
+The user approved the seats, all-new-lead counting, campaigns, AI tokens and storage allowances below during the walkthrough. At that time, AI tokens and existing lead/teammate admission paths were enforced locally; campaign/storage gates and workflow limit enforcement remained planned. On December 6, 2026, the user confirmed the displayed prices and approved advertising the storage allowances without planned labels on the homepage. See the [file storage plan](file-storage-plan.md) for current quota implementation.
 
 | Allowance | Free | Standard | Premium | Measurement |
 | --- | --- | --- | --- | --- |
-| Monthly price, USD | $0 | $29 | $49 | Draft list price; final tax/price display reviewed before checkout |
+| Monthly price, USD | $0 | $29 | $49 | List price; tax/price display reviewed before checkout |
 | Users including Owner | 1 | 5 | 20 | Active memberships plus reserved pending invitations; no double-count on acceptance |
 | All new leads/month | 100 | 1,000 | 5,000 | Manual, confirmed chat, forms, campaigns, email and imports; existing leads do not count; proposals count only on successful creation |
 | Published intake campaigns | 1 | 5 | Unlimited | Concurrent published campaigns, not total campaign history |
@@ -127,7 +142,7 @@ Approved structure: add Settings → Billing as a subpage and left-menu child, k
 Page sections:
 
 - Current plan, subscription state, monthly price/currency, next charge and scheduled change/cancellation.
-- Usage cards for AI tokens and implemented meters, with clear reset dates. Explain planned limits separately; do not display invented live campaign/storage usage.
+- Usage cards for AI tokens and implemented meters, with clear reset dates. Explain planned limits separately; do not display invented live campaign usage.
 - Plan comparison and upgrade/downgrade preview, including effective date and any quoted charge/proration, available only to Owner.
 - Payment method summary and billing details; Owner will use embedded Stripe SDK controls to manage them. Admin sees read-only information and a clear Owner-management note.
 - Paginated invoice/charge history with date, amount/currency, status, refund/payment details when applicable, and scoped hosted invoice/PDF links.
@@ -171,7 +186,7 @@ Billing design approved after matching the payment-failure and scheduled-cancell
 
 ## Integration foundation — October 13, 2026
 
-Account design approved. Added typed workspace plan IDs/strict selection-intent contract and a frozen shared versioned plan catalog with the approved allowances. Prices remain draft/sandbox-only. Added UTC month boundaries and allowance arithmetic preserving consumption on upgrades/downgrades. These helpers do not grant access or replace current enforcement.
+Account design approved. Added typed workspace plan IDs/strict selection-intent contract and a frozen shared versioned plan catalog with the approved allowances. At this stage prices were draft and payments were sandbox-only. Added UTC month boundaries and allowance arithmetic preserving consumption on upgrades/downgrades. These helpers do not grant access or replace current enforcement.
 
 Extracted the approved Compare first layout into Auth/RegistrationPlanScreen, deriving numerical values from the shared catalog, reusing existing validated account fields and retaining draft legal disclosures. Submission callbacks include selected plan intent. No public signup route change yet: durable onboarding intent, billing persistence and verified Checkout fulfillment must be connected together before routing real users through paid selection.
 
@@ -202,7 +217,7 @@ Replaced offsite hosted Checkout with Stripe Embedded Checkout on the payment ro
 
 ## Connected Billing view — local section (October 13)
 
-User confirmed that **all billing management stays inside SalesMora**. Connected Settings → Billing and its left submenu to an authoritative read adapter. The screen shows the effective plan, UTC reset, real teammate reservations/new lead/AI ledger totals, safe Stripe payment summary, and the 12 most recent invoice totals/statuses/line items. Invoice details open inline; no hosted portal or invoice redirects. Stripe failure shows an explicit unavailable state, never fictional card/invoice data. Campaign/storage usage stays unreported until real counters exist.
+User confirmed that **all billing management stays inside SalesMora**. Connected Settings → Billing and its left submenu to an authoritative read adapter. The screen shows the effective plan, UTC reset, real teammate reservations/new lead/AI ledger totals, safe Stripe payment summary, and the 12 most recent invoice totals/statuses/line items. Invoice details open inline; no hosted portal or invoice redirects. Stripe failure shows an explicit unavailable state, never fictional card/invoice data. Campaign usage remains unreported. Storage usage now comes from file and thumbnail records; see [file-storage-plan.md](file-storage-plan.md).
 
 Added configurable Owner/Admin `billing.read` with an additive local migration that audits policy revisions and preserves existing grants. Historical defaults-v1.json and applied migrations remain unchanged. New workspace initialization explicitly seeds the new read grants. Locked Owner-only `billing.manage` remains separate and gives Owner a read fallback. Route/API authorization runs before protected data/provider reads under the shared workspace lock; revocation and other-workspace access fail closed. Secrets/customer IDs are excluded from the strict browser DTO.
 

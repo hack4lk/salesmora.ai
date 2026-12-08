@@ -78,8 +78,9 @@ export async function createWorkspace(userId: string, input: WorkspaceInput) {
       )
     )
       throw new Error("Owner cannot be invited.");
-    const plan = workspacePlanIdSchema.parse(user.registrationPlan ?? "free");
     const billingEnabled = sandboxBillingEnabled();
+    const selectedPlan = workspacePlanIdSchema.parse(user.registrationPlan ?? "free");
+    const plan = billingEnabled && selectedPlan === "free" ? "starter" : selectedPlan;
     if (
       billingEnabled &&
       input.team.invitations.length + 1 >
@@ -125,11 +126,9 @@ export async function createWorkspace(userId: string, input: WorkspaceInput) {
         workspaceId: id,
         catalogVersion: workspacePlanCatalogVersion,
         intendedPlan: plan,
-        pendingInvitations: JSON.stringify(
-          plan === "free" ? [] : input.team.invitations,
-        ),
+        pendingInvitations: JSON.stringify(input.team.invitations),
       });
-    if ((!billingEnabled || plan === "free") && input.team.invitations.length)
+    if (!billingEnabled && input.team.invitations.length)
       await trx("workspaceInvitations").insert(
         input.team.invitations.map((invite) => ({
           ...invite,

@@ -63,7 +63,7 @@ export function workerConfiguration(): WorkerConfiguration {
   if ((!isTest && (process.env.ADMIN_WORKSPACE_EXPORTS_ENABLED === 'true' ||
       process.env.WORKER_TASKS === 'gmail' || process.env.SLACK_INTEGRATION_ENABLED === 'true' ||
       process.env.MAILCHIMP_ENROLLMENT_ENABLED === 'true' || process.env.CONSTANT_CONTACT_ENROLLMENT_ENABLED === 'true' ||
-      process.env.SQUARE_CHECKOUT_ENABLED === 'true')) || process.env.WORKER_TASKS === 'invoice') {
+      process.env.SQUARE_CHECKOUT_ENABLED === 'true' || process.env.LEGAL_NOTICE_DELIVERY_ENABLED === 'true')) || process.env.WORKER_TASKS === 'invoice') {
     const workerPassword = process.env.DB_WORKER_PASSWORD;
     if (!workerPassword) throw Error('DB_WORKER_PASSWORD is required for this local worker task.');
     const workerURL = new URL(databaseURL);

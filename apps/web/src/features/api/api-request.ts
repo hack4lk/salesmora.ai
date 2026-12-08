@@ -1,3 +1,5 @@
+import { legalGateExempt } from '../../server/auth/legal-gate-paths';
+
 export class ApiRequestError extends Error {
   constructor(
     message: string,
@@ -73,6 +75,11 @@ export async function apiRequest<T>(path: string, options: ApiRequestOptions<T>)
     throw new ApiContractError(options.failureMessage, error);
   }
   if (!response.ok) {
+    if (response.status === 428 && typeof raw === 'object' && raw !== null &&
+      'code' in raw && raw.code === 'legal_acceptance_required' && typeof window !== 'undefined' &&
+      !legalGateExempt(window.location.pathname, 'GET')) {
+      window.location.assign('/legal-acceptance');
+    }
     const message = typeof raw === 'object' && raw !== null && 'error' in raw && typeof raw.error === 'string'
       ? raw.error : options.failureMessage;
     throw new ApiRequestError(message, response.status, raw);

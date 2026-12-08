@@ -38,7 +38,7 @@ try {
     DEMO_ADMIN_PASSWORD: 'admin-test-password',
     DEMO_OFFICE_PASSWORD: 'office-test-password',
     DEMO_FIELD_PASSWORD: 'field-test-password',
-    DEMO_FREE_OWNER_PASSWORD: 'free-test-password',
+    DEMO_STARTER_OWNER_PASSWORD: 'free-test-password',
     DEMO_STANDARD_OWNER_PASSWORD: 'standard-test-password',
   };
   const now = new Date('2025-12-31T12:00:00Z');
@@ -62,7 +62,7 @@ try {
     assert.equal(effectiveWorkspacePlan(row, null, now).plan, row.plan);
     assert.ok(await db('workspacePolicies').where({ workspaceId: row.workspaceId }).first());
   }
-  assert.equal((await db('workspaceMemberships').where({ workspaceId: seeded.workspaces.free })).length, 1);
+  assert.equal((await db('workspaceMemberships').where({ workspaceId: seeded.workspaces.starter })).length, 1);
   assert.equal((await db('workspaceMemberships').where({ workspaceId: seeded.workspaces.standard })).length, 1);
   for (const [table, expected] of [['customers', 16], ['leads', 25], ['jobs', 16], ['workOrders', 16],
     ['calendarVisits', 16], ['estimates', 16], ['estimate_decisions', 6], ['materialCatalog', 9]] as const) {

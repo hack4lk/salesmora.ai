@@ -1,11 +1,13 @@
 'use client';
 import { useState } from 'react';
 import { FormFeedback } from '@salesmora/ui';
+import type { RegistrationDocuments } from '@salesmora/contracts';
 import type { InvitationView } from '../../../server/invitations/store';
 import { InvitationAcceptance, type InvitationAcceptanceResult } from './invitation-acceptance';
-import type { RegistrationSubmission } from '../registration-form/registration-form';
+import type { RegistrationSubmission, UpcomingRegistrationDocuments } from '../registration-form/registration-form';
 import { invitationAcceptanceData as copy } from './invitation-acceptance.data';
-export function InvitationAcceptanceRoute({ view,token,currentEmail }: {view:InvitationView;token?:string;currentEmail?:string}) {
+import { queueAnalyticsEvent } from '../../analytics/analytics-events';
+export function InvitationAcceptanceRoute({ view,token,currentEmail,documents,upcomingDocuments }: {view:InvitationView;token?:string;currentEmail?:string;documents?:RegistrationDocuments | null;upcomingDocuments?:UpcomingRegistrationDocuments}) {
   const [navigationPending,setNavigationPending] = useState(false);
   const [navigationError,setNavigationError] = useState(false);
   const [workspaceId,setWorkspaceId] = useState('workspaceId' in view?view.workspaceId:undefined);
@@ -21,8 +23,9 @@ export function InvitationAcceptanceRoute({ view,token,currentEmail }: {view:Inv
   }
   async function createAccount(values: RegistrationSubmission) {
     if (!('invitation' in view) || view.availability !== 'ready' || !token) return {ok:false as const,message:copy.accountError};
-    const response = await fetch('/api/auth/sign-up/email',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...values,email:view.invitation.email})});
-    if (!response.ok) return {ok:false as const,message:copy.accountError};
+    const response = await fetch('/api/auth/sign-up/email',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({...values,email:view.invitation.email,...(documents ? { documents } : {})})});
+    if (!response.ok) return {ok:false as const,message:documents ? copy.accountDocumentsError : copy.accountError};
+    queueAnalyticsEvent('sign_up');
     // Re-resolve the invitation and matching session before explicit membership acceptance.
     window.location.reload();
     return {ok:true as const};
@@ -41,7 +44,7 @@ export function InvitationAcceptanceRoute({ view,token,currentEmail }: {view:Inv
       window.location.assign(path);
     } catch { setNavigationError(true); }
   }
-  const actions = {currentEmail,disabled:navigationPending,onAccept:accept,onCreateAccount:createAccount,onSignIn:()=>{void authenticate();},onSwitchAccount:()=>{void authenticate(true);},onContinue:()=>{void continueTo(`/home?workspace=${encodeURIComponent(workspaceId??'')}`);}};
+  const actions = {currentEmail,documents,upcomingDocuments,disabled:navigationPending,onAccept:accept,onCreateAccount:createAccount,onSignIn:()=>{void authenticate();},onSwitchAccount:()=>{void authenticate(true);},onContinue:()=>{void continueTo(`/home?workspace=${encodeURIComponent(workspaceId??'')}`);}};
   return <div className="grid min-w-0 gap-6">
     {navigationError && <FormFeedback kind="error" title={copy.page.authErrorTitle} message={copy.page.authError} />}
     {'invitation' in view?<InvitationAcceptance {...actions} invitation={view.invitation} availability={view.availability}/>:<InvitationAcceptance {...actions} availability={view.availability}/>}

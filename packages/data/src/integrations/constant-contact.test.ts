@@ -4,7 +4,7 @@ import { constantContactCallbackPath, constantContactConfig, enrollNewConstantCo
   refreshConstantContactToken, sealConstantContactCredential } from './constant-contact';
 
 const settings = {
-  CONSTANT_CONTACT_ENABLED: 'true', CONSTANT_CONTACT_CLIENT_ID: 'fictional-id', CONSTANT_CONTACT_CLIENT_SECRET: 'fictional-secret',
+  CONSTANT_CONTACT_CLIENT_ID: 'fictional-id', CONSTANT_CONTACT_CLIENT_SECRET: 'fictional-secret',
   CONSTANT_CONTACT_ENCRYPTION_KEY: Buffer.alloc(32, 4).toString('base64'), BETTER_AUTH_URL: 'http://127.0.0.1:3000',
 };
 const config = constantContactConfig(settings)!;
@@ -17,6 +17,7 @@ describe('Constant Contact setup', () => {
   it('binds authorization to the session and protects credentials by workspace', () => {
     expect(constantContactConfig({ ...settings, NODE_ENV: 'production' })).toBeNull();
     expect(constantContactConfig({ ...settings, CONSTANT_CONTACT_ENCRYPTION_KEY: 'invalid' })).toBeNull();
+    expect(constantContactConfig({ ...settings, CONSTANT_CONTACT_CLIENT_SECRET: undefined })).toBeNull();
     const attempt = newConstantContactAttempt(config, workspaceId, 'fixture-session', null);
     const url = new URL(attempt.url), state = url.searchParams.get('state')!;
     expect(url.origin).toBe('https://authz.constantcontact.com');

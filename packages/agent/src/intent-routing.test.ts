@@ -27,6 +27,10 @@ describe('intent routing boundaries', () => {
     expect(selectIntentTools([...implementedTools], { certain: false, domains: ['help'], intent: 'mixed' }).tools)
       .toEqual(implementedTools);
   });
+  it('retains only help for an integration question classified as help', () => {
+    expect(selectIntentTools(implementedTools, { certain: true, domains: ['help'], intent: 'read' }))
+      .toEqual({ tools: ['search_help'], reason: 'routed' });
+  });
   it('keeps the latest user request intact and marks bounded context as truncated', () => {
     const messages = [
       { role: 'user' as const, text: 'Old irrelevant turn' },

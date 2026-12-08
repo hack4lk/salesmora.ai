@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 export const adminWorkspaceStatusSchema = z.enum(['active', 'past_due', 'suspended', 'deleting']);
-export const adminWorkspacePlanSchema = z.enum(['free', 'standard', 'premium']);
+export const adminWorkspacePlanSchema = z.enum(['free', 'starter', 'standard', 'premium']);
 export type AdminWorkspaceStatus = z.infer<typeof adminWorkspaceStatusSchema>;
 export type AdminWorkspacePlan = z.infer<typeof adminWorkspacePlanSchema>;
 

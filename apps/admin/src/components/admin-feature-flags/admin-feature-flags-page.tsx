@@ -105,8 +105,8 @@ export function AdminFeatureFlagsPage({ flags }: { flags: AdminFeatureFlagRespon
   function buildTarget(): AdminFeatureFlagTarget {
     if (targetType === 'global') return { type: 'global' };
     if (targetType === 'plan') {
-      if (!['free', 'standard', 'premium'].includes(targetId)) throw new FeatureFlagsRequestError('Choose Free, Standard, or Premium.', 400);
-      return { type: 'plan', planId: targetId as 'free' | 'standard' | 'premium' };
+      if (!['free', 'starter', 'standard', 'premium'].includes(targetId)) throw new FeatureFlagsRequestError('Choose a subscription tier.', 400);
+      return { type: 'plan', planId: targetId as 'free' | 'starter' | 'standard' | 'premium' };
     }
     return { type: 'workspace', workspaceId: targetId.trim() };
   }
@@ -235,7 +235,8 @@ export function AdminFeatureFlagsPage({ flags }: { flags: AdminFeatureFlagRespon
                   {targetType === 'plan' ? (
                     <select aria-label="Plan" value={targetId} onChange={event => setTargetId(event.target.value)}>
                       <option value="">Choose a plan</option>
-                      <option value="free">Free</option>
+                      <option value="starter">Starter</option>
+                      <option value="free">No subscription</option>
                       <option value="standard">Standard</option>
                       <option value="premium">Premium</option>
                     </select>

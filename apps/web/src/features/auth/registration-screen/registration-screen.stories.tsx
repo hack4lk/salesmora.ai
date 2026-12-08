@@ -37,6 +37,23 @@ export const Default: Story = {
   },
 };
 export const Mobile: Story = { globals: { viewport: { value: 'phone', isRotated: false } } };
+export const CurrentArchivedDocuments: Story = {
+  args: { documents: { termsDocumentId: '00000000-0000-4000-8000-000000000001', privacyDocumentId: '00000000-0000-4000-8000-000000000002' } },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(copy.legal.currentNotice)).toBeVisible();
+    await expect(canvas.getByRole('link', { name: /Terms of Service.*opens in a new tab/ })).toHaveAttribute('href', `/legal-documents/${args.documents?.termsDocumentId}`);
+    await expect(canvas.getByRole('link', { name: /Privacy Policy.*opens in a new tab/ })).toHaveAttribute('href', `/legal-documents/${args.documents?.privacyDocumentId}`);
+  },
+};
+export const UpcomingDocuments: Story = {
+  args: { upcomingDocuments: { effectiveDate: 'January 15, 2027, 12:00 PM UTC', termsHref: '#published-terms' } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('region', { name: formCopy.upcoming.title })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: /Preview upcoming Terms/ })).toHaveAttribute('href', '#published-terms');
+  },
+};
 export const Validation: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);

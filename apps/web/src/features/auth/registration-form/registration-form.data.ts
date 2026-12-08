@@ -17,6 +17,14 @@ export const registrationFormData = {
   },
   successTitle: 'Account created',
   success: 'Your account is ready. Continue to set up your workspace.',
+  upcoming: {
+    title: 'Upcoming document changes',
+    effective: (date: string) => `Updated documents are scheduled to take effect no earlier than ${date}; the date may be delayed.`,
+    terms: 'Preview upcoming Terms',
+    privacy: 'Preview upcoming Privacy Policy',
+    newTab: '(opens in a new tab)',
+    explanation: 'You agree to the current Terms and acknowledge the current Privacy Policy when you create your account. We will ask you to review the updated documents when they take effect.',
+  },
   stories: {
     preview: 'UI preview only. Submissions and document links are mocked; no accounts are created.',
     name: 'Alex Rivera', email: 'alex@example.com', password: 'Fictional-demo-42!',

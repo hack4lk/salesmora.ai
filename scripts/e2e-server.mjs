@@ -17,9 +17,10 @@ const bufferControl = process.env.SALESMORA_PROXY_TEST === '1' ? startBufferCont
 const appURL = process.env.TEST_APP_DATABASE_URL || testURL;
 if (!new URL(appURL).pathname.endsWith('_test')) throw new Error('TEST_APP_DATABASE_URL must use the _test database.');
 const appEnv = { ...process.env, DATABASE_URL: appURL, BETTER_AUTH_URL: process.env.SALESMORA_PROXY_TEST === '1' ? 'http://127.0.0.1:3003' : origin.origin, SALESMORA_TEST_SERVER: '1', BILLING_SANDBOX_ENABLED: process.env.SALESMORA_BILLING_TEST === '1' ? 'true' : 'false', CHAT_TEST_PROVIDER: liveEval ? '' : 'fixture', CHAT_ENABLED: liveEval ? 'true' : 'false', CHAT_MODEL: 'gpt-6-luna' };
+appEnv.FEATURE_GUIDE_AUTO_OPEN = process.env.SALESMORA_E2E_FEATURE_GUIDE === '1' ? 'true' : 'false';
 const nodeOptions = [];
 if (process.env.SALESMORA_CONSTANT_CONTACT_TEST === '1') {
-  Object.assign(appEnv, { CONSTANT_CONTACT_ENABLED: 'true', CONSTANT_CONTACT_CLIENT_ID: 'constant-contact-fixture',
+  Object.assign(appEnv, { CONSTANT_CONTACT_CLIENT_ID: 'constant-contact-fixture',
     CONSTANT_CONTACT_CLIENT_SECRET: 'fixture-secret', CONSTANT_CONTACT_ENCRYPTION_KEY: Buffer.alloc(32, 5).toString('base64') });
   nodeOptions.push('--import', fileURLToPath(new URL('../apps/web/e2e/helpers/constant-contact-provider.mjs', import.meta.url)));
 }

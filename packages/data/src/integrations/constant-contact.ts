@@ -18,7 +18,6 @@ export type ConstantContactCredential = z.infer<typeof credentialSchema>;
 export type ConstantContactConfig = { origin: string; clientId: string; clientSecret: string; key: Buffer };
 
 export function constantContactConfig(env: NodeJS.ProcessEnv): ConstantContactConfig | null {
-  if (env.CONSTANT_CONTACT_ENABLED !== 'true') return null;
   const origin = URL.parse(env.BETTER_AUTH_URL ?? '');
   const local = origin?.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(origin.hostname) && env.NODE_ENV !== 'production';
   const clientId = env.CONSTANT_CONTACT_CLIENT_ID ?? '', clientSecret = env.CONSTANT_CONTACT_CLIENT_SECRET ?? '';

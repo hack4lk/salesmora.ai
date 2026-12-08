@@ -12,7 +12,7 @@ export const workspaceNavigationData = {
   estimateSettings: 'Estimates', leadSettings: 'Lead settings',
   workspace: 'Workspace', manage: 'Manage',
   unavailable: 'Coming soon', signingOut: 'Signing out…',
-  account: 'Account options', accountSettings: 'Account settings', signOut: 'Sign out',
+  account: 'Account options', accountSettings: 'Account settings', featureGuide: 'Feature guide', signOut: 'Sign out',
   roles: { owner: 'Owner', admin: 'Admin', office: 'Office', field: 'Field' },
   items: [
     { id: 'home', label: 'Home', href: '/home', management: false },

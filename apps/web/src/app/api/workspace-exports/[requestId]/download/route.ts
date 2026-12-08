@@ -26,7 +26,7 @@ export async function GET(
   if (request.nextUrl.searchParams.size) {
     return NextResponse.json({ error: 'Invalid workspace export request.' }, { status: 400, headers: responseHeaders });
   }
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   if (!session) {
     return NextResponse.json({ error: 'Sign in to your SalesMora.ai account to download this export.' }, {
       status: 401,

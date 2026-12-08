@@ -30,7 +30,16 @@ export const ADMIN_IDENTITY_TABLES = [
 
 const MIGRATION_TABLES = ['knex_migrations', 'knex_migrations_lock'];
 // Tables holding credentials or tokens that the admin app must never read (§5.2).
-const RESTRICTED_RUNTIME_GRANTS: Record<string, { web: string; worker: string | null }> = {
+const RESTRICTED_RUNTIME_GRANTS: Record<string, { web: string | null; worker: string | null }> = {
+  legalDocumentVersions: { web: 'SELECT', worker: null },
+  legalAcceptanceEvents: { web: null, worker: null },
+  legalAccountDeletions: { web: null, worker: null },
+  legalGateSettings: { web: null, worker: null },
+  legalDocumentChanges: { web: null, worker: null },
+  legalChangeRecipients: { web: null, worker: null },
+  legalChangePublications: { web: null, worker: null },
+  legalPublicationConfirmations: { web: null, worker: null },
+  legalNoticeCorrections: { web: null, worker: null },
   customerEmailMarketingConsents: { web: 'SELECT, INSERT, UPDATE', worker: 'SELECT' },
   workspaceMailchimpConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: 'SELECT' },
   workspaceConstantContactConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: 'SELECT, UPDATE' },
@@ -134,6 +143,44 @@ async function existingTables(db: Knex, schema: string, names: string[]) {
   return rows.map(row => row.tablename);
 }
 
+export async function grantLegalNoticeWorker(db: Knex) {
+  const schema = await targetSchema(db);
+  if (!(await existingRoles(db)).has(RUNTIME_LOGIN_ROLES.worker)) return;
+  const { rows: [{ ready }] } = await db.raw<{ rows: { ready: boolean }[] }>(
+    'SELECT to_regprocedure(?) IS NOT NULL AND to_regprocedure(?) IS NOT NULL AS ready',
+    [`${schema}.legal_notice_lock_change(uuid)`, `${schema}.legal_notice_lock_user(uuid)`],
+  );
+  if (!ready) return;
+  const role = RUNTIME_LOGIN_ROLES.worker;
+  const grants = [
+    { table: 'legalChangeRecipients', privilege: 'SELECT', columns: [
+      'changeId', 'userId', 'deliveryId', 'deliveryStatus', 'deliveryAttempts', 'nextDeliveryAt',
+      'firstDeliveryAttemptAt', 'deliveryEmail', 'deliveryMessage', 'providerAcceptedAt', 'providerMessageId', 'deliveryIssue',
+    ] },
+    { table: 'legalChangeRecipients', privilege: 'UPDATE', columns: [
+      'deliveryStatus', 'deliveryAttempts', 'nextDeliveryAt', 'firstDeliveryAttemptAt', 'deliveryEmail',
+      'deliveryMessage', 'providerAcceptedAt', 'providerMessageId', 'deliveryIssue',
+    ] },
+    { table: 'legalDocumentChanges', privilege: 'SELECT', columns: [
+      'id', 'status', 'mode', 'termsDocumentId', 'privacyDocumentId', 'previousTermsDocumentId',
+      'previousPrivacyDocumentId', 'effectiveAt',
+    ] },
+    { table: 'legalChangePublications', privilege: 'SELECT', columns: ['changeId'] },
+  ];
+  for (const { table, privilege, columns } of grants) {
+    await db.raw(`GRANT ${privilege} (${columns.map(() => '??').join(', ')}) ON ?? TO ??`,
+      [...columns, `${schema}.${table}`, role]);
+  }
+  for (const name of ['legal_notice_lock_change', 'legal_notice_lock_user']) {
+    await db.raw('GRANT EXECUTE ON FUNCTION ??(uuid) TO ??', [`${schema}.${name}`, role]);
+  }
+  const { rows: [{ activationPresent }] } = await db.raw<{ rows: { activationPresent: boolean }[] }>(
+    'SELECT to_regprocedure(?) IS NOT NULL AS "activationPresent"', [`${schema}.activate_due_legal_change(text)`],
+  );
+  if (activationPresent) await db.raw('GRANT EXECUTE ON FUNCTION ??(text) TO ??',
+    [`${schema}.activate_due_legal_change`, role]);
+}
+
 /**
  * Grants least-privilege access to the application schema (public). Idempotent, and it skips roles
  * that have not been provisioned yet (`pnpm db:roles`), so deployments without the
@@ -167,6 +214,9 @@ async function applyRuntimeGrantsInTransaction(db: Knex) {
       if (await existingColumns(db, schema, 'users', mutableUserColumns)) {
         await db.raw(`GRANT UPDATE (${mutableUserColumns.map(() => '??').join(', ')}) ON ?? TO ??`,
           [...mutableUserColumns, 'users', RUNTIME_GROUP]);
+      }
+      if (roles.has(RUNTIME_LOGIN_ROLES.web) && await existingColumns(db, schema, 'users', ['featureGuideSeen'])) {
+        await db.raw('GRANT UPDATE (??) ON ?? TO ??', ['featureGuideSeen', `${schema}.users`, RUNTIME_LOGIN_ROLES.web]);
       }
     }
     if ((await existingTables(db, schema, ['workspaceAITokenBudgets'])).length) {
@@ -232,6 +282,16 @@ async function applyRuntimeGrantsInTransaction(db: Knex) {
         await db.raw('GRANT SELECT (??, ??, ??) ON ?? TO ??',
           ['id', 'workspaceId', 'invoiceId', table, RUNTIME_LOGIN_ROLES.worker]);
       }
+      if (roles.has(RUNTIME_LOGIN_ROLES.web)) {
+        for (const [name, types] of [['legal_gate_status', 'text'], ['record_legal_acceptance', 'text,uuid,uuid'],
+          ['legal_public_change', 'uuid']] as const) {
+          const { rows: [{ present }] } = await db.raw<{ rows: { present: boolean }[] }>(
+            'SELECT to_regprocedure(?) IS NOT NULL AS present', [`${schema}.${name}(${types})`],
+          );
+          if (present) await db.raw(`GRANT EXECUTE ON FUNCTION ??(${types}) TO ??`,
+            [`${schema}.${name}`, RUNTIME_LOGIN_ROLES.web]);
+        }
+      }
     }
     if (roles.has(RUNTIME_LOGIN_ROLES.web)) {
       await db.raw('GRANT SELECT, INSERT ON ?? TO ??', [table, RUNTIME_LOGIN_ROLES.web]);
@@ -242,6 +302,14 @@ async function applyRuntimeGrantsInTransaction(db: Knex) {
     await db.raw('REVOKE ALL ON ?? FROM PUBLIC', [table]);
     for (const role of [RUNTIME_GROUP, ...Object.values(RUNTIME_LOGIN_ROLES)].filter(name => roles.has(name))) {
       await db.raw('REVOKE ALL ON ?? FROM ??', [table, role]);
+    }
+    await grantLegalNoticeWorker(db);
+    if (roles.has(RUNTIME_LOGIN_ROLES.worker)) {
+      const { rows: [{ present }] } = await db.raw<{ rows: { present: boolean }[] }>(
+        'SELECT to_regprocedure(?) IS NOT NULL AS present', [`${schema}.purge_expired_legal_evidence()`],
+      );
+      if (present) await db.raw('GRANT EXECUTE ON FUNCTION ??() TO ??',
+        [`${schema}.purge_expired_legal_evidence`, RUNTIME_LOGIN_ROLES.worker]);
     }
     for (const runtime of ['web', 'worker'] as const) {
       const privileges = RESTRICTED_RUNTIME_GRANTS[table][runtime], role = RUNTIME_LOGIN_ROLES[runtime];
@@ -256,6 +324,38 @@ async function applyRuntimeGrantsInTransaction(db: Knex) {
   if (roles.has(ADMIN_APP_ROLE)) {
     // Read-only, except for the narrow writes in ADMIN_WRITES.
     await db.raw('GRANT USAGE ON SCHEMA ?? TO ??', [schema, ADMIN_APP_ROLE]);
+    const { rows: [{ present }] } = await db.raw<{ rows: { present: boolean }[] }>(
+      'SELECT to_regprocedure(?) IS NOT NULL AS present', [`${schema}.confirm_legal_publication(text,text)`],
+    );
+    if (present) await db.raw('GRANT EXECUTE ON FUNCTION ??(text, text) TO ??',
+      [`${schema}.confirm_legal_publication`, ADMIN_APP_ROLE]);
+    const { rows: [{ cancellationPresent }] } = await db.raw<{ rows: { cancellationPresent: boolean }[] }>(
+      'SELECT to_regprocedure(?) IS NOT NULL AS "cancellationPresent"', [`${schema}.cancel_legal_change(text,text)`],
+    );
+    if (cancellationPresent) await db.raw('GRANT EXECUTE ON FUNCTION ??(text, text) TO ??',
+      [`${schema}.cancel_legal_change`, ADMIN_APP_ROLE]);
+    const { rows: [{ schedulingPresent }] } = await db.raw<{ rows: { schedulingPresent: boolean }[] }>(
+      'SELECT to_regprocedure(?) IS NOT NULL AS "schedulingPresent"', [`${schema}.schedule_legal_change(text,text)`],
+    );
+    if (schedulingPresent) await db.raw('GRANT EXECUTE ON FUNCTION ??(text, text) TO ??',
+      [`${schema}.schedule_legal_change`, ADMIN_APP_ROLE]);
+    for (const [name, signature, argumentsSql] of [
+      ['legal_notice_correction_review', 'uuid', '(uuid)'],
+      ['correct_legal_notice', 'text,text', '(text, text)'],
+      ['admin_legal_changes', 'text', '(text)'],
+      ['admin_legal_document', 'uuid', '(uuid)'],
+    ] as const) {
+      const { rows: [{ available }] } = await db.raw<{ rows: { available: boolean }[] }>(
+        'SELECT to_regprocedure(?) IS NOT NULL AS available', [`${schema}.${name}(${signature})`],
+      );
+      if (available) await db.raw(`GRANT EXECUTE ON FUNCTION ??${argumentsSql} TO ??`,
+        [`${schema}.${name}`, ADMIN_APP_ROLE]);
+    }
+    const { rows: [{ publicChangePresent }] } = await db.raw<{ rows: { publicChangePresent: boolean }[] }>(
+      'SELECT to_regprocedure(?) IS NOT NULL AS "publicChangePresent"', [`${schema}.legal_public_change(uuid)`],
+    );
+    if (present && publicChangePresent) await db.raw('GRANT EXECUTE ON FUNCTION ??(uuid) TO ??',
+      [`${schema}.legal_public_change`, ADMIN_APP_ROLE]);
     await db.raw('GRANT SELECT ON ALL TABLES IN SCHEMA ?? TO ??', [schema, ADMIN_APP_ROLE]);
     await db.raw('ALTER DEFAULT PRIVILEGES IN SCHEMA ?? GRANT SELECT ON TABLES TO ??', [schema, ADMIN_APP_ROLE]);
     for (const table of [...migrationTables, ...await existingTables(db, schema, ADMIN_HIDDEN_TABLES)]) {

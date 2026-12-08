@@ -1,7 +1,7 @@
 export const planChangeData={
- cancelTitle:'Cancel subscription',cancelDescription:'Cancel your monthly renewal at the end of the current paid period. Review the effective date before confirming.',cancelConfirm:'Confirm cancellation',cancelClose:'Close cancellation',cancelBack:'Keep subscription',cancelLoading:'Preparing cancellation details…',cancelScheduled:'Cancellation scheduled',cancelNote:'Paid access continues until this date. Your workspace moves to Free afterward, and existing data stays preserved.',undoComplete:'Your scheduled change has been removed.',
+ cancelTitle:'Cancel subscription',cancelDescription:'Cancel your monthly renewal at the end of the current paid period. Review the effective date before confirming.',cancelConfirm:'Confirm cancellation',cancelClose:'Close cancellation',cancelBack:'Keep subscription',cancelLoading:'Preparing cancellation details…',cancelScheduled:'Cancellation scheduled',cancelNote:'Paid access continues until this date. Your subscription ends afterward and your workspace data stays saved.',undoComplete:'Your scheduled change has been removed.',
  title:'Change workspace plan',description:'Choose the plan that fits your workspace. Review the amount and effective date before confirming.',
- names:{free:'Free',standard:'Standard',premium:'Premium'},current:'Current plan',select:'Review plan',close:'Close plan selection',
+ names:{free:'No subscription',starter:'Starter',standard:'Standard',premium:'Premium'},current:'Current plan',select:'Review plan',close:'Close plan selection',
  seats:'Teammates',leads:'New leads / month',tokens:'AI tokens / month',storage:'Storage allowance',campaigns:'Published campaigns',unlimited:'Unlimited',
  monthly:'/ month · USD',review:'Review your change',due:'Due today',effective:'Effective date',renewal:'Your renewal date stays the same.',
  noRollover:'Usage already consumed this calendar month stays counted. Unused tokens do not carry over or stack when changing plans.',

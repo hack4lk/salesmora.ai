@@ -21,7 +21,7 @@ export interface RegistrationPricingConceptProps {
 /** Local design workbench only. The live registration route is unchanged. */
 export function RegistrationPricingConcept({
   variant,
-  initialPlan = "free",
+  initialPlan = "starter",
   onSubmit,
   onPlanChange,
 }: RegistrationPricingConceptProps) {
@@ -32,7 +32,6 @@ export function RegistrationPricingConcept({
   );
   const [complete, setComplete] = useState(false);
   const plan = copy.plans.find((item) => item.id === selected)!;
-  const paid = selected !== "free";
   const button =
     "seafoam-action cursor-pointer rounded-xl px-6 py-3 text-sm font-semibold hover:bg-none hover:bg-seafoam-dark focus-visible:focus-ring";
   const secondary =
@@ -163,15 +162,13 @@ export function RegistrationPricingConcept({
           submitLabel={
             variant === "guided"
               ? copy.accountNext
-              : paid
-                ? copy.createPaid
-                : copy.createFree
+              : copy.createPaid
           }
           successTitle={copy.successTitle}
           successMessage={copy.success}
         />
         <p className="mt-4 text-sm leading-relaxed text-muted">
-          {paid ? copy.payment : copy.freePayment}
+          {copy.payment}
         </p>
       </section>
     );
@@ -235,7 +232,7 @@ export function RegistrationPricingConcept({
                 {options()}
                 <div className="mt-8 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-paper p-6">
                   <p className="text-sm text-muted">
-                    {paid ? copy.payment : copy.freePayment}
+                    {copy.payment}
                   </p>
                   <button
                     type="button"
@@ -309,7 +306,7 @@ export function RegistrationPricingConcept({
                     ))}
                   </ul>
                   <p className="mb-6 text-sm text-muted">
-                    {paid ? copy.payment : copy.freePayment}
+                    {copy.payment}
                   </p>
                   <button
                     type="button"

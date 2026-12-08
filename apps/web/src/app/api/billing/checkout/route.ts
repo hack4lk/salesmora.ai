@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { billingCheckoutRequestSchema } from '@salesmora/contracts';
-import { sandboxBillingEnabled, BillingAccessError, createWorkspaceCheckout, continueWorkspaceFree, reconcileWorkspaceSubscription, billingOnboarding } from '@salesmora/data';
+import { sandboxBillingEnabled, BillingAccessError, createWorkspaceCheckout, reconcileWorkspaceSubscription, billingOnboarding } from '@salesmora/data';
 import { getSession } from '../../../../server/auth/session';
 import { database } from '../../../../server/workspaces/store';
 import { safelyDeliverOwnerInvitations } from '../../../../server/invitations/store';
@@ -23,8 +23,7 @@ export async function POST(request: Request) {
     const rate = await db('rateLimits').insert({id:randomUUID(),key:`billing:${session.user.id}`,count:1,lastRequest:now}).onConflict('key').merge({count:db.raw('CASE WHEN \"rateLimits\".\"lastRequest\" < ? THEN 1 ELSE \"rateLimits\".count + 1 END',[now-60000]),lastRequest:db.raw('CASE WHEN \"rateLimits\".\"lastRequest\" < ? THEN ? ELSE \"rateLimits\".\"lastRequest\" END',[now-60000,now])}).returning('count');
     if (Number(rate[0].count)>10) return NextResponse.json({error:'Too many billing requests. Try again in a minute.'},{status:429});
     if (body.action === 'checkout') return NextResponse.json(await createWorkspaceCheckout(db,session.user.id,body.workspaceId,baseURL),{headers:{'Cache-Control':'no-store'}});
-    if (body.action === 'free') await continueWorkspaceFree(db,session.user.id,body.workspaceId);
-    else await reconcileWorkspaceSubscription(db,body.workspaceId);
+    await reconcileWorkspaceSubscription(db,body.workspaceId);
     const billing = await billingOnboarding(db,session.user.id,body.workspaceId);
     if (billing?.plan !== 'free') await safelyDeliverOwnerInvitations(session.user.id);
     return NextResponse.json({billing},{headers:{'Cache-Control':'no-store'}});

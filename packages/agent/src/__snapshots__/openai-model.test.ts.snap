@@ -4,8 +4,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
 [
   {
     "hashes": [
-      "802dac306a953eb003eaec1544de8e762c1a8172999479b62b6512ec83583c6c",
-      "30e34fbc2fc10ccd07a75fd05c423a79c23f31fea215d9ba4bcb66b37f7cfe5c",
+      "59a1d67bbfda5400f70e792848aebc1d34e342ed18b20b2fdf97b63840fbf74e",
+      "c02751f2450b167890e5af0c64f03a770a84d848fc7e97d25358f3953d0b1682",
     ],
     "tools": [
       "invoices_query",
@@ -13,8 +13,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "78cae0c4f1a25bc266bc8c4d16a6a4ad4cfe11ac1c578f473862b8bf0c4c2b8c",
-      "9bc76d626cb9a9dedb88c246a82341a9be21dbe6d198e3c13de4531d8d177e81",
+      "e67393945b85729eb2d95698e92d65b6b0fd498b840927ddccdeb9257c040890",
+      "d1e143f9c92dcfafefcf57248322257223f84f5e72a94d7895d60372d0abc156",
     ],
     "tools": [
       "reports_query",
@@ -22,8 +22,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "b4cd6649c74ebd7b5878a19dadfc740498f0a4644597676d264c8a0548027d1d",
-      "4087650124cec31021d64cb200e1d2cbcddf3a0d77cb689c856f00c43a193b32",
+      "1b92a76474b2bb4b1a2080826dfc6ae9ac4deea0343168866435a4f89afa9b5b",
+      "612d4bc8ff6ad14d43f35b808540fd19fe8a640647c7475391523043b95d5272",
     ],
     "tools": [
       "lead_capture_query",
@@ -31,8 +31,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "7ce7b037f7c5444c7bee664d9a6addcc54614dd443a304356abc5a0861f99b22",
-      "e3b15caba5712f453b56cb3905efa038a3367a7d976877dfcacc9a6657e9503b",
+      "66b6cd839047cb5dbdd288c5b897171bfc90a42e2c94bf3652cf33c0b4dd5cc3",
+      "6cc0462237f5161ed24ced69c5c6d9199a05831c2e1817ebe28dc08a3b37d354",
     ],
     "tools": [
       "calendar_query",
@@ -40,8 +40,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "d4f1f2659a9da7fa6a28df665b1749341df64375d9ae09c39399c65f2a39e0cd",
-      "58cb39b4a98c3f94371969d583bd6597a61dfc91ebf63e75056ad95b9eefcec1",
+      "45b7779076be8f7edea3f86862e08db94fbc463a5584db48fb436a302f137e52",
+      "3b50443e5f73e607dcb907a9c84747a2584d98d7e6bce010dc78745850b42dba",
     ],
     "tools": [
       "customers_query",
@@ -49,8 +49,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "09ce58bcce94396aae1fe3692a139ec3ab8e977a43e8774df8df4b98f8e89e2a",
-      "33e14e2a951d57b7b692bbf841534b58b2281561c560d7e3287343ba74c99c30",
+      "9e23edd288095e2d41fbd20d595997cbb96e83e2fa383644c3ecec1513a697b2",
+      "eb71d6a75e26509d686aef9fe9d056545692f84f3b00cf0c8e658ae57811da8e",
     ],
     "tools": [
       "search_help",
@@ -58,8 +58,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "ffcfdf5943cb692c36975106ecc4b08ee95ebbca0f046318672516f074936853",
-      "021acc682b4a1a0764bc3988145d7be53d0a1b2a715bb516620c0cb78b4b1c14",
+      "acbc3b810edbc4ff067fc425df5e66b4de97675ab3ca5eeb337a1ec18deb82be",
+      "6952814e57f4474ec4081b09dd3becf5c80379725e40f9c51e72a16a2cadf464",
     ],
     "tools": [
       "leads_query",
@@ -67,8 +67,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "572035caaeec36ab7ff8f9bd5cac66d6f7298b94fb4a308114bb435a85352783",
-      "d0e3e59fd9a876420e3e9b61ca92173eec47e479a9cd59e1d7e386ce770b340f",
+      "4a0a96768be18c8f0ceb701732f6da9519d5eb68e691d455daf778f3a2a8dc92",
+      "f52a062c6b94089e44e5a91a5d0e7bf756f1efe394b54f6aed4c6597ecf26c65",
     ],
     "tools": [
       "work_orders_query",
@@ -76,8 +76,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "e19cc0a66b565fc96af8832692917d2f6be2f5e6b1d71de250eef0ce13964eb4",
-      "315402901db09634180c3b4aa531a8f7373c2e119bddfb3b8bde5437491f1e88",
+      "6ac48b4a111902d9e92ba71b522feb25cac9353bd847105af986b4fd25a1cd9d",
+      "aa1a5d61a93ddce92e52cc5ea55ab8d5fd232accc92d80dd1f2830113e5e880e",
     ],
     "tools": [
       "materials_query",
@@ -85,8 +85,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "8a51f97dc444318483416e533543b9fb7820ebf6597c9894e420f1b4b84a67fe",
-      "223a984d11d0ae7f7929418fa94ed178b30fc32e2da551b6c1df368ff2ff99b9",
+      "d28dab4877b7cafa406a9a01949f6bb6353a162205d998e4af79b22c946a495c",
+      "3466f12e53315203a91ab7c443658538a87675131b5281030f56bb85a59f84a6",
     ],
     "tools": [
       "estimates_query",
@@ -94,8 +94,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "f8466a9a8c38ce94270ce7d53ee7dc81340ce70bd6b7f8d164c149081bcd5214",
-      "0ca87207f77a0b7b325cb1a63f8487ea208d3baf252bd991eea94abc68f08d1b",
+      "1204474bb09efdc4d30d522e8d96bd0611def3d963f820f4ee2fdf65e63ee36e",
+      "48b5e790fff557dd4fdbf1babf84d2c648aaf5df5068092b630b298700f592c3",
     ],
     "tools": [
       "workflows_prepare",
@@ -103,8 +103,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "f82f512bb5f37de7a41adc3f1b929b0056f4d81d941c8cc24fad3c7981bf01a6",
-      "732c3ca86b3f9e9d1f77dda16fc9977c42588ea41bbd3fae0daf308e34d13794",
+      "2b2c8d0c7de38d5112f1aecb5f93c7c888fa3be0b657f36663cc3080bc1a2731",
+      "b256c92758092d0227bfd9bbc11f24e93c8d7a2c434861ec25d43c31b2e0d285",
     ],
     "tools": [
       "lead_capture_propose_action",
@@ -112,8 +112,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "962d5eb4d857399370e91a254da9028722c91c291e09e1eb2965c78fb76e29ea",
-      "55bc1ffc4738995afc9c2f89a87cf95a70918ecda619ed82606428da21b27acf",
+      "fd8d7a84c11cc91145280b100366dee8fc6334b3fd24cf87adbd3113807c318c",
+      "da602c8680c177f2be6ff0cd576f5c5e26d231654a494fef2af418233f0a15a9",
     ],
     "tools": [
       "calendar_propose_action",
@@ -121,8 +121,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "8ecd6d688978796487a9efe4275fe4cd089efc8cbff15febd6e698ad8a87b1db",
-      "5bb72aeed8ba7cb18a62c767864ea08bf789e9293600477f9e1afc1aa52f3e97",
+      "32893ce8f49e830e0d4096510f6c2dcbc8e273fe54fec57845a90cd5a612006b",
+      "a63f75cdd03baa12b4172023e0c24fc60d8b40ed14982420321f552a45801ea3",
     ],
     "tools": [
       "estimates_propose_action",
@@ -130,8 +130,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "0eb38e9cf06e957411948afbd1239d23e2ebc10bb0aef758791f44ea5e708a10",
-      "9d7b49f2a9f50e26ccb082d65b94cccdcad37d97d0cffa3a0580e690f134d63a",
+      "cd56a9e8fcc38450a90199c167fb8a49e0413b6a76c74f6f1b025a98a4a0fb1f",
+      "bd8a24af48f43db554e1c00e7182280c51f0793001ca7bdfdc5426aaa77fadeb",
     ],
     "tools": [
       "invoices_propose_action",
@@ -139,8 +139,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "27c22f615ed8981a02fc9c2fd8fa712d640464f0786acbf86a3061e29df67471",
-      "2de7dd83aed0efd76de7af89141a5ff605125de9894b55e917627a1d099618e4",
+      "fb4d9094f6f58244dc0c13a4db5af189c1a3843654e0e0f9e8cd1a93bf1c577e",
+      "314dd9e109311ed17b9c414d8810538a106f59886881de69dc2fe7f28dd2def9",
     ],
     "tools": [
       "customers_propose_action",
@@ -148,8 +148,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "47f6f1738fb8be737c4741433aea3e938ebca5c6473d360a152a96c31f6245e6",
-      "6134b76de95115714621d3199134b5e43cecd0d22d115b14513c556722f2ae62",
+      "d33dce4771e3ae700702725d9bc12c0880b1a0f6d3d9565343f008ca120eacc0",
+      "f0b5920e1a383fdf28242d1a3d17e608d4a3a517e9f1bee0b9f0565766dcdef3",
     ],
     "tools": [
       "work_orders_propose_action",
@@ -157,8 +157,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "bc51ca4c8dae578de0258de0804f65aa25912b6641c965c4614cdf79c148de9f",
-      "0c1d32aff2efef28fc29213f94f7f499c40c027eed40e17a3b366cbfcf290a42",
+      "7b7a88e6a0e006bc3bb4d9a52d47548aef6e37f7b0b2da95c73df7cfb435a29e",
+      "f5366bc82806432868fe90b16e6ee9258ec7e522e20c9abcc3370dfe1c71bf1e",
     ],
     "tools": [
       "materials_propose_action",
@@ -166,8 +166,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "67e60d418a76d3053dbf788b827897daf6c13aac39087f1c6766a2b64ab2cee5",
-      "a571a6d48fa3b34c52c6791e7295b06e397e4fff58fc9e00ec478d1f0c8c7e51",
+      "bff9270a6ba92b20bfd99cb92b62461f86c4decc90d26c9472e59018c6238b17",
+      "187f5b76a7508ac55234e33a27792c84b06e6a998c25765a74f0c7804c58db9b",
     ],
     "tools": [
       "leads_propose_action",
@@ -175,8 +175,8 @@ exports[`OpenAI Responses adapter contract > preserves exact system messages acr
   },
   {
     "hashes": [
-      "3b12509a03391f3964ac4187c717ca43651c12f62654263d206b339d77cbd018",
-      "a99143a78c996cafba1a2515f68f4b01c8470072d334f2d48632efdf77b366de",
+      "c0cd663e20f491846c7365a72a00ff0839ae7f49bb6d6270857511ef6f1667a0",
+      "65b8ab0622c0b6a3afacff3ededd1b6f0502a4966f8ba10396eca6ee03b18428",
     ],
     "tools": [
       "invoices_query",

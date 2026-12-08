@@ -1,6 +1,7 @@
 // Package boundary reserved for incremental implementation.
 export * from './estimate-read';
-export { registrationSchema, registrationPolicy } from './registration';
+export { registrationSchema, registrationPolicy, registrationDocumentsSchema, type RegistrationDocuments } from './registration';
+export { legalAcceptanceRequestSchema } from './legal-acceptance';
 export { businessTypes } from './business-types';
 export { serviceCatalog } from './service-catalog';
 export * from './services';
@@ -71,6 +72,7 @@ export * from './admin/audit-publication';
 export * from './admin/ai-usage';
 export * from './admin/operations';
 export * from './admin/platform-settings';
+export * from './admin/legal-publication';
 export * from './admin/feature-flags';
 export * from './admin/rollout-flags';
 export * from './admin/audit-archive-health';

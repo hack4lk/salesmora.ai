@@ -27,7 +27,8 @@ export const adminWorkspaceManagementData = {
   planFilter: 'Filter by plan',
   plans: {
     all: 'All plans',
-    free: 'Free',
+    free: 'No subscription',
+    starter: 'Starter',
     standard: 'Standard',
     premium: 'Premium',
     override: 'Has plan override',

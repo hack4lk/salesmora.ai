@@ -28,11 +28,13 @@ function BillingRouteContent({
   viewerRole,
   initialSnapshot,
   publishableKey,
+  cancellationOnly = false,
 }: {
   workspaceId: string;
   viewerRole: WorkspaceRole;
   initialSnapshot: WorkspaceBillingSnapshot;
   publishableKey?: string;
+  cancellationOnly?: boolean;
 }) {
   const [invoiceHistoryState, setInvoiceHistoryState] = useState<'ready' | 'loading' | 'error'>('ready');
   const historyRequest = useRef(false), historyVersion = useRef(0);
@@ -149,18 +151,18 @@ function BillingRouteContent({
         invoiceHistoryState={invoiceHistoryState}
         planTriggerRef={planTriggerRef}
         viewerRole={viewerRole}
-        onRecoverPayment={viewerRole === "owner" && snapshot.providerAvailable ? () => setRecoveryOpen(true) : undefined}
+        onRecoverPayment={!cancellationOnly && viewerRole === "owner" && snapshot.providerAvailable ? () => setRecoveryOpen(true) : undefined}
         onManagePayment={
-          viewerRole === "owner" && snapshot.providerAvailable
+          !cancellationOnly && viewerRole === "owner" && snapshot.providerAvailable
             ? () => setCardOpen(true)
             : undefined
         }
-        onChangePlan={viewerRole === "owner" ? () => open("plan") : undefined}
+        onChangePlan={!cancellationOnly && viewerRole === "owner" ? () => open("plan") : undefined}
         onCancelSubscription={
           viewerRole === "owner" ? () => open("cancel") : undefined
         }
         onKeepSubscription={
-          viewerRole === "owner" && snapshot.change?.status === "scheduled"
+          !cancellationOnly && viewerRole === "owner" && snapshot.change?.status === "scheduled"
             ? () => void undo()
             : undefined
         }
@@ -182,7 +184,7 @@ function BillingRouteContent({
               dateStyle: "long",
               timeZone: "UTC",
             }).format(new Date(snapshot.change.effectiveAt))}
-            {viewerRole === "owner" && (
+            {!cancellationOnly && viewerRole === "owner" && (
               <button
                 type="button"
                 disabled={undoPending}
@@ -221,6 +223,7 @@ function BillingRouteContent({
             snapshot={snapshot}
             publishableKey={publishableKey}
             mode={dialogMode}
+            cancellationOnly={cancellationOnly}
             onClose={close}
             onUpdated={()=>refresh(true)}
             onBusyChange={setDialogBusy}

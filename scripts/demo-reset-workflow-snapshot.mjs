@@ -59,6 +59,16 @@ export function readWorkflowSnapshot(path) {
     }
     const snapshot = JSON.parse(readFileSync(fd, 'utf8'));
     assertSnapshot(snapshot);
+    for (const [entries, previous, current] of [
+      [snapshot.users, 'DEMO_FREE_OWNER_PASSWORD', 'DEMO_STARTER_OWNER_PASSWORD'],
+      [snapshot.workspaces, 'free', 'starter'],
+      [snapshot.timezones, 'free', 'starter'],
+    ]) {
+      if (!Object.hasOwn(entries, previous)) continue;
+      if (Object.hasOwn(entries, current)) throw new Error('Ambiguous Starter owner in the demo workflow snapshot.');
+      entries[current] = entries[previous];
+      delete entries[previous];
+    }
     return snapshot;
   } finally {
     closeSync(fd);

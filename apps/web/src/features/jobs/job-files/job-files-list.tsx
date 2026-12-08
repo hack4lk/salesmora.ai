@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import Image from 'next/image';
 import type { WorkOrderPhoto } from '../../work-orders/work-order-preview.types';
 import { jobButton, jobPanel } from '../job-ui';
 import { FileDownloadOutlined, CloseOutlined } from '@salesmora/ui';
@@ -22,12 +23,13 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
   const [files, setFiles] = useState<WorkOrderPhoto[]>(initialFiles || []);
   const [isLoading, setIsLoading] = useState(!initialFiles);
   const [error, setError] = useState<string | null>(null);
+  const [serverCanUpload, setServerCanUpload] = useState(!!initialFiles);
   const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
 
-  const fetchFiles = async () => {
+  const fetchFiles = useCallback(async () => {
     try {
-      if (!isLoading) setIsLoading(true);
+      setIsLoading(true);
       const response = await fetch(
         `/api/jobs/${jobId}/files?workspace=${workspaceId}`,
         { cache: 'no-store' }
@@ -40,6 +42,7 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
       const data = await response.json();
       const newFiles = data.files || [];
       setFiles(newFiles);
+      setServerCanUpload(data.canUpload === true);
       setError(null);
 
       // Stop polling if no files are processing
@@ -50,23 +53,19 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load files');
       setFiles([]);
+      setServerCanUpload(false);
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const startPolling = () => {
-    // Poll every 2 seconds to check for status updates
-    pollIntervalRef.current = setInterval(() => {
-      fetchFiles();
-    }, 2000);
-  };
+  }, [jobId, workspaceId]);
 
   useEffect(() => {
     const timer = setTimeout(() => { if (!initialFiles) void fetchFiles(); }, 0);
 
     // Set up polling for file status updates
-    startPolling();
+    pollIntervalRef.current = setInterval(() => {
+      void fetchFiles();
+    }, 2000);
 
     return () => {
       clearTimeout(timer);
@@ -74,7 +73,7 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
         clearInterval(pollIntervalRef.current);
       }
     };
-  }, [jobId, workspaceId, refreshTrigger, initialFiles]);
+  }, [fetchFiles, refreshTrigger, initialFiles]);
 
   const handleDelete = async (fileId: string) => {
     if (!confirm('Are you sure you want to delete this file?')) return;
@@ -130,7 +129,7 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
       <section className={jobPanel}>
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="m-0 text-lg font-semibold">Files</h2>
-          {canUpload && onUploadClick && (
+          {canUpload && serverCanUpload && onUploadClick && (
             <button className={jobButton} onClick={onUploadClick}>
               Add File
             </button>
@@ -146,7 +145,7 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
       <section className={jobPanel}>
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="m-0 text-lg font-semibold">Files</h2>
-          {canUpload && onUploadClick && (
+          {canUpload && serverCanUpload && onUploadClick && (
             <button className={jobButton} onClick={onUploadClick}>
               Add File
             </button>
@@ -170,7 +169,7 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
       <section className={jobPanel}>
         <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
           <h2 className="m-0 text-lg font-semibold">Files</h2>
-          {canUpload && onUploadClick && (
+          {canUpload && serverCanUpload && onUploadClick && (
             <button className={jobButton} onClick={onUploadClick}>
               Add File
             </button>
@@ -185,7 +184,7 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
     <section className={jobPanel}>
       <header className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <h2 className="m-0 text-lg font-semibold">Files</h2>
-        {canUpload && onUploadClick && (
+        {canUpload && serverCanUpload && onUploadClick && (
           <button className={jobButton} onClick={onUploadClick}>
             Add File
           </button>
@@ -199,9 +198,13 @@ export function JobFilesList({ jobId, workspaceId, refreshTrigger, initialFiles,
           >
             {/* Thumbnail */}
             {file.thumbnailUrl && (
-              <img
+              <Image
+                unoptimized
+                loading="eager"
                 src={file.thumbnailUrl}
                 alt={file.name}
+                width={48}
+                height={48}
                 className="h-12 w-12 rounded object-cover flex-shrink-0"
               />
             )}

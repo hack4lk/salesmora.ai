@@ -113,7 +113,7 @@ export const adminWorkspacePlanChangeOperationSchema = z.union([
   z.object({
     operation: z.literal('preview'),
     workspaceId: z.uuid(),
-    plan: z.enum(['standard', 'premium', 'free']),
+    plan: workspacePlanIdSchema,
   }).strict(),
   z.object({
     operation: z.literal('start'),

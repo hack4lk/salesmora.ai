@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { HomePageView, type HomePageViewProps } from './home-page-view';
 import { leadPipelineWidgetData } from '../lead-pipeline-widget/lead-pipeline-widget.data';
+import { EmailVerificationNotice } from '../../auth/email-verification-notice/email-verification-notice';
 
 const workspace = '00000000-0000-4000-8000-000000000001';
 const today = '2026-11-15', timezone = 'America/New_York';
@@ -78,6 +79,20 @@ export const Quiet: Story = { args: empty };
 export const NewWorkspace: Story = { args: { ...empty, onboarding: { entry: 'created', activity: { hasLeads: false, hasCampaigns: false, hasActivity: false }, canCreateLead: true, createLeadHref: `/leads/new?workspace=${workspace}` } }, play: async ({ canvasElement }) => {
   await expect(within(canvasElement).getByRole('link', { name: 'Create lead' })).toHaveAttribute('href', `/leads/new?workspace=${workspace}`);
 } };
+export const NewWorkspaceWithEmailVerification: Story = {
+  args: { ...NewWorkspace.args, verificationNotice: <EmailVerificationNotice email={fixture.shell.user.email} homeCallout onResend={fn(async () => ({ ok: true } as const))} /> },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const welcome = canvas.getByRole('heading', { name: 'Start your customer work' });
+    const verification = canvas.getByRole('region', { name: 'Verify your email' });
+    await expect(welcome).toBeVisible();
+    await expect(verification).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Create lead' })).toBeVisible();
+    const verificationContent = within(verification);
+    await expect(verificationContent.getByRole('button', { name: 'Resend email' })).toBeVisible();
+    await expect(verificationContent.queryByText('Use the verification link in your inbox to confirm this address.')).not.toBeInTheDocument();
+  },
+};
 export const PermissionLimited: Story = { args: { shell: { ...fixture.shell, assistantAvailable: false, authorizedPages: ['home', 'jobs'] }, actions: [], metrics: [fixture.metrics[1]], attention: undefined, intake: undefined, schedule: undefined, workload: undefined, activity: undefined, pipeline: undefined } };
 export const Loading: Story = { args: {
   metrics: fixture.metrics.map(metric => ({ id: metric.id, description: metric.description, state: 'loading' })),

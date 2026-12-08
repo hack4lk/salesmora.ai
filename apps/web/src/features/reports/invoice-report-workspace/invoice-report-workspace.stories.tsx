@@ -3,6 +3,8 @@ import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 import type { InvoiceReportWorkspaceProps } from "./invoice-report-workspace";
 import { InvoiceReportWorkspace } from "./invoice-report-workspace";
+import { invoiceReportWorkspaceData } from "./invoice-report-workspace.data";
+import { reportEvidenceTableData } from "../report-evidence-table/report-evidence-table.data";
 import {
   defaultInvoiceReportPeriod,
   invoiceReportResponse,
@@ -189,6 +191,7 @@ export const ManuallyPaid: Story = {
 export const MoneyUnavailable: Story = {
   args: {
     canReadMoney: false,
+    canExport: false,
     state: {
       kind: "ready",
       result: invoiceReportResponse({
@@ -199,9 +202,11 @@ export const MoneyUnavailable: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      canvas.getAllByText("Financial report amount access is unavailable.")[0],
-    ).toBeVisible();
+    await expect(canvas.getByText(invoiceReportWorkspaceData.unavailableMoney)).toBeVisible();
+    await expect(canvas.getByText("Issued invoices", { exact: true })).toBeVisible();
+    await expect(canvas.queryByText("Invoiced value", { exact: true })).not.toBeInTheDocument();
+    await expect(canvas.queryByText(reportEvidenceTableData.exportDenied)).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: reportEvidenceTableData.export })).toBeDisabled();
     await expect(
       canvas.queryByRole("columnheader", { name: "Issued total" }),
     ).not.toBeInTheDocument();

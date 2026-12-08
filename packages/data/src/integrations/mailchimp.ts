@@ -18,7 +18,6 @@ export type MailchimpAttempt = z.infer<typeof attemptSchema>;
 export type MailchimpConfig = { origin: string; clientId: string; clientSecret: string; key: Buffer };
 
 export function mailchimpConfig(env: NodeJS.ProcessEnv): MailchimpConfig | null {
-  if (env.MAILCHIMP_ENABLED !== 'true') return null;
   const origin = URL.parse(env.BETTER_AUTH_URL ?? '');
   if (!origin || origin.username || origin.password || origin.protocol !== 'https:' &&
     !(env.NODE_ENV !== 'production' && origin.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(origin.hostname))) return null;

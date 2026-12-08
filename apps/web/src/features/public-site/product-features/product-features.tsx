@@ -2,45 +2,60 @@ import { productFeaturesData as copy } from './product-features.data';
 
 const icons = {
   assistant: (
-    <svg viewBox="0 0 64 64" aria-hidden="true" className="h-16 w-16">
-      <rect x="10" y="13" width="36" height="31" rx="10" fill="#3b6fa5" /><path d="M20 43l-3 7 11-7" fill="#3b6fa5" />
-      <rect x="17" y="21" width="9" height="9" rx="2" fill="#b2e9db" /><rect x="29" y="21" width="9" height="9" rx="2" fill="#f4f8fc" />
-      <rect x="17" y="33" width="9" height="6" rx="2" fill="#7ccbb7" /><rect x="29" y="33" width="9" height="6" rx="2" fill="#8db5d5" />
-      <circle cx="49" cy="18" r="7" fill="#7ccbb7" /><path d="M49 14v8m-4-4h8" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+    <svg viewBox="0 0 80 80" aria-hidden="true" focusable="false" className="h-full w-full">
+      <circle cx="61" cy="20" r="12" fill="#b2e9db" />
+      <path d="M13 21a8 8 0 0 1 8-8h32a8 8 0 0 1 8 8v26a8 8 0 0 1-8 8H38l-12 9v-9h-5a8 8 0 0 1-8-8Z" fill="#3b6fa5" />
+      <rect x="23" y="23" width="11" height="11" rx="3" fill="#b2e9db" />
+      <rect x="38" y="23" width="11" height="11" rx="3" fill="#fff" />
+      <rect x="23" y="38" width="11" height="8" rx="3" fill="#7ccbb7" />
+      <rect x="38" y="38" width="11" height="8" rx="3" fill="#dceefc" />
+      <circle cx="61" cy="55" r="11" fill="#23384d" />
+      <path d="M61 49v12m-6-6h12" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" />
     </svg>
   ),
   workflow: (
-    <svg viewBox="0 0 64 64" aria-hidden="true" className="h-16 w-16">
-      <path d="M17 25h13c8 0 8 15 16 15" fill="none" stroke="#3b6fa5" strokeWidth="4" strokeLinecap="round" />
-      <rect x="7" y="15" width="18" height="18" rx="5" fill="#7ccbb7" /><rect x="39" y="31" width="18" height="18" rx="5" fill="#3b6fa5" />
-      <rect x="12" y="20" width="8" height="8" rx="2" fill="#f4f8fc" /><path d="M44 40l3 3 6-7" fill="none" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" /><circle cx="38" cy="17" r="5" fill="#b2e9db" />
+    <svg viewBox="0 0 80 80" aria-hidden="true" focusable="false" className="h-full w-full">
+      <path d="M24 28h13c10 0 8 24 20 24" fill="none" stroke="#3b6fa5" strokeWidth="4" strokeLinecap="round" />
+      <rect x="10" y="13" width="29" height="29" rx="7" fill="#3b6fa5" />
+      <rect x="16" y="19" width="17" height="17" rx="3" fill="#fff" />
+      <path d="M16 25h17m-12-9v6m7-6v6" stroke="#7ccbb7" strokeWidth="2" strokeLinecap="round" />
+      <rect x="43" y="39" width="28" height="28" rx="7" fill="#7ccbb7" />
+      <path d="M51 56h12l-2-3v-4a4 4 0 0 0-8 0v4Zm4 3h4" fill="none" stroke="#23384d" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+      <circle cx="57" cy="17" r="7" fill="#b2e9db" />
     </svg>
   ),
   connected: (
-    <svg viewBox="0 0 64 64" aria-hidden="true" className="h-16 w-16">
-      <rect x="9" y="12" width="27" height="33" rx="6" fill="#8db5d5" /><rect x="17" y="19" width="27" height="33" rx="6" fill="#3b6fa5" /><rect x="25" y="26" width="27" height="27" rx="6" fill="#7ccbb7" />
-      <path d="M31 34h15M31 40h11M31 46h8" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" /><circle cx="49" cy="16" r="6" fill="#b2e9db" />
+    <svg viewBox="0 0 80 80" aria-hidden="true" focusable="false" className="h-full w-full">
+      <path d="M24 30h32M24 50h32" stroke="#8db5d5" strokeWidth="3" strokeLinecap="round" />
+      <rect x="10" y="13" width="26" height="27" rx="6" fill="#3b6fa5" />
+      <circle cx="23" cy="23" r="4" fill="#b2e9db" />
+      <path d="M16 34c1-5 3-7 7-7s6 2 7 7" fill="#fff" />
+      <rect x="44" y="38" width="27" height="29" rx="6" fill="#7ccbb7" />
+      <path d="m51 49 6-5 6 5v9H51Z" fill="#fff" />
+      <path d="M56 58v-6h3v6" fill="#3b6fa5" />
+      <circle cx="56" cy="23" r="10" fill="#23384d" />
+      <path d="m52 23 3 3 5-6" fill="none" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
   ),
 };
 
-const iconBackground = { assistant: 'bg-[#e4f4f0]', workflow: 'bg-[#e8f1fb]', connected: 'bg-[#ebf7f4]' };
+const iconBackground = { assistant: 'bg-[#e4f4f0]', workflow: 'bg-[#ebf7f4]', connected: 'bg-[#e8f1fb]' };
 
 export function ProductFeatures() {
   return (
-    <section id="product" aria-labelledby="product-heading" className="scroll-mt-6 bg-white py-16 min-[601px]:py-[88px]">
-      <div className="mx-auto w-[calc(100%-32px)] max-w-[1120px] min-[601px]:w-[calc(100%-48px)]">
-        <div className="mb-9 max-w-[660px]">
-          <p className="m-0 mb-4 text-[13px] font-bold tracking-[0.1em] text-[#276c68] uppercase">{copy.eyebrow}</p>
-          <h2 id="product-heading" className="m-0 text-[clamp(30px,3vw,40px)] leading-[1.18] font-semibold tracking-[-0.025em] text-[#276c68]">{copy.title}</h2>
-          <p className="mt-3.5 mb-0 text-lg leading-[1.6] text-[#52677b]">{copy.description}</p>
+    <section id="product" aria-labelledby="product-heading" className="scroll-mt-6 bg-white py-12 md:py-16 min-[1000px]:scroll-mt-[110px]">
+      <div className="mx-auto w-[90%] max-w-[1120px]">
+        <div className="mb-10 max-w-brand">
+          <p className="m-0 mb-3 text-xs font-bold tracking-widest text-[#276c68] uppercase">{copy.eyebrow}</p>
+          <h2 id="product-heading" className="m-0 text-heading leading-tight font-semibold text-[#23384d] md:text-display">{copy.title}</h2>
+          <p className="mt-4 mb-0 text-lg leading-relaxed text-[#52677b]">{copy.description}</p>
         </div>
-        <div className="grid gap-5 min-[601px]:grid-cols-2 min-[851px]:grid-cols-3">
+        <div className="grid gap-8 sm:grid-cols-2 md:grid-cols-3">
           {copy.features.map(feature => (
-            <article key={feature.icon} className="rounded-2xl border border-[#e2eaf1] bg-white p-7 text-center">
-              <span className={`mx-auto grid h-[76px] w-[76px] place-items-center rounded-[22px] ${iconBackground[feature.icon]}`}>{icons[feature.icon]}</span>
-              <h3 className="mt-[18px] mb-2 text-[21px] font-semibold text-[#315c8a]">{feature.title}</h3>
-              <p className="m-0 leading-[1.6] text-[#52677b]">{feature.description}</p>
+            <article key={feature.icon} className="border-t border-[#e2eaf1] pt-6">
+              <span className={`grid h-20 w-20 place-items-center rounded-3xl ${iconBackground[feature.icon]}`}>{icons[feature.icon]}</span>
+              <h3 className="mt-4 mb-0 text-xl font-semibold text-[#23384d]">{feature.title}</h3>
+              <p className="mt-2 mb-0 text-base leading-relaxed text-[#52677b]">{feature.description}</p>
             </article>
           ))}
         </div>

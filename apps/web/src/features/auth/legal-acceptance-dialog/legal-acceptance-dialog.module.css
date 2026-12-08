@@ -1,0 +1,41 @@
+.dialog {
+  width: min(560px, calc(100% - 32px));
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  overflow: auto;
+  padding: 0;
+  border: 1px solid #d5e3eb;
+  border-radius: 20px;
+  background: #fff;
+  color: #23384d;
+  box-shadow: 0 24px 70px #112c4055;
+}
+.dialog::backdrop { background: rgb(24 43 61 / 0.58); }
+.dialog :is(a, button, input):focus-visible { outline: 3px solid #3b6fa5; outline-offset: 3px; }
+.content { padding: clamp(24px, 5vw, 36px); }
+.eyebrow { margin: 0 0 8px; color: #276c68; font-size: 12px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; }
+.title { margin: 0; font-size: clamp(27px, 5vw, 32px); font-weight: 600; line-height: 1.15; letter-spacing: -0.025em; }
+.intro { margin: 12px 0 22px; color: #52677b; font-size: 16px; line-height: 1.5; }
+.documents { display: grid; gap: 10px; }
+.document { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid #dce7ee; border-radius: 12px; background: #f8fbfd; text-decoration: none; }
+.document:hover { border-color: #9bb8c8; background: #f1f8f8; }
+.document strong { display: block; color: #23384d; font-size: 16px; }
+.document small { display: block; margin-top: 3px; color: #52677b; font-size: 13px; overflow-wrap: anywhere; }
+.arrow { color: #276c68; font-size: 20px; }
+.check { display: flex; align-items: flex-start; gap: 11px; margin: 22px 0; font-size: 15px; line-height: 1.45; }
+.check input { width: 18px; height: 18px; flex: none; margin: 2px 0 0; accent-color: #276c68; }
+.primary { width: 100%; min-height: 48px; padding: 11px 20px; border: 1px solid #679f91; border-radius: 12px; background: #a6d9ca; color: #173c38; font-weight: 700; cursor: pointer; }
+.primary:hover:not(:disabled) { background: #91cdbb; }
+.primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.error { margin: 0 0 16px; color: #b42318; font-size: 14px; line-height: 1.5; }
+.alternatives { margin-top: 24px; padding-top: 20px; border-top: 1px solid #dce7ee; }
+.alternatives p { margin: 0 0 10px; color: #52677b; font-size: 14px; line-height: 1.5; }
+.links { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.links :is(a, button) { padding: 0; border: 0; background: none; color: #315c8a; font: inherit; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.links button:disabled { opacity: 0.55; cursor: not-allowed; }
+@media (max-width: 600px) {
+  .dialog { border-radius: 16px; }
+  .content { padding: 24px 20px; }
+  .document { padding: 12px 14px; }
+  .links { gap: 10px 16px; }
+}

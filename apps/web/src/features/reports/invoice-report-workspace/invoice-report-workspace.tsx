@@ -82,36 +82,25 @@ function invoiceMoneyMetric(
   canReadMoney: boolean,
   dateBasisLabel: string,
 ): ReportSummaryMetric[] {
-  return [
-    {
-      id: `${id}-count`,
-      label: countLabel,
-      value: { kind: "count", value: count },
-      description,
-      dateBasisLabel,
-      evidenceId,
-    },
-    {
+  const metrics: ReportSummaryMetric[] = [{
+    id: `${id}-count`,
+    label: countLabel,
+    value: { kind: "count", value: count },
+    description,
+    dateBasisLabel,
+    evidenceId,
+  }];
+  if (canReadMoney && money.kind === "available") {
+    metrics.push({
       id: `${id}-value`,
       label: valueLabel,
-      value:
-        canReadMoney && money.kind === "available"
-          ? {
-              kind: "formatted",
-              displayValue: formatMoney(money.cents),
-            }
-          : {
-              kind: "unavailable",
-              reason:
-                money.kind === "unavailable"
-                  ? money.explanation
-                  : copy.unavailableMoney,
-            },
+      value: { kind: "formatted", displayValue: formatMoney(money.cents) },
       description,
       dateBasisLabel,
       evidenceId,
-    },
-  ];
+    });
+  }
+  return metrics;
 }
 
 function metricsFor(
@@ -453,6 +442,7 @@ export function InvoiceReportWorkspace({
               />
             ) : validResult && readyResult ? (
               <>
+                {!canReadMoney && <p className="m-0 text-sm text-muted">{copy.unavailableMoney}</p>}
                 <ReportSummary
                   canRead
                   hideHeader
@@ -467,6 +457,7 @@ export function InvoiceReportWorkspace({
                   }}
                 />
                 <ReportEvidenceTable
+                  hideExportDenied
                   viewLabel={copy.evidence[readyResult.evidence.kind]}
                   columns={columnsFor(
                     evidenceKind(readyResult),

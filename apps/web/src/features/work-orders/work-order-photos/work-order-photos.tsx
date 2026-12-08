@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Image from 'next/image';
 import type { WorkOrderStatus } from '@salesmora/contracts';
 import {
   photoCategories,
@@ -28,6 +29,7 @@ export type WorkOrderPhotosProps = {
   workspaceId: string;
   workOrderId: string;
   capabilities: Pick<WorkOrderCapabilities, 'update' | 'progress'>;
+  canUpload?: boolean;
   onPhotosChange: () => void;
 };
 
@@ -55,9 +57,13 @@ function Tile({
         className="block aspect-4/3 w-full cursor-pointer bg-canvas focus-visible:focus-ring disabled:cursor-not-allowed"
       >
         {photo.thumbnailUrl && ready ? (
-          <img
+          <Image
+            unoptimized
+            loading="eager"
             src={photo.thumbnailUrl}
             alt={photo.caption || photo.name}
+            width={4}
+            height={3}
             className="size-full object-cover"
           />
         ) : (
@@ -108,6 +114,7 @@ export function WorkOrderPhotos({
   workspaceId,
   workOrderId,
   capabilities: c,
+  canUpload,
   onPhotosChange,
 }: WorkOrderPhotosProps) {
   const [uploadDialogOpen, setUploadDialogOpen] = useState(false);
@@ -116,19 +123,19 @@ export function WorkOrderPhotos({
   const [previewModalOpen, setPreviewModalOpen] = useState(false);
   const [removingFileId, setRemovingFileId] = useState<string | null>(null);
 
-  const { removeFile, isLoading: isRemoving } = useFileRemoval({
+  const { removeFile } = useFileRemoval({
     workspaceId,
     workOrderId,
   });
 
   const closed = status === 'completed' || status === 'canceled';
   const draft = status === 'draft';
-  const canAdd = !closed && (draft ? c.update : c.progress || c.update);
+  const canAdd = !closed && (canUpload ?? (draft ? c.update : c.progress || c.update));
   const note = closed
     ? copy.locked
     : draft && !c.update
       ? null
-      : draft
+      : draft && canAdd
         ? copy.draftHint
         : !canAdd
           ? copy.noUpload

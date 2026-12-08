@@ -20,11 +20,12 @@ import { collectDemoWorkflows, emptyDemoWorkflows, restoreDemoWorkflows, sameDem
 const envPath = fileURLToPath(new URL('../../../../../.env.local', import.meta.url));
 const migrationDirectory = fileURLToPath(new URL('../../../../../packages/data/src/baseline-migrations', import.meta.url));
 const args = process.argv.slice(2);
+const discardWorkflows = args.includes('--discard-workflows');
 const recoveryArgs = args.filter(arg => arg.startsWith('--workflow-snapshot='));
-if (args.some(arg => arg !== '--yes' && !arg.startsWith('--workflow-snapshot=')) ||
+if (args.some(arg => arg !== '--yes' && arg !== '--discard-workflows' && !arg.startsWith('--workflow-snapshot=')) ||
     args.filter(arg => arg === '--yes').length > 1 || recoveryArgs.length > 1 ||
-    (recoveryArgs.length && !recoveryArgs[0].slice('--workflow-snapshot='.length))) {
-  throw new Error('Usage: pnpm db:reset:demo [--yes] [--workflow-snapshot=/absolute/path]');
+    (recoveryArgs.length && (discardWorkflows || !recoveryArgs[0].slice('--workflow-snapshot='.length)))) {
+  throw new Error('Usage: pnpm db:reset:demo [--yes] [--discard-workflows | --workflow-snapshot=/absolute/path]');
 }
 const recoveryPath = recoveryArgs[0]?.slice('--workflow-snapshot='.length);
 const env = parseEnv(await readFile(envPath, 'utf8'));
@@ -76,6 +77,8 @@ async function verifyTarget(db, credentials, now, context, snapshot) {
   }).format(now);
   const visit = await db('calendarVisits').where({ workspaceId: context.workspaces.main, scheduledDate: today }).first('id');
   if (!visit) throw new Error('The shared workspace has no visit on the seed date.');
+  const plans = await db('workspaceSubscriptions').orderBy('plan').select('plan', 'intendedPlan', 'status');
+  assert.deepEqual(plans, ['premium', 'standard', 'starter'].map(plan => ({ plan, intendedPlan: plan, status: 'active' })));
   for (const [table, minimum] of [['customers', 16], ['leads', 25], ['jobs', 16], ['workOrders', 16],
     ['materialCatalog', 9], ['estimates', 16], ['estimate_decisions', 6]]) {
     const [{ count }] = await db(table).count('* as count');
@@ -139,6 +142,7 @@ const actions = {
     }
   },
   async captureWorkflows() {
+    if (discardWorkflows) return emptyDemoWorkflows();
     const current = databaseExists ? await collectCurrentWorkflows() : emptyDemoWorkflows();
     if (recoveryPath && current.workflows.length) {
       throw new Error('A recovery snapshot cannot replace workflows in the current database; inspect them first.');
@@ -170,6 +174,7 @@ const actions = {
     if (!databaseExists) return;
     const owner = createDatabase(env.MIGRATION_DATABASE_URL);
     await dropVerifiedDatabase(maintenance, owner, target.database, async trx => {
+      if (discardWorkflows) return;
       const current = await collectDemoWorkflows(trx, demoAccounts);
       if (recoveryPath ? current.workflows.length > 0 : !sameDemoWorkflowSnapshot(current, snapshot)) {
         throw new Error('Workflow data changed after the recovery snapshot; reset stopped.');

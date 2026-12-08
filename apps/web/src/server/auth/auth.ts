@@ -70,6 +70,8 @@ export const auth = betterAuth({
       registrationPlan: { type: 'string', required: true, input: true, defaultValue: 'free' },
       termsVersion: { type: 'string', required: true, input: false, defaultValue: termsVersion },
       termsAcceptedAt: { type: 'date', required: true, input: false, defaultValue: () => new Date() },
+      signupTermsDocumentId: { type: 'string', required: false, input: false, returned: false },
+      signupPrivacyDocumentId: { type: 'string', required: false, input: false, returned: false },
       onboardingStatus: { type: 'string', required: true, input: false, defaultValue: 'pending' },
     },
   },
@@ -143,9 +145,12 @@ export const auth = betterAuth({
       if (ctx.path !== '/sign-up/email') return;
       const result = registrationSchema.safeParse(ctx.body);
       if (!result.success) throw new APIError('BAD_REQUEST', { message: 'Check your registration details and accept the terms.' });
-      const { name, email, password, plan = 'free' } = result.data;
-      if (plan !== 'free' && !sandboxBillingEnabled()) throw new APIError('BAD_REQUEST', { message: 'Paid registration is unavailable.' });
-      return { context: { ...ctx, body: { name, email, password, registrationPlan: plan } } };
+      const { name, email, password, plan: requestedPlan, documents } = result.data;
+      const billingEnabled = sandboxBillingEnabled();
+      if (requestedPlan && requestedPlan !== 'free' && !billingEnabled) throw new APIError('BAD_REQUEST', { message: 'Paid registration is unavailable.' });
+      const paidPlan = requestedPlan && requestedPlan !== 'free' ? requestedPlan : 'starter';
+      const plan = billingEnabled ? paidPlan : 'free';
+      return { context: { ...ctx, body: { name, email, password, registrationPlan: plan, documents } } };
     }),
   },
   databaseHooks: {
@@ -157,9 +162,15 @@ export const auth = betterAuth({
       if (user?.suspendedAt) throw new APIError('LOCKED', { message: 'This account is unavailable. Contact support.' });
       return { data: session };
     } } },
-    user: { create: { before: async (user) => ({ data: {
-      ...user, termsVersion, termsAcceptedAt: new Date(), onboardingStatus: 'pending',
-    } }) } },
+    user: { create: { before: async (user, ctx) => {
+      const documents = ctx?.path === '/sign-up/email'
+        ? registrationSchema.shape.documents.parse(ctx.body?.documents)
+        : undefined;
+      return { data: {
+        ...user, termsVersion, termsAcceptedAt: new Date(), onboardingStatus: 'pending',
+        ...(documents ? { signupTermsDocumentId: documents.termsDocumentId, signupPrivacyDocumentId: documents.privacyDocumentId } : {}),
+      } };
+    } } },
   },
   plugins: [nextCookies()],
 });

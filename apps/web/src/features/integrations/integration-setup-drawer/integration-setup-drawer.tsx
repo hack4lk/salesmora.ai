@@ -183,6 +183,7 @@ function OpenIntegrationSetupDrawer({ id, state, paid, canManage, billingHref, c
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge label={status} tone={paused || state.status === 'reconnect' ? 'warning' : paid && state.status === 'enabled' ? 'success' : 'neutral'} />
         </div>
+        {square && state.status === 'unavailable' && <p className="m-0 text-sm text-muted">{copy.squareUnavailable}</p>}
         <section className="grid gap-2">
           <h3 className="m-0 text-base font-semibold">{copy.howItWorks}</h3>
           <ol className="m-0 grid list-decimal gap-2 pl-5 text-sm leading-6 text-muted">

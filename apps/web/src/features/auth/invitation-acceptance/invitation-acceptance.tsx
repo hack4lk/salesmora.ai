@@ -1,7 +1,9 @@
 'use client';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { FormFeedback, SubmitButton } from '@salesmora/ui';
+import type { RegistrationDocuments } from '@salesmora/contracts';
 import { RegistrationForm, type RegistrationFormProps } from '../registration-form/registration-form';
+import { registrationDocumentLinks } from '../registration-form/registration-documents';
 import { registrationScreenData as registrationCopy } from '../registration-screen/registration-screen.data';
 import { useFormReady } from '../use-form-ready';
 import { invitationAcceptanceData as copy } from './invitation-acceptance.data';
@@ -18,6 +20,8 @@ export type InvitationAcceptanceResult = { ok: true } | { ok: false; reason?: In
 interface Actions {
   currentEmail?: string;
   disabled?: boolean;
+  documents?: RegistrationDocuments | null;
+  upcomingDocuments?: RegistrationFormProps['upcomingDocuments'];
   onAccept: () => Promise<InvitationAcceptanceResult>;
   onCreateAccount: RegistrationFormProps['onSubmit'];
   onSignIn: () => void;
@@ -33,7 +37,7 @@ export function InvitationAcceptance(props: InvitationAcceptanceProps) {
   return <InvitationAcceptanceContent key={`${props.invitation?.id ?? props.availability}:${props.currentEmail ?? ''}`} {...props} />;
 }
 function InvitationAcceptanceContent(props: InvitationAcceptanceProps) {
-  const { currentEmail, disabled = false, onAccept, onCreateAccount, onSignIn, onSwitchAccount, onContinue } = props;
+  const { currentEmail, disabled = false, documents, upcomingDocuments, onAccept, onCreateAccount, onSignIn, onSwitchAccount, onContinue } = props;
   const id = useId();
   const ready = useFormReady();
   const locked = useRef(false);
@@ -72,8 +76,8 @@ function InvitationAcceptanceContent(props: InvitationAcceptanceProps) {
     {accepted ? <><div ref={feedback} tabIndex={-1} className={feedbackClass}><FormFeedback kind="success" title={copy.successTitle} message={copy.success} /></div><button type="button" disabled={blocked} onClick={onContinue} className={secondaryClass}>{copy.continue}</button></> : <>
       <p className="m-0 text-sm leading-6 text-muted">{copy.purpose}</p>
       {!currentEmail ? <><p className="m-0 text-sm leading-6 text-muted">{copy.signedOut}</p>
-        <p className="m-0 text-sm leading-6 text-muted">{registrationCopy.legal.notice}</p>
-        <RegistrationForm initialEmail={invitation.email} emailDisabled onSubmit={onCreateAccount} submitLabel={copy.createAccount} pendingLabel={copy.creatingAccount} successMessage={copy.accountReady} termsHref={registrationCopy.termsHref} privacyHref={registrationCopy.privacyHref} openDocumentsInNewTab />
+        <p className="m-0 text-sm leading-6 text-muted">{documents ? registrationCopy.legal.currentNotice : registrationCopy.legal.notice}</p>
+        <RegistrationForm initialEmail={invitation.email} emailDisabled onSubmit={onCreateAccount} upcomingDocuments={upcomingDocuments} submitLabel={copy.createAccount} pendingLabel={copy.creatingAccount} successMessage={copy.accountReady} {...registrationDocumentLinks(documents)} openDocumentsInNewTab />
         <button type="button" disabled={blocked} onClick={onSignIn} className={secondaryClass}>{copy.signIn}</button></> : <>
         <p className="m-0 text-sm leading-6 text-muted">{copy.signedIn} <span className="font-semibold text-ink wrap-anywhere">{currentEmail}</span></p>
         {mismatch ? <><div ref={feedback} tabIndex={-1} className={feedbackClass}><FormFeedback kind="error" title={copy.wrongAccountTitle} message={copy.wrongAccount} /></div><button type="button" disabled={blocked} onClick={onSwitchAccount} className={secondaryClass}>{copy.switchAccount}</button></> : <form aria-labelledby={`${id}-title`} aria-busy={pending} onSubmit={accept} className="grid min-w-0 gap-4">

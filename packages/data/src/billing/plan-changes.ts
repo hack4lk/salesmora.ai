@@ -3,9 +3,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { getWorkspacePlan } from '@salesmora/domain';
-import { adminWorkspacePlanChangeResultSchema, type AdminWorkspacePlanChangeResult, type WorkspacePlanId, planChangeQuoteSchema, type PlanChangeResult } from '@salesmora/contracts';
+import { adminWorkspacePlanChangeResultSchema, type AdminWorkspacePlanChangeResult, type PaidWorkspacePlanId, type WorkspacePlanId, planChangeQuoteSchema, type PlanChangeResult } from '@salesmora/contracts';
 import { lockWorkspaceBilling, ownerBilling, createWorkspaceCheckout } from './checkout';
-import { stripeSandbox, stripePlanPrice, verifyPlanPrice, type Stripe } from './stripe';
+import { paidPlanForStripePrice, stripeSandbox, stripePlanPrice, verifyPlanPrice, type Stripe } from './stripe';
 import { reconcileWorkspaceSubscription } from './events';
 const id = (v: string | {
     id: string;
@@ -28,7 +28,7 @@ async function workspaceOwnerId(trx: Knex.Transaction, workspaceId: string) {
         throw Error('Workspace owner is unavailable.');
     return workspace.ownerId as string;
 }
-async function previewAmount(stripe: Stripe, sub: Stripe.Subscription, plan: 'standard' | 'premium', at: number) {
+async function previewAmount(stripe: Stripe, sub: Stripe.Subscription, plan: PaidWorkspacePlanId, at: number) {
     const invoice = await stripe.invoices.createPreview({ subscription: sub.id, subscription_details: { items: [{ id: sub.items.data[0].id, price: stripePlanPrice(plan) }], proration_date: at, proration_behavior: 'always_invoice' } });
     if (invoice.currency !== 'usd' || invoice.amount_due < 0)
         throw Error('Unsupported invoice.');
@@ -53,7 +53,7 @@ async function previewPlanChangeFor(db: Knex, actor: { type: 'owner'; userId: st
             throw Error('Resolve the pending subscription change or payment first.');
         if (actor.type === 'admin' && !active)
             throw Error('An active paid subscription is required for admin plan changes.');
-        const current = active ? (['standard', 'premium'] as const).find(p => stripePlanPrice(p) === active.items.data[0].price.id) : 'free';
+        const current = active ? paidPlanForStripePrice(active.items.data[0].price.id) : 'free';
         if (!current || current === plan)
             throw Error('Choose a different plan.');
         if (plan !== 'free')
@@ -62,7 +62,7 @@ async function previewPlanChangeFor(db: Knex, actor: { type: 'owner'; userId: st
         if (active && active.items.data[0].current_period_end <= now + 600)
             throw Error('Wait until your renewal finishes before changing plans.');
         const kind = !active ? 'checkout' : plan === 'free' ? 'free' : getWorkspacePlan(plan).monthlyPriceCents > getWorkspacePlan(current).monthlyPriceCents ? 'upgrade' : 'downgrade';
-        const amountDue = kind === 'upgrade' ? await previewAmount(stripe, active!, plan as 'standard' | 'premium', now) : kind === 'checkout' ? getWorkspacePlan(plan).monthlyPriceCents : 0;
+        const amountDue = kind === 'upgrade' && plan !== 'free' ? await previewAmount(stripe, active!, plan, now) : kind === 'checkout' ? getWorkspacePlan(plan).monthlyPriceCents : 0;
         const quote = { id: randomUUID(), plan, kind, amountDue, currency: 'usd', effectiveAt: new Date((kind === 'downgrade' || kind === 'free' ? active!.items.data[0].current_period_end : now) * 1000).toISOString(), expiresAt: new Date((now + 600) * 1000).toISOString() };
         if (kind === 'downgrade' || kind === 'free') await assertCaptureDowngrade(trx, workspaceId, plan, new Date(quote.effectiveAt));
         await trx('billingPlanChanges').insert({ id: quote.id, workspaceId, actorId: userId, targetPlan: plan, kind, basis: JSON.stringify(basis(sub)), amountDue, prorationAt: now });
@@ -76,7 +76,7 @@ export async function previewAdminPlanChange(db: Knex, workspaceId: string, plan
     return previewPlanChangeFor(db, { type: 'admin' }, workspaceId, plan, provider);
 }
 /** Persist applying before network mutation. Retry uses the same Stripe idempotency keys. */
-async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, policy: { allowCheckout?: boolean; requireActivePaidSubscription?: boolean; auditActorId?: string } = {}): Promise<PlanChangeResult> {
+async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, policy: { allowCheckout?: boolean; requireActivePaidSubscription?: boolean; auditActorId?: string; cancellationOnly?: boolean } = {}): Promise<PlanChangeResult> {
     const stripe = provider ?? stripeSandbox();
     const kind = await db.transaction(async (trx) => {
         await lockWorkspaceBilling(trx, workspaceId);
@@ -85,6 +85,8 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
         const quote = await trx('billingPlanChanges').where({ id: quoteId, workspaceId, actorId: userId }).forUpdate().first();
         if (!quote)
             throw Error('Unknown quote.');
+        if (policy.cancellationOnly && (quote.kind !== 'free' || quote.targetPlan !== 'free'))
+            throw Error('Only subscription cancellation is available.');
         if (policy.allowCheckout === false && quote.kind === 'checkout')
             throw Error('Admin plan changes cannot start checkout.');
         if (!['quoted','applying','payment','complete','scheduled','expired'].includes(quote.state)) throw Error('Plan change is no longer active.');
@@ -160,6 +162,8 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
         await lockWorkspaceBilling(trx, workspaceId);
         await ownerBilling(trx, userId, workspaceId);
         const quote = await trx('billingPlanChanges').where({ id: quoteId, workspaceId, actorId: userId }).forUpdate().first();
+        if (policy.cancellationOnly && (quote?.kind !== 'free' || quote.targetPlan !== 'free'))
+            throw Error('Only subscription cancellation is available.');
         if (['complete', 'scheduled'].includes(quote.state))
             return { status: quote.state } as PlanChangeResult;
         if (Date.now() - new Date(quote.createdAt).getTime() > 23 * 3600000)
@@ -212,8 +216,8 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
     await reconcileWorkspaceSubscription(db, workspaceId, stripe);
     return result;
 }
-export async function confirmPlanChange(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe): Promise<PlanChangeResult> {
-    return confirmPlanChangeFor(db, userId, workspaceId, quoteId, refresh, provider);
+export async function confirmPlanChange(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, cancellationOnly = false): Promise<PlanChangeResult> {
+    return confirmPlanChangeFor(db, userId, workspaceId, quoteId, refresh, provider, { cancellationOnly });
 }
 export async function confirmAdminPlanChange(db: Knex, staffUserId: string, workspaceId: string, quoteId: string, provider?: Stripe): Promise<AdminWorkspacePlanChangeResult> {
     const quote = await db.transaction(async trx => {

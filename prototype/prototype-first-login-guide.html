@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7fb">
+  <title>Feature guide · SalesMora prototype</title>
+  <link rel="stylesheet" href="first-login-guide.css">
+  <script defer src="first-login-guide.js"></script>
+</head>
+<body>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="Example workspace navigation">
+      <img class="logo" src="../apps/web/public/branding/salesmora-logo.svg" alt="SalesMora.ai">
+      <div class="workspace-name"><span class="workspace-mark">NP</span> Northstar Plumbing</div>
+      <nav id="workspace-nav" aria-label="Workspace"></nav>
+    </aside>
+    <main>
+      <header class="topbar">
+        <span class="breadcrumb">Northstar Plumbing <span aria-hidden="true">/</span> <strong>Home</strong></span>
+        <details class="account" id="account">
+          <summary id="account-trigger" aria-label="Account options"><span class="avatar">SR</span><span class="account-name">Sam Rivera</span><span class="chevron" aria-hidden="true"></span></summary>
+          <div class="account-options">
+            <p id="account-role">Owner</p>
+            <button type="button" id="open-guide">Feature guide</button>
+          </div>
+        </details>
+      </header>
+      <section class="home">
+        <p class="section-label">Workspace overview</p>
+        <h1 id="home-heading" tabindex="-1">Welcome, Sam</h1>
+        <p id="home-description">Here’s what needs your attention today.</p>
+        <div class="metrics" id="metrics"></div>
+        <section class="home-card" aria-labelledby="home-card-title">
+          <h2 id="home-card-title">Needs attention</h2>
+          <div id="home-rows"></div>
+        </section>
+        <section class="prototype-tools" aria-label="Prototype controls">
+          <label for="workspace-role">Preview as</label>
+          <select id="workspace-role" data-role-select>
+            <option value="owner">Owner</option>
+            <option value="admin">Admin</option>
+            <option value="office">Office</option>
+            <option value="field">Field</option>
+          </select>
+          <button type="button" class="quiet" id="reset-guide">Reset first visit</button>
+        </section>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="guide" aria-labelledby="guide-title">
+    <header class="guide-header">
+      <div class="guide-brand">
+        <span class="guide-icon" aria-hidden="true"><span></span></span>
+        <h2 id="guide-title">Feature guide</h2>
+      </div>
+      <div class="guide-tools">
+        <label for="guide-role">Preview as</label>
+        <select id="guide-role" data-role-select aria-label="Preview as">
+          <option value="owner">Owner</option>
+          <option value="admin">Admin</option>
+          <option value="office">Office</option>
+          <option value="field">Field</option>
+        </select>
+        <button type="button" class="close" id="close-guide" aria-label="Close guide">×</button>
+      </div>
+    </header>
+    <div class="progress" aria-hidden="true"><span id="progress-bar"></span></div>
+    <div class="guide-content" id="guide-content">
+      <div class="slide-heading">
+        <p class="section-label" id="slide-section"></p>
+        <h3 id="slide-title" tabindex="-1"></h3>
+      </div>
+      <div class="slide-copy">
+        <p class="slide-description" id="slide-description"></p>
+        <p class="callout"><span class="callout-icon" aria-hidden="true"></span><span><strong id="callout-title"></strong><span id="callout-description"></span></span></p>
+      </div>
+      <figure class="preview">
+        <div class="sample" aria-hidden="true">
+          <div class="sample-sidebar">
+            <img class="sample-logo" src="../apps/web/public/branding/salesmora-logo.svg" alt="">
+            <div class="sample-workspace"><span class="sample-mark">NP</span> Northstar Plumbing</div>
+            <div class="sample-nav" id="sample-nav"></div>
+          </div>
+          <div class="sample-window">
+            <div class="sample-header"><span>Northstar Plumbing</span><span>/</span><strong id="sample-section"></strong></div>
+            <div class="sample-body">
+              <p class="sample-context" id="sample-context"></p>
+              <div class="sample-heading">
+                <strong id="sample-title"></strong>
+                <span class="sample-tag" id="sample-tag"></span>
+              </div>
+              <div class="sample-rows" id="sample-rows"></div>
+            </div>
+          </div>
+        </div>
+        <figcaption>Example workspace</figcaption>
+      </figure>
+    </div>
+    <footer class="guide-footer">
+      <button type="button" class="quiet" id="dismiss-guide">Dismiss guide</button>
+      <p class="counter" id="counter" role="status"></p>
+      <div class="slide-actions">
+        <button type="button" class="button" id="back"><span aria-hidden="true">←</span> Back</button>
+        <button type="button" class="button primary" id="next"><span id="next-label">Next</span><span id="next-arrow" aria-hidden="true">→</span></button>
+      </div>
+    </footer>
+  </dialog>
+</body>
+</html>

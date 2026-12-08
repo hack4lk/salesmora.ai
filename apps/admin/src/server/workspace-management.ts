@@ -242,7 +242,7 @@ type WorkspaceActionChallenge = {
       workspaceId: string;
       quoteId: string;
       quoteKind: 'upgrade' | 'downgrade' | 'free';
-      plan: 'free' | 'standard' | 'premium';
+      plan: 'free' | 'starter' | 'standard' | 'premium';
       amountDue: number;
       effectiveAt: string;
       quoteExpiresAt: string;
@@ -629,7 +629,7 @@ export function createWorkspaceManagementService(
         .forUpdate()
         .first<{
           id: string;
-          targetPlan: 'free' | 'standard' | 'premium';
+          targetPlan: 'free' | 'starter' | 'standard' | 'premium';
           kind: 'checkout' | 'upgrade' | 'downgrade' | 'free';
           state: string;
           basis: { end?: number } | null;
@@ -639,7 +639,7 @@ export function createWorkspaceManagementService(
         }>();
       if (!record) throw new WorkspaceManagementError('Plan-change quote not found for this workspace.', 404);
       if (record.kind === 'checkout') {
-        throw new WorkspaceManagementError('Free-to-paid checkout must be completed by the workspace Owner.', 409);
+        throw new WorkspaceManagementError('Initial checkout must be completed by the workspace Owner.', 409);
       }
       if (!['upgrade', 'downgrade', 'free'].includes(record.kind)) {
         throw new WorkspaceManagementError('Unsupported plan-change quote.', 409);
@@ -800,7 +800,7 @@ export function createWorkspaceManagementService(
         .where({ id: input.quoteId, workspaceId: input.workspaceId, actorId: workspace.ownerId })
         .forUpdate()
         .first<{
-          targetPlan: 'free' | 'standard' | 'premium';
+          targetPlan: 'free' | 'starter' | 'standard' | 'premium';
           kind: 'checkout' | 'upgrade' | 'downgrade' | 'free';
           state: string;
           basis: { end?: number } | null;

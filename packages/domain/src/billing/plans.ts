@@ -1,13 +1,15 @@
 import type { WorkspacePlanDefinition, WorkspacePlanId } from '@salesmora/contracts';
 
 /** Approved capacity, with draft sandbox prices. Live commercialization requires separate approval. */
-export const workspacePlanCatalogVersion = '2026-10-13-v1';
+export const workspacePlanCatalogVersion = '2026-12-08-v1';
 const GB = 1_000_000_000;
 function plan(id: WorkspacePlanId, monthlyPriceCents: number, limits: WorkspacePlanDefinition['limits']): WorkspacePlanDefinition {
   return Object.freeze({ id, monthlyPriceCents, currency: 'usd', limits: Object.freeze(limits) });
 }
+const starterLimits = { teammates: 1, workflows: 2, newLeadsPerMonth: 100, publishedCaptureSources: 1, aiTokensPerMonth: 1_000_000, storageBytes: GB };
 export const workspacePlanCatalog: Readonly<Record<WorkspacePlanId, WorkspacePlanDefinition>> = Object.freeze({
-  free: plan('free', 0, { teammates: 1, workflows: 2, newLeadsPerMonth: 100, publishedCaptureSources: 1, aiTokensPerMonth: 1_000_000, storageBytes: GB }),
+  free: plan('free', 0, starterLimits),
+  starter: plan('starter', 499, starterLimits),
   standard: plan('standard', 2900, { teammates: 5, workflows: 10, newLeadsPerMonth: 1000, publishedCaptureSources: 5, aiTokensPerMonth: 5_000_000, storageBytes: 10 * GB }),
   premium: plan('premium', 4900, { teammates: 20, workflows: 25, newLeadsPerMonth: 5000, publishedCaptureSources: null, aiTokensPerMonth: 20_000_000, storageBytes: 25 * GB }),
 });

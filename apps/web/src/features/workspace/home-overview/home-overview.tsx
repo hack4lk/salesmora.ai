@@ -4,6 +4,7 @@ import { homeOverviewData as copy } from "./home-overview.data";
 export interface HomeOverviewProps {
   headingLevel?: 1 | 2;
   showHeader?: boolean;
+  alignDesktopAction?: boolean;
   userName: string;
   workspaceName: string;
   role: keyof typeof copy.roles;
@@ -20,6 +21,7 @@ export interface HomeOverviewProps {
 export function HomeOverview({
   headingLevel = 2,
   showHeader = true,
+  alignDesktopAction = false,
   userName,
   workspaceName,
   role,
@@ -42,6 +44,7 @@ export function HomeOverview({
     ...(canCreateLead ? [{ ...copy.leads, onCreate: onCreateLead, href: createLeadHref }] : []),
     ...(canCreateCampaign ? [{ ...copy.campaigns, onCreate: onCreateCampaign, href: undefined }] : []),
   ];
+  const actionClass = `seafoam-action inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-semibold focus-visible:focus-ring ${alignDesktopAction ? 'min-[1024px]:w-fit' : ''}`;
   return (
     <section aria-labelledby={`${id}-greeting`} className="grid min-w-0 gap-6">
       {showHeader && <header className="grid min-w-0 gap-4 sm:flex sm:items-start sm:justify-between">
@@ -65,7 +68,7 @@ export function HomeOverview({
       </header>}
       {!empty && canCreateLead && createLeadHref && <a href={createLeadHref} className="seafoam-action inline-flex min-h-11 w-fit items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold hover:bg-none hover:bg-seafoam-dark focus-visible:focus-ring">{copy.leads.action}</a>}
       {empty && (
-        <div className="min-w-0 rounded-2xl border border-line bg-paper p-6 sm:p-8">
+        <div className={`min-w-0 rounded-2xl border border-line bg-paper p-6 ${alignDesktopAction ? 'sm:max-[1024px]:p-8 min-[1024px]:flex min-[1024px]:flex-col' : 'sm:p-8'}`}>
           <p className="m-0 text-xs font-bold tracking-widest text-success uppercase">
             {welcome.label}
           </p>
@@ -76,32 +79,36 @@ export function HomeOverview({
             {welcome.description}
           </p>
           <div
-            className={`mt-6 grid gap-4 ${actions.length > 1 ? "sm:grid-cols-2" : ""}`}
+            className={`mt-6 grid gap-4 ${actions.length > 1 ? "sm:grid-cols-2" : ""} ${alignDesktopAction ? 'min-[1024px]:flex-1' : ''}`}
           >
             {actions.map((item) => (
               <div
                 key={item.title}
-                className="min-w-0 rounded-xl border border-line bg-canvas p-4 sm:p-6"
+                className={`min-w-0 rounded-xl border border-line bg-canvas p-4 ${alignDesktopAction ? 'sm:max-[1024px]:p-6 min-[1024px]:flex min-[1024px]:items-end min-[1024px]:justify-between min-[1024px]:gap-4 min-[1024px]:border-0 min-[1024px]:bg-transparent min-[1024px]:p-0' : 'sm:p-6'}`}
               >
-                <Callout className="m-0 text-base font-semibold leading-6 text-ink">
-                  {item.title}
-                </Callout>
-                <p className="mb-0 mt-2 text-sm leading-6 text-muted">
-                  {item.description}
-                </p>
-                {item.href ? <a href={item.href} className="seafoam-action mt-4 inline-flex min-h-11 w-full items-center justify-center rounded-xl px-4 py-3 text-sm font-semibold hover:bg-none hover:bg-seafoam-dark focus-visible:focus-ring">{item.action}</a> : <button
-                  type="button"
-                  disabled={!item.onCreate}
-                  onClick={item.onCreate}
-                  className="seafoam-action mt-4 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl px-4 py-3 text-sm font-semibold enabled:hover:bg-none enabled:hover:bg-seafoam-dark focus-visible:focus-ring disabled:cursor-not-allowed disabled:bg-none disabled:bg-line disabled:text-muted"
-                >
-                  {item.action}
-                  {!item.onCreate && (
-                    <span className="text-xs font-normal">
-                      {copy.unavailable}
-                    </span>
-                  )}
-                </button>}
+                <div className="min-w-0">
+                  <Callout className="m-0 text-base font-semibold leading-6 text-ink">
+                    {item.title}
+                  </Callout>
+                  <p className="mb-0 mt-2 text-sm leading-6 text-muted">
+                    {item.description}
+                  </p>
+                </div>
+                <div className={`mt-4 ${alignDesktopAction ? 'min-[1024px]:mt-0 min-[1024px]:flex min-[1024px]:shrink-0' : ''}`}>
+                  {item.href ? <a href={item.href} className={`${actionClass} hover:bg-none hover:bg-seafoam-dark`}>{item.action}</a> : <button
+                    type="button"
+                    disabled={!item.onCreate}
+                    onClick={item.onCreate}
+                    className={`${actionClass} gap-2 enabled:hover:bg-none enabled:hover:bg-seafoam-dark disabled:cursor-not-allowed disabled:bg-none disabled:bg-line disabled:text-muted`}
+                  >
+                    {item.action}
+                    {!item.onCreate && (
+                      <span className="text-xs font-normal">
+                        {copy.unavailable}
+                      </span>
+                    )}
+                  </button>}
+                </div>
               </div>
             ))}
           </div>

@@ -20,6 +20,7 @@ import CloseOutlined from "@mui/icons-material/CloseOutlined";
 import ExpandMoreOutlined from "@mui/icons-material/ExpandMoreOutlined";
 import LogoutOutlined from "@mui/icons-material/LogoutOutlined";
 import ManageAccountsOutlined from "@mui/icons-material/ManageAccountsOutlined";
+import HelpOutlineOutlined from "@mui/icons-material/HelpOutlineOutlined";
 import { workspaceNavigationData as copy } from "./workspace-navigation.data";
 
 export type WorkspaceNavigationPage = (typeof copy.items)[number]["id"];
@@ -82,6 +83,7 @@ export interface WorkspaceNavigationProps {
   /** Optional routing adapter. Without it, links use their native hrefs. */
   onNavigate?: (page: WorkspaceNavigationPage) => void;
   onAccountSettings: () => void;
+  onFeatureGuide?: () => void;
   onSignOut: () => void;
 }
 const icons = {
@@ -144,6 +146,7 @@ export function WorkspaceNavigation({
   signingOut = false,
   onNavigate,
   onAccountSettings,
+  onFeatureGuide,
   onSignOut,
 }: WorkspaceNavigationProps) {
   const id = useId();
@@ -462,6 +465,21 @@ export function WorkspaceNavigation({
                 </span>
               )}
             </button>
+            {onFeatureGuide && (
+              <button
+                type="button"
+                data-workspace-action="feature-guide"
+                onClick={() => {
+                  setAccountOpen(false);
+                  accountButton.current?.focus();
+                  onFeatureGuide();
+                }}
+                className={`${controlClass} w-full text-ink hover:bg-canvas`}
+              >
+                <HelpOutlineOutlined className="size-5 shrink-0" aria-hidden="true" />
+                {copy.featureGuide}
+              </button>
+            )}
             <button
               type="button"
               data-workspace-action="sign-out"

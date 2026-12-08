@@ -25,6 +25,30 @@ describe('API JSON transport', () => {
     });
   });
 
+  it('redirects an existing session only when legal acceptance is required', async () => {
+    const assign = vi.fn();
+    vi.stubGlobal('window', { location: { assign, pathname: '/home' } });
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({ code: 'legal_acceptance_required' }, { status: 428 }))
+      .mockResolvedValueOnce(Response.json({ code: 'other_precondition' }, { status: 428 })));
+    await expect(apiRequest('/api/leads', options)).rejects.toMatchObject({ status: 428 });
+    expect(assign).toHaveBeenCalledExactlyOnceWith('/legal-acceptance');
+    await expect(apiRequest('/api/leads', options)).rejects.toMatchObject({ status: 428 });
+    expect(assign).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['/settings/account', '/settings/billing', '/workspace-exports/id', '/legal-acceptance'])(
+    'does not redirect away from the permitted %s page when a protected API is blocked', async pathname => {
+      const assign = vi.fn();
+      vi.stubGlobal('window', { location: { assign, pathname } });
+      vi.stubGlobal('fetch', vi.fn().mockResolvedValue(
+        Response.json({ code: 'legal_acceptance_required' }, { status: 428 }),
+      ));
+      await expect(apiRequest('/api/notifications', options)).rejects.toMatchObject({ status: 428 });
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
   it('sends writes once with a JSON body', async () => {
     const fetch = vi.fn().mockResolvedValue(Response.json({ value: 'saved' }));
     vi.stubGlobal('fetch', fetch);

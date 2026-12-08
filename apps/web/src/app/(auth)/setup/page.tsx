@@ -34,7 +34,7 @@ export default async function SetupPage() {
   }
   return <ProtectedAccountLayout title={copy.title} description={copy.description}>
     <p className="mb-6 text-sm text-muted">{copy.signedIn} <span className="font-semibold text-ink">{session.user.email}</span></p>
-    <OnboardingRoute teammateLimit={billingEnabled ? getWorkspacePlan(workspacePlanIdSchema.parse(session.user.registrationPlan)).limits.teammates : undefined} ownerEmail={session.user.email} nextHref={billingEnabled && session.user.registrationPlan !== 'free' ? '/setup' : '/home'} />
+    <OnboardingRoute teammateLimit={billingEnabled ? getWorkspacePlan(workspacePlanIdSchema.parse(session.user.registrationPlan)).limits.teammates : undefined} ownerEmail={session.user.email} nextHref={billingEnabled ? '/setup' : '/home'} />
     <form action={signOut} className="mt-6"><SubmitButton label={copy.signOut} /></form>
   </ProtectedAccountLayout>;
 }

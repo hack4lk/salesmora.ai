@@ -30,7 +30,8 @@ export { DragIndicatorOutlined } from './icons';
 
 export { HomeOutlined } from './icons';
 export { NotificationsNoneOutlined } from './icons';
-export { CloseOutlined } from './icons';
+export { PersonAddAlt1Outlined, CalendarTodayOutlined } from './icons';
+export { CloseOutlined, MenuOutlined } from './icons';
 export { ArrowUpwardOutlined, ArrowDownwardOutlined, DeleteOutlineOutlined } from './icons';
 export { CheckCircleOutlined } from './icons';
 export { ErrorOutlined } from './icons';

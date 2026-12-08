@@ -19,9 +19,9 @@ if (!['127.0.0.1', 'localhost'].includes(target.hostname) || target.port !== '55
   throw new Error('Mailchimp rehearsal requires the local test database host.');
 }
 Object.assign(process.env, {
-  MAILCHIMP_ENABLED: 'true', MAILCHIMP_ENROLLMENT_ENABLED: 'true', MAILCHIMP_CLIENT_ID: 'fixture-id',
+  MAILCHIMP_ENROLLMENT_ENABLED: 'true', MAILCHIMP_CLIENT_ID: 'fixture-id',
   MAILCHIMP_CLIENT_SECRET: 'fixture-secret', MAILCHIMP_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('base64'),
-  CONSTANT_CONTACT_ENABLED: 'true', CONSTANT_CONTACT_ENROLLMENT_ENABLED: 'true', CONSTANT_CONTACT_CLIENT_ID: 'fixture-cc-id',
+  CONSTANT_CONTACT_ENROLLMENT_ENABLED: 'true', CONSTANT_CONTACT_CLIENT_ID: 'fixture-cc-id',
   CONSTANT_CONTACT_CLIENT_SECRET: 'fixture-cc-secret', CONSTANT_CONTACT_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64'),
   BETTER_AUTH_URL: 'https://example.test',
 });

@@ -1,8 +1,16 @@
 import { LegalPage } from '../../features/public-site/legal-page/legal-page';
 import { publicSiteLinks } from '../../features/public-site/public-site-links';
+import { publicPageMetadata } from '../../features/public-site/public-metadata';
+import { legalChangeNoticeData } from '../../features/public-site/legal-change-notice/legal-change-notice-data';
+import { readPublicLegalPage } from '../../features/public-site/legal-page/legal-page-data';
+import { database } from '../../server/workspaces/store';
 
-export const metadata = { title: 'Terms of Service draft — SalesMora.ai', robots: { index: false, follow: true } };
+export const metadata = publicPageMetadata.terms;
+export const dynamic = 'force-dynamic';
 
-export default function TermsPage() {
-  return <LegalPage document="terms" links={publicSiteLinks} year={new Date().getUTCFullYear()} />;
+export default async function TermsPage() {
+  const { current, upcoming: change } = await readPublicLegalPage(database());
+  return <LegalPage document="terms" links={publicSiteLinks} year={new Date().getUTCFullYear()}
+    snapshot={current?.snapshots.terms}
+    upcomingChange={change?.termsChanged ? legalChangeNoticeData(change) : undefined} />;
 }

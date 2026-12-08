@@ -55,13 +55,16 @@ export function BusinessProfileCard({ profile, saveAction }: { profile: Business
     });
   }
 
-  const details = [
-    [copy.fields.businessName, profile.businessName],
-    [copy.fields.businessType, copy.businessTypes.find(type => type.value === profile.businessType)?.label ?? profile.businessType],
-    [copy.fields.postalCode, profile.postalCode || copy.notSet],
-    [copy.fields.serviceRange, copy.ranges[profile.serviceRange] ?? (profile.serviceRange || copy.notSet)],
-    [copy.fields.services, profile.services.map(service => copy.serviceCatalog.find(option => option.value === service)?.label ?? service).join(', ') || copy.notSet],
-  ];
+  const detailRows = [
+    [
+      [copy.fields.businessName, profile.businessName],
+      [copy.fields.businessType, copy.businessTypes.find(type => type.value === profile.businessType)?.label ?? profile.businessType],
+    ],
+    [
+      [copy.fields.postalCode, profile.postalCode || copy.notSet],
+      [copy.fields.serviceRange, copy.ranges[profile.serviceRange] ?? (profile.serviceRange || copy.notSet)],
+    ],
+  ] as const;
 
   return <section aria-labelledby="business-profile-title" className="min-w-0 rounded-2xl border border-line bg-paper p-6 sm:p-8">
     <div className="mb-6 flex items-start justify-between gap-3">
@@ -97,7 +100,24 @@ export function BusinessProfileCard({ profile, saveAction }: { profile: Business
         <button type="button" disabled={pending} onClick={() => { setFeedback(undefined); closeEditor(); }} className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-line bg-paper px-4 text-sm font-semibold text-primary hover:bg-canvas focus-visible:focus-ring disabled:cursor-not-allowed">{copy.cancel}</button>
         <SubmitButton label={copy.saveBusinessProfile} pendingLabel={copy.savingBusinessProfile} pending={pending} fullWidth={false} />
       </div>
-    </form> : <dl className="m-0 grid gap-6 sm:grid-cols-2">{details.map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-sm text-muted">{label}</dt><dd className="mb-0 ml-0 mt-2 font-semibold text-ink wrap-anywhere">{value}</dd></div>)}</dl>}
+    </form> : <div className="min-w-0 divide-y divide-line">
+      {detailRows.map(row => <dl key={row[0][0]} className="m-0 flex min-w-0 flex-col gap-3 py-3 first:pt-0 md:flex-row md:flex-wrap md:items-baseline md:gap-x-6">
+        {row.map(([label, value]) => <div key={label} className="min-w-0 max-w-full md:flex md:items-baseline md:gap-2">
+          <dt className="shrink-0 text-sm text-muted">{label}</dt>
+          <dd className="mb-0 ml-0 mt-1 min-w-0 font-semibold text-ink wrap-anywhere md:mt-0">{value}</dd>
+        </div>)}
+      </dl>)}
+      <dl className="m-0 min-w-0 pt-3 md:flex md:items-start md:gap-3">
+        <dt className="shrink-0 text-sm text-muted md:py-1">{copy.fields.services}</dt>
+        <dd className="mb-0 ml-0 mt-1 min-w-0 font-semibold text-ink md:mt-0">
+          {profile.services.length ? <ul role="list" className="m-0 flex list-none flex-wrap gap-2 p-0">
+            {profile.services.map(service => <li key={service} className="max-w-full rounded-full border border-line bg-canvas px-3 py-1 text-xs font-semibold text-ink wrap-anywhere">
+              {copy.serviceCatalog.find(option => option.value === service)?.label ?? service}
+            </li>)}
+          </ul> : copy.notSet}
+        </dd>
+      </dl>
+    </div>}
     {feedback && <div className="mt-6"><FormFeedback kind={feedback === 'saved' ? 'success' : 'error'} message={copy.profileFeedback[feedback]} /></div>}
   </section>;
 }

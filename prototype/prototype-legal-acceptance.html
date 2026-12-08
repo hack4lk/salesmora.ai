@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f8fc">
+  <title>Legal acceptance · SalesMora prototype</title>
+  <style>
+    @font-face{font-family:"Source Sans 3";src:url("../apps/web/public/fonts/source-sans-3/source-sans-3-variable.woff2") format("woff2");font-style:normal;font-weight:400 700;font-display:swap}
+    :root{font-family:"Source Sans 3","Segoe UI",Arial,sans-serif;color:#23384d;background:#f4f8fc;--ink:#23384d;--muted:#52677b;--blue:#3b6fa5;--teal:#276c68;--line:#dce7ee}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh}button,input{font:inherit}a{color:#315c8a;text-underline-offset:3px}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3b6fa5;outline-offset:3px}
+    .review-bar{padding:10px 24px;background:#e7eff7;border-bottom:1px solid #c6d8e8;font-size:14px;text-align:center}
+    .shell-header{height:76px;display:flex;align-items:center;padding:0 clamp(20px,4vw,48px);background:#fff;border-bottom:1px solid var(--line)}.shell-header img{width:180px;height:auto}.shell-body{max-width:1120px;margin:auto;padding:42px 24px}.placeholder{height:18px;border-radius:20px;background:#e6edf2}.placeholder.heading{width:190px;height:26px;margin-bottom:32px}.panels{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}.panel{height:160px;border:1px solid #e8eef3;border-radius:14px;background:#fbfdff}
+    dialog{width:min(560px,calc(100% - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid #d5e3eb;border-radius:20px;background:#fff;color:var(--ink);box-shadow:0 24px 70px #112c4055;overflow:auto}dialog::backdrop{background:rgb(24 43 61 / .58)}.dialog-content{padding:clamp(24px,5vw,36px)}.eyebrow{margin:0 0 8px;color:var(--teal);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}h1{margin:0;font-size:clamp(27px,5vw,32px);font-weight:600;line-height:1.15;letter-spacing:-.025em}.intro{margin:12px 0 22px;color:var(--muted);font-size:16px;line-height:1.5}.documents{display:grid;gap:10px}.document{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:#f8fbfd;text-decoration:none}.document:hover{border-color:#9bb8c8;background:#f1f8f8}.document strong{display:block;color:var(--ink);font-size:16px}.document small{display:block;margin-top:3px;color:var(--muted);font-size:13px}.arrow{color:var(--teal);font-size:20px}.check-row{display:flex;align-items:flex-start;gap:11px;margin:22px 0;color:var(--ink);font-size:15px;line-height:1.45}.check-row input{width:18px;height:18px;flex:none;margin:2px 0 0;accent-color:var(--teal)}.primary{width:100%;min-height:48px;padding:11px 20px;border:1px solid #679f91;border-radius:12px;background:#a6d9ca;color:#173c38;font-weight:700;cursor:pointer}.primary:hover:not(:disabled){background:#91cdbb}.primary:disabled{opacity:.55;cursor:not-allowed}.alternatives{margin-top:24px;padding-top:20px;border-top:1px solid var(--line)}.alternatives p{margin:0 0 10px;color:var(--muted);font-size:14px;line-height:1.5}.links{display:flex;flex-wrap:wrap;gap:8px 18px}.links button,.links a{padding:0;border:0;background:none;color:#315c8a;font-size:14px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}.preview-note{margin:18px 0 0;color:#6b7b89;font-size:12px;line-height:1.4}.status{margin:12px 0 0;color:var(--teal);font-size:14px}.status:empty{display:none}
+    @media(max-width:600px){.shell-header{height:64px}.shell-header img{width:150px}.panels{grid-template-columns:1fr}.panel:not(:first-child){display:none}dialog{border-radius:16px}.dialog-content{padding:24px 20px}.document{padding:12px 14px}.links{gap:10px 16px}}
+  </style>
+</head>
+<body>
+  <div class="review-bar"><strong>Prototype preview</strong> · No acceptance is recorded</div>
+  <div aria-hidden="true">
+    <header class="shell-header"><img src="../branding/assets/salesmora-logo.svg" alt=""></header>
+    <div class="shell-body"><div class="placeholder heading"></div><div class="panels"><div class="panel"></div><div class="panel"></div><div class="panel"></div></div></div>
+  </div>
+  <dialog id="acceptance" aria-labelledby="gate-title" aria-describedby="gate-description">
+    <div class="dialog-content">
+      <p class="eyebrow">Before you continue</p>
+      <h1 id="gate-title">Review your agreements</h1>
+      <p class="intro" id="gate-description">Please review the Terms of Service and Privacy Policy before continuing to SalesMora.</p>
+      <div class="documents">
+        <a class="document" href="prototype-public-terms.html" target="_blank" rel="noopener">
+          <span><strong>Terms of Service</strong><small>Example version · Opens in a new tab</small></span><span class="arrow" aria-hidden="true">↗</span>
+        </a>
+        <a class="document" href="prototype-public-privacy.html" target="_blank" rel="noopener">
+          <span><strong>Privacy Policy</strong><small>Example version · Opens in a new tab</small></span><span class="arrow" aria-hidden="true">↗</span>
+        </a>
+      </div>
+      <form id="acceptance-form">
+        <label class="check-row"><input id="agree" type="checkbox" required><span>I agree to the Terms of Service and acknowledge the Privacy Policy.</span></label>
+        <button class="primary" type="submit" disabled>Agree and continue</button>
+      </form>
+      <div class="alternatives">
+        <p>Need to manage your account without agreeing? Available actions depend on your permissions.</p>
+        <div class="links">
+          <button type="button" data-preview>Cancel subscription</button>
+          <button type="button" data-preview>Export data</button>
+          <button type="button" data-preview>Delete account</button>
+          <a href="mailto:info@karpukcreative.com">Contact support</a>
+          <button type="button" data-preview>Sign out</button>
+        </div>
+      </div>
+      <p class="preview-note">Review-only prototype. Document versions and actions are examples; linked legal text remains a draft.</p>
+      <p class="status" role="status" aria-live="polite"></p>
+    </div>
+  </dialog>
+  <script>
+    const dialog = document.querySelector('#acceptance');
+    const checkbox = document.querySelector('#agree');
+    const submit = document.querySelector('.primary');
+    const status = document.querySelector('.status');
+    dialog.addEventListener('cancel', event => event.preventDefault());
+    checkbox.addEventListener('change', () => { submit.disabled = !checkbox.checked; });
+    document.querySelector('#acceptance-form').addEventListener('submit', event => {
+      event.preventDefault();
+      status.textContent = 'Preview only: no acceptance was recorded.';
+    });
+    document.querySelectorAll('[data-preview]').forEach(button => button.addEventListener('click', () => {
+      status.textContent = 'Preview only: this action is not connected.';
+    }));
+    dialog.showModal();
+  </script>
+</body>
+</html>

@@ -26,7 +26,7 @@ export function useFileUpload(options: FileUploadOptions) {
       file: File,
       category: 'before' | 'after' | 'other',
       caption?: string
-    ): Promise<{ fileId: string; name: string } | null> => {
+    ): Promise<{ ok: true; fileId: string; name: string } | { ok: false; error: string }> => {
       const uploadId = `${Date.now()}-${Math.random()}`;
       
       setUploads((prev) => ({
@@ -76,6 +76,7 @@ export function useFileUpload(options: FileUploadOptions) {
         }));
 
         return {
+          ok: true,
           fileId: result.fileId,
           name: result.name,
         };
@@ -90,7 +91,7 @@ export function useFileUpload(options: FileUploadOptions) {
             error: errorMessage,
           },
         }));
-        return null;
+        return { ok: false, error: errorMessage };
       } finally {
         setIsLoading(false);
       }

@@ -5,7 +5,7 @@ export const adminWorkspacePlanChangeCopy = {
   unavailable: 'Plan changes are unavailable while the billing provider is unavailable.',
   notLinked: 'Plan changes require a linked billing provider account.',
   deletionPending: 'Plan changes are unavailable while workspace deletion is pending.',
-  notEligible: 'Only active paid subscriptions without another pending plan change are eligible. Free-to-paid checkout stays with the Owner.',
+  notEligible: 'Only active paid subscriptions without another pending plan change are eligible. Initial checkout stays with the Owner.',
   review: 'Review plan change',
   verification: 'Verify plan change',
   continue: 'Continue to quote',
@@ -20,7 +20,7 @@ export const adminWorkspacePlanChangeCopy = {
   quote: 'Plan-change quote',
   kind: (kind: 'upgrade' | 'downgrade' | 'free') => kind === 'upgrade'
     ? 'Immediate prorated upgrade'
-    : kind === 'downgrade' ? 'Downgrade at period end' : 'Move to Free at period end',
+    : kind === 'downgrade' ? 'Downgrade at period end' : 'Cancel at period end',
   amountDue: 'Amount due now',
   effectiveAt: 'Effective',
   expiresAt: 'Quote expires',
@@ -42,8 +42,8 @@ export const adminWorkspacePlanChangeCopy = {
     `${plan} plan change confirmed. Effective ${effectiveAt}.`,
   handoff: (plan: string, effectiveAt: string) =>
     `${plan} plan change is waiting for the workspace Owner to complete payment authentication in customer billing. It will take effect ${effectiveAt}.`,
-  plan: (plan: 'free' | 'standard' | 'premium') =>
-    plan === 'free' ? 'Free' : plan === 'standard' ? 'Standard' : 'Premium',
+  plan: (plan: 'free' | 'starter' | 'standard' | 'premium') =>
+    plan === 'free' ? 'No subscription' : plan === 'starter' ? 'Starter' : plan === 'standard' ? 'Standard' : 'Premium',
   amount: (cents: number) => new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency: 'USD',

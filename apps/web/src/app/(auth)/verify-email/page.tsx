@@ -6,7 +6,7 @@ import { emailVerificationNoticeData as copy } from '../../../features/auth/emai
 import { PublicAuthPage } from '../../../features/public-site/public-auth-page/public-auth-page';
 export const metadata = { title: copy.page.documentTitle, referrer: 'no-referrer' as const, robots: { index: false, follow: false } };
 export default async function VerifyEmailPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   const { error } = await searchParams;
   return <PublicAuthPage><AccountLayout variant="public" title={copy.page.title} description={copy.page.description}>
     <div className="grid min-w-0 gap-6">

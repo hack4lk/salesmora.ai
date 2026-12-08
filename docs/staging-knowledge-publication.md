@@ -12,7 +12,7 @@ node --import ./node_modules/tsx/dist/loader.mjs src/publish-staging.ts
 node --import ./node_modules/tsx/dist/loader.mjs src/publish-staging.ts --publish DIGEST_FROM_PREVIEW
 ```
 
-Preview does not connect to PostgreSQL, Redis or OpenAI and needs no provider key. It returns only the content/version digest, counts, embedding space and conservative UTF-8 token upper bound. The current corpus contains eight articles and 23 chunks; the preview upper bound is 7,707 tokens. Inspect `knowledge/operations/manifest.json` and the Markdown before publishing. The planned campaign article remains a negative retrieval control: publication does not make planned content eligible for chat retrieval.
+Preview does not connect to PostgreSQL, Redis or OpenAI and needs no provider key. It returns the current corpus digest, counts, embedding space, and conservative UTF-8 token upper bound. Inspect `knowledge/operations/manifest.json` and the Markdown before publishing. The manifest includes the Integrations overview and six connector guides. The planned campaign article remains a negative retrieval control, since publication still excludes planned content from chat retrieval.
 
 Publishing requires `OPENAI_API_KEY` in the staging worker, with permission for the embedding endpoint. Set a separate staging key through Railway secrets, never source or chat. The web service separately needs a staging key that permits chat Responses and embeddings before `CHAT_ENABLED=true`. The persistent worker can remain `WORKER_TASKS=retention`; this command calls the existing ingestion service directly and exits. It does not need a queue or Redis.
 

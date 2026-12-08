@@ -167,12 +167,34 @@ export const AllSettingsCards: Story = {
     if (!grid) throw new Error('Expected the settings card grid.');
     const viewport = context.canvasElement.ownerDocument.defaultView;
     if (!viewport) throw new Error('Expected the preview viewport.');
-    const columns = viewport.matchMedia('(min-width: 75rem)').matches ? 3 : viewport.matchMedia('(min-width: 37.5rem)').matches ? 2 : 1;
+    const desktop = viewport.matchMedia('(min-width: 56.25rem)').matches;
+    const wide = viewport.matchMedia('(min-width: 75rem)').matches;
+    const tablet = !desktop && viewport.matchMedia('(min-width: 37.5rem)').matches;
+    const columns = wide || tablet ? 2 : 1;
     await expect(getComputedStyle(grid).gridTemplateColumns.split(' ')).toHaveLength(columns);
     await expect(grid.children).toHaveLength(7);
-    const business = c.getByRole('region', { name: copy.businessTitle }).getBoundingClientRect();
+    const profile = c.getByRole('region', { name: copy.businessTitle });
+    const business = profile.getBoundingClientRect();
     await expect(business.width).toBe(grid.getBoundingClientRect().width);
     await expect(business.bottom).toBeLessThan(grid.getBoundingClientRect().top);
+    const services = within(within(profile).getByRole('list')).getAllByRole('listitem');
+    await expect(services).toHaveLength(2);
+    for (const service of services) await expect(service).toBeVisible();
+    if (desktop) {
+      const fields = [copy.fields.businessName, copy.fields.businessType, copy.fields.postalCode, copy.fields.serviceRange, copy.fields.services];
+      const [name, type, postal, range, service] = fields.map(label => within(profile).getByText(label, { exact: true }).getBoundingClientRect());
+      await expect(Math.abs(name.top - type.top)).toBeLessThan(2);
+      await expect(Math.abs(postal.top - range.top)).toBeLessThan(2);
+      await expect(postal.top).toBeGreaterThan(name.top);
+      await expect(service.top).toBeGreaterThan(postal.top);
+      await expect(new Set([name.left, postal.left, service.left]).size).toBe(1);
+      await expect(Math.abs(type.left - range.left)).toBeGreaterThan(10);
+    }
+    const estimate = within(c.getByRole('region', { name: copy.estimatesTitle }));
+    const action = estimate.getByRole('link', { name: copy.viewEstimates }).getBoundingClientRect();
+    const description = estimate.getByText(copy.estimatesDescription).getBoundingClientRect();
+    if (desktop) await expect(action.left).toBeGreaterThan(description.right);
+    else await expect(action.top).toBeGreaterThan(description.bottom);
   },
 };
 export const CompactCardsMobile: Story = {

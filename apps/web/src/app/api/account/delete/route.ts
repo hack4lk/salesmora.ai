@@ -9,7 +9,7 @@ import { database } from '../../../../server/workspaces/store';
 const reply = (body: unknown, status: number) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function POST(request: Request) {
   if (!process.env.BETTER_AUTH_URL || request.headers.get('origin') !== new URL(process.env.BETTER_AUTH_URL).origin) return reply({ error: 'Invalid origin.' }, 403);
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   if (!session) return reply({ error: 'Sign in to continue.' }, 401);
   const text = await request.text();
   if (text.length > 2000) return reply({ error: 'Request too large.' }, 413);

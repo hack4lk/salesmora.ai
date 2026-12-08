@@ -8,6 +8,6 @@ export const checkoutHandoffData = {
   unpaid:'Paid access starts only after payment is verified. Closing checkout preserves your progress.',
   error:'Payment could not be completed or confirmed yet. Try again; your progress is saved.',
   verifying:'Payment is being confirmed. If you just paid, check again in a moment.',
-  names:{free:'Free',standard:'Standard',premium:'Premium'},
-  price:(cents:number)=>`$${cents/100} USD / month`,
+  names:{free:'No subscription',starter:'Starter',standard:'Standard',premium:'Premium'},
+  price:(cents:number)=>`${new Intl.NumberFormat('en-US', { style:'currency', currency:'USD' }).format(cents/100)} USD / month`,
 } as const;

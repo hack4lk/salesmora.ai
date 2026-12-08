@@ -1,10 +1,12 @@
 import { headers } from 'next/headers';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { AdminFrame } from '../../components/admin-frame/admin-frame';
 import { AdminPlatformSettingsPage } from '../../components/admin-platform-settings/admin-platform-settings-page';
 import { getAdminEnvironment } from '../../server/environment';
 import { getAdminSession } from '../../server/get-admin-session';
 import { adminPlatformSettings, AdminPlatformSettingsError } from '../../server/admin-platform-settings';
+import { legalChangesEnabled } from '../../server/admin-legal-runtime';
 
 export const dynamic = 'force-dynamic';
 
@@ -29,5 +31,6 @@ export default async function AdminPlatformSettingsRoute() {
   }
   return <AdminFrame environment={getAdminEnvironment()} activeHref="/settings" contentWidth="wide">
     <AdminPlatformSettingsPage settings={settings} />
+    {legalChangesEnabled() && <p><Link href="/legal-changes">Manage legal document changes</Link></p>}
   </AdminFrame>;
 }

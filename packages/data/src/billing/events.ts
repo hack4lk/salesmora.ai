@@ -2,12 +2,12 @@ import { enqueueCaptureAccessCheck } from '../lead-capture/capacity';
 import { workspaceEntitlements } from './entitlements';
 import {workspaceSeatUsage} from './entitlements';
 import { randomUUID } from 'node:crypto';
-import { billingCheckoutRequestSchema } from '@salesmora/contracts';
+import { billingCheckoutRequestSchema, type PaidWorkspacePlanId } from '@salesmora/contracts';
 import type { Knex } from 'knex';
 import { loadWorkspaceAuthorization } from '../authorization/store';
 import { authorize } from '@salesmora/domain';
 import { getWorkspacePlan } from '@salesmora/domain';
-import { stripeSandbox, stripePlanPrice, type Stripe } from './stripe';
+import { paidPlanForStripePrice, stripeSandbox, type Stripe } from './stripe';
 import { lockWorkspaceBilling } from './checkout';
 import { initialRecoveryGraceUntil, maximumRecoveryGraceUntil } from './recovery-grace';
 const supported = new Set(['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired','customer.subscription.created','customer.subscription.updated','customer.subscription.deleted','customer.subscription.pending_update_applied','customer.subscription.pending_update_expired','invoice.paid','invoice.payment_failed','invoice.payment_action_required']);
@@ -48,7 +48,7 @@ export async function reconcileWorkspaceSubscription(db: Knex, workspaceId: stri
     const row = await trx('workspaceSubscriptions').where({workspaceId}).forUpdate().first();
     if (!row) return;
     let subscriptionId = row.subscriptionId as string | null;
-    let confirmedAttempt: {id:string; plan:'standard'|'premium'; priceId:string} | undefined;
+    let confirmedAttempt: {id:string; plan:PaidWorkspacePlanId; priceId:string} | undefined;
     if (!subscriptionId) {
       const attempt = await trx('billingCheckoutAttempts').where({workspaceId}).whereNotNull('sessionId').whereIn('status',['open','complete']).orderBy('createdAt','desc').first();
       if (!attempt) { await trx('workspaceSubscriptions').where({workspaceId}).update({updatedAt:trx.fn.now()}); return; }
@@ -64,7 +64,7 @@ export async function reconcileWorkspaceSubscription(db: Knex, workspaceId: stri
     const sub = await stripe.subscriptions.retrieve(subscriptionId,{expand:['latest_invoice']});
     if (sub.livemode || objectId(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId || sub.items.data.length !== 1 || sub.items.data[0].quantity !== 1) throw Error('Subscription scope mismatch.');
     const item = sub.items.data[0];
-    const plan = (['standard','premium'] as const).find(id => stripePlanPrice(id) === item.price.id);
+    const plan = paidPlanForStripePrice(item.price.id);
     if (!plan || item.price.currency !== 'usd' || item.price.unit_amount !== getWorkspacePlan(plan).monthlyPriceCents || item.price.recurring?.interval !== 'month' || item.price.recurring.interval_count !== 1) throw Error('Unrecognized subscription price.');
     if (confirmedAttempt && (confirmedAttempt.plan !== plan || confirmedAttempt.priceId !== item.price.id)) throw Error('Paid intent mismatch.');
     const invoice = typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice : null;

@@ -31,7 +31,7 @@ Configure these in Railway's Variables UI or a secure secret manager; do not pas
 | `DATABASE_URL` | Private staging URL for the `salesmora_web` role ([database roles](database-roles.md)) | Same host with the `salesmora_worker` role |
 | `MIGRATION_DATABASE_URL` | Owner reference URL used only by the pre-deploy migration and `db-roles.ts` | Unneeded |
 | `DATABASE_ROLE_ENFORCED` | `true` after the role rollout | `true` after the role rollout |
-| `BETTER_AUTH_URL` | Exact generated HTTPS web origin, no wildcard | Unneeded |
+| `BETTER_AUTH_URL` | Exact generated HTTPS web origin, no wildcard | Same as web when running OAuth-backed delivery workers |
 | `BETTER_AUTH_SECRET` | New random secret, at least 32 characters | Unneeded |
 | `TERMS_VERSION` | Explicit reviewed staging terms identifier | Unneeded |
 | `CHAT_ENABLED` | `false` initially; `true` only for the reviewed live-chat rehearsal | Unneeded |
@@ -42,6 +42,8 @@ Configure these in Railway's Variables UI or a secure secret manager; do not pas
 | `REDIS_URL` | Unneeded for current web runtime | Reference private authenticated staging Redis URL |
 | `WORKER_QUEUE_NAME` | Unneeded | `salesmora-staging-help` |
 | `WORKER_TASKS` | Unneeded | `retention` initially |
+
+Mailchimp and Constant Contact enrollment can run with `WORKER_TASKS=retention`. For a pilot, enable only the provider being tested on both web and worker, and configure that provider's connection settings and encryption key on both services. Use a dedicated test audience or list and consented test contacts.
 
 Never configure `SALESMORA_TEST_SERVER`, `CHAT_TEST_PROVIDER`, `SALESMORA_PROXY_TEST`, `SALESMORA_LIVE_EVAL`, `TEST_DATABASE_URL`, or local proxy fault paths in Railway. Keep one web replica initially while measuring streaming; scale only after concurrency/redeploy checks. Disable serverless sleeping for the persistent worker. Only trust the configured HTTPS auth origin; forwarded client IP headers remain deliberately untrusted, so auth rate limits currently share a conservative fallback bucket. Validate a Railway-specific trusted-proxy policy before broad public use.
 
@@ -260,3 +262,78 @@ PostgreSQL volume at
 database and verified; the scratch database was dropped. This is a same-volume
 backup, not off-volume disaster recovery. No production service, database, or
 infrastructure was changed.
+
+## File storage and current application release — December 5, 2026
+
+The current source was deployed to staging web
+`bee6eed5-48f3-4dcf-8679-d3a1306879ef`, worker
+`fd423712-10b3-48a6-8e42-9af8732d1ff9`, and admin
+`3d8d73f0-6d07-40a5-8058-a25ecccc3e1e`; all reached SUCCESS. The unchanged
+forms gateway was not redeployed. Web pre-deploy applied five previously
+missing marketing-integration migrations; the staging ledger contains all
+37 current migrations.
+
+A mode-600 custom-format backup was retained on the PostgreSQL volume at
+`/var/lib/postgresql/data/release-backups/before-storage-security-20261205-1332.dump`.
+It was restored to a disposable database, and the five migrations were
+successfully rehearsed against that restore before deployment. The scratch
+database was removed. This is not an off-volume backup.
+
+Web health, login and home returned 200; signed-out file and thumbnail requests
+returned 401. Admin's private health endpoint returned 401/no-store without
+Access credentials, and its public endpoint redirected to Access. The worker
+status reported ready with zero failed jobs. Storage configuration is present
+on web and worker. Authenticated file upload/download and integration delivery
+were not tested on staging. The worker remains in its existing `retention`
+mode, which does not start Mailchimp or Constant Contact enrollment workers.
+
+## First-login guide and legal workflows — December 7, 2026
+
+Staging web `5a46186d-221c-41d7-abd5-62c067ccc321`, worker
+`7b67c59b-16c0-475c-b241-6800c14fbb11`, and Admin
+`fa6d1dfd-73ae-4f79-91a0-ff5d5eedbce1` reached SUCCESS on Node 22.
+The release used a scoped source upload. Production was untouched.
+
+The pre-release database backup is retained on the staging PostgreSQL volume at
+`/var/lib/postgresql/data/release-backups/before-legal-onboarding-20261208-013825.dump`.
+It restored to a disposable database on the same cluster. The 15 pending
+migrations and runtime grants passed on that restore before they were applied
+to staging. The staging ledger contains 52 migrations, and the disposable
+database was removed.
+
+A temporary Owner account verified automatic guide opening after workspace
+setup, slide navigation, saved dismissal, and mobile replay through Account
+options. The two Home callouts were side by side at desktop width and stacked
+at mobile width. All 18 published screenshots matched the supplied originals
+byte for byte. The temporary account and workspace were removed after testing.
+
+Admin still requires Cloudflare Access. The legal gate and Admin legal-change
+controls are disabled, and the gate has no configured document snapshots.
+The worker reported ready in `retention` mode with legal notice delivery and
+activation disabled. Resend configuration was present and the legal recipient
+queue was empty. No legal notices were sent.
+
+### Staging legal activation — December 7, 2026
+
+The staging acceptance gate now uses the archived Terms of Service and
+Privacy Policy, both version `2026-12-08`. Browser checks matched every
+approved paragraph and link against the public and archived pages and verified
+the registration links. A simulator account rejected signup without the
+snapshot IDs, registered with the approved pair, and preserved one acceptance
+record for that pair when acceptance was repeated. The test account was
+removed. The staging database reports seven existing active accounts awaiting
+acceptance. The existing-user acceptance screen was not exercised with a
+signed-in staging account during this rollout.
+
+Worker deployment `73521641-475d-4882-bc4c-773bfcaf06b8` runs notice delivery
+and scheduled activation with their own flags in `WORKER_TASKS=retention`.
+Resend's dedicated delivery simulator accepted a legal transport request and
+returned the same receipt on an idempotent retry. The staging legal queue is
+empty, and no policy change was scheduled or notice sent to an app user.
+
+Admin deployment `3400cd72-4c93-4d76-afa2-90ccf61a7cd1` enables the legal
+controls with staging web as the public legal origin. The external legal route
+redirects unauthenticated requests to Cloudflare Access, and the private
+route returns 401/no-store without credentials. Signed-in Admin actions were
+not exercised on staging. Web stayed on `5a46186d-221c-41d7-abd5-62c067ccc321`.
+Production was untouched.

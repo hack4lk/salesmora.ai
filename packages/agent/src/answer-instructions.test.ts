@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { answerInstructionsFor } from './answer-instructions';
 
 describe('answer instruction provenance', () => {
+  it('limits integration answers to guidance and protects connection data', () => {
+    const instructions = answerInstructionsFor([{}], ['search_help'])!.join('\n');
+    expect(instructions).toContain('Integrations are Q&A only');
+    expect(instructions).toContain('Never request or repeat credentials');
+    expect(instructions).toContain('offer to perform an integration action');
+  });
   it('discloses point-in-time lead search results instead of presenting stale fields as live', () => {
     const instructions = answerInstructionsFor([{}], ['leads_query'])!.join('\n');
     expect(instructions).toContain('with asOf are point-in-time snapshots');

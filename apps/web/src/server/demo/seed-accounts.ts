@@ -8,15 +8,15 @@ export const demoAccounts = [
   { key: 'DEMO_ADMIN_PASSWORD', email: 'admin@demo.example.test', name: 'Alex Parker', role: 'admin' },
   { key: 'DEMO_OFFICE_PASSWORD', email: 'office@demo.example.test', name: 'Jordan Lee', role: 'office' },
   { key: 'DEMO_FIELD_PASSWORD', email: 'field@demo.example.test', name: 'Taylor Reed', role: 'field' },
-  { key: 'DEMO_FREE_OWNER_PASSWORD', email: 'free@demo.example.test', name: 'Casey Blake', role: 'owner' },
+  { key: 'DEMO_STARTER_OWNER_PASSWORD', email: 'starter@demo.example.test', name: 'Casey Blake', role: 'owner' },
   { key: 'DEMO_STANDARD_OWNER_PASSWORD', email: 'standard@demo.example.test', name: 'Riley Stone', role: 'owner' },
 ] as const;
 
 export type DemoCredentials = Record<(typeof demoAccounts)[number]['key'], string>;
 export type DemoSeedPreservation = {
   users: Partial<Record<(typeof demoAccounts)[number]['key'], string>>;
-  workspaces: Partial<Record<'main' | 'free' | 'standard', string>>;
-  timezones: Partial<Record<'main' | 'free' | 'standard', string>>;
+  workspaces: Partial<Record<'main' | 'starter' | 'standard', string>>;
+  timezones: Partial<Record<'main' | 'starter' | 'standard', string>>;
   services: { workspaceId: string; id: string; service: string; name: string; archivedAt: string | Date | null }[];
 };
 
@@ -35,7 +35,7 @@ export async function seedDemoAccounts(
     return { ...account, id: preserved?.users[account.key] ?? randomUUID(), hash: await hashPassword(password) };
   }));
   const main = preserved?.workspaces.main ?? randomUUID();
-  const free = preserved?.workspaces.free ?? randomUUID();
+  const starter = preserved?.workspaces.starter ?? randomUUID();
   const standard = preserved?.workspaces.standard ?? randomUUID();
   const createdAt = new Date(now.getTime() - 180 * 86400_000);
   const paidThrough = new Date(now.getTime() + 365 * 86400_000);
@@ -45,7 +45,7 @@ export async function seedDemoAccounts(
       await trx('users').insert({
         id: user.id, name: user.name, email: user.email, emailVerified: true,
         termsVersion: 'demo-local', termsAcceptedAt: createdAt, onboardingStatus: 'complete',
-        registrationPlan: user.key === 'DEMO_FREE_OWNER_PASSWORD' ? 'free' :
+        registrationPlan: user.key === 'DEMO_STARTER_OWNER_PASSWORD' ? 'starter' :
           user.key === 'DEMO_STANDARD_OWNER_PASSWORD' ? 'standard' : 'premium',
         createdAt, updatedAt: createdAt,
       });
@@ -56,7 +56,7 @@ export async function seedDemoAccounts(
     }
     const businesses = [
       { key: 'main', id: main, owner: users[0], name: 'Evergreen Home Services', plan: 'premium' },
-      { key: 'free', id: free, owner: users[4], name: 'Cedar Handyman', plan: 'free' },
+      { key: 'starter', id: starter, owner: users[4], name: 'Cedar Handyman', plan: 'starter' },
       { key: 'standard', id: standard, owner: users[5], name: 'Harbor Property Care', plan: 'standard' },
     ] as const;
     for (const business of businesses) {
@@ -77,8 +77,7 @@ export async function seedDemoAccounts(
       await trx('workspaceSubscriptions').insert({
         workspaceId: business.id, plan: business.plan, intendedPlan: business.plan,
         catalogVersion: workspacePlanCatalogVersion,
-        status: business.plan === 'free' ? 'free' : 'active',
-        paidThrough: business.plan === 'free' ? null : paidThrough, updatedAt: now,
+        status: 'active', paidThrough, updatedAt: now,
       });
     }
     await trx('workspaceMemberships').insert(users.slice(1, 4).map(user => ({
@@ -86,7 +85,7 @@ export async function seedDemoAccounts(
     })));
   });
   return {
-    workspaces: { main, free, standard },
+    workspaces: { main, starter, standard },
     users: Object.fromEntries(users.map(user => [user.key, user.id])),
     timezone: preserved?.timezones.main ?? timezone,
   };

@@ -7,7 +7,7 @@ test('homepage plan links preserve the chosen intent through registration', asyn
     submittedPlans.push(route.request().postDataJSON().plan);
     await route.fulfill({ status: 400, contentType: 'application/json', body: '{}' });
   });
-  for (const [name, id] of [['Free', 'free'], ['Standard', 'standard'], ['Premium', 'premium']]) {
+  for (const [name, id] of [['Starter', 'starter'], ['Standard', 'standard'], ['Premium', 'premium']]) {
     await page.goto('/');
     const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
     await card.getByRole('link', { name: 'Create an account' }).click();
@@ -23,7 +23,7 @@ test('homepage plan links preserve the chosen intent through registration', asyn
     await page.locator('input[name=password]').fill('Fictional-password-42!');
     await page.locator('input[name=confirmPassword]').fill('Fictional-password-42!');
     await page.getByRole('checkbox').check();
-    await page.getByRole('button', { name: name === 'Free' ? 'Create free account' : 'Create account and continue' }).click();
+    await page.getByRole('button', { name: 'Create account and continue' }).click();
     await expect.poll(() => submittedPlans.at(-1)).toBe(id);
     await expect(page.getByRole('button', { name: 'Change plan' })).toBeEnabled();
   }
@@ -34,10 +34,10 @@ test('invalid or repeated plan parameters show feedback instead of selecting the
   for (const query of ['plan=invalid', 'plan=standard&plan=premium']) {
     await page.goto(`/register?${query}`);
     await expect(page.getByRole('status')).toHaveText('The requested plan is unavailable. Please choose a plan.');
-    await expect(page.getByRole('radio', { name: 'Free', exact: true })).toBeChecked();
+    await expect(page.getByRole('radio', { name: 'Starter', exact: true })).toBeChecked();
   }
   await page.goto('/register');
-  await expect(page.getByRole('radio', { name: 'Free', exact: true })).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Starter', exact: true })).toBeChecked();
   await expect(page.getByRole('status')).toHaveCount(0);
 });
 

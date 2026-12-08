@@ -6,7 +6,7 @@ import {
 } from "@salesmora/contracts";
 import { AuthorizationAccessError, createAIUsageSession, createDatabaseMeasurement, isFeatureFlagEnabled, withDatabasePhase } from "@salesmora/data";
 import { randomUUID } from "node:crypto";
-import { getAuthenticatedSession } from "../../../../server/auth/session";
+import { getLegalCompliantAuthenticatedSession } from "../../../../server/auth/session";
 import { database } from "../../../../server/workspaces/store";
 import {
   acceptTurn,
@@ -59,7 +59,7 @@ export async function POST(request: Request) {
 async function postTurn(request: Request, reportDatabase?: () => void) {
   if (!validChatOrigin(request))
     return chatReply({ error: "invalid_origin" }, 403);
-  const session = await getAuthenticatedSession();
+  const session = await getLegalCompliantAuthenticatedSession();
   if (!session) return chatReply({ error: "authentication_required" }, 401);
   const sessionId = session.session.id;
   try {
