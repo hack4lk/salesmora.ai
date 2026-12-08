@@ -111,6 +111,17 @@ function cardAction(id: IntegrationId, verb: keyof typeof catalogCopy.actions) {
 
 export const Default: Story = {};
 
+export const SquareUnavailable: Story = {
+  args: { integrations: defaultIntegrations.map(entry => entry.id === 'square' ? { id: entry.id, status: 'unavailable' } : entry) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', cardAction('square', 'details')));
+    const drawer = within(await body(canvasElement).findByRole('dialog', { name: 'Square' }));
+    await expect(drawer.getByText(drawerCopy.squareUnavailable)).toBeVisible();
+    await expect(drawer.queryByRole('button', { name: 'Connect Square' })).toBeNull();
+  },
+};
+
 export const SquareSetup: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);

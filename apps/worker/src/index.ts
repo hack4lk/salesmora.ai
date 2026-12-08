@@ -34,6 +34,8 @@ import { startSlackDeliveries } from "./slack-deliveries.js";
 import { startSquareInvoiceCheckout } from "./square-invoice-checkout.js";
 import { startConstantContactEnrollments } from "./constant-contact-enrollments.js";
 import { startMailchimpEnrollments } from "./mailchimp-enrollments.js";
+import { startLegalNoticeEmails } from "./legal-notice-emails.js";
+import { startLegalChangeActivation } from "./legal-change-activation.js";
 
 async function main() {
   const config = workerConfiguration();
@@ -62,6 +64,8 @@ async function main() {
   let stopSquareCheckout: (() => Promise<void>) | undefined;
   let stopConstantContact: (() => Promise<void>) | undefined;
   let stopMailchimp: (() => Promise<void>) | undefined;
+  let stopLegalNoticeEmails: (() => Promise<void>) | undefined;
+  let stopLegalChangeActivation: (() => Promise<void>) | undefined;
   async function close() {
     // All resources are attempted even when one close fails.
     const results = await Promise.allSettled([
@@ -86,6 +90,8 @@ async function main() {
       stopAdminWorkspaceExports?.(),
       stopSlack?.(),
       stopMailchimp?.(),
+      stopLegalNoticeEmails?.(),
+      stopLegalChangeActivation?.(),
       stopConstantContact?.(),
       stopSquareCheckout?.(),
       knowledge?.close(),
@@ -180,11 +186,13 @@ async function main() {
       stopBilling = await startBillingReconciliation(db);
       stopFileProcessing = await startFileProcessing(db);
       stopSquareCheckout = await startSquareInvoiceCheckout(db);
+      stopMailchimp = await startMailchimpEnrollments(db);
+      stopConstantContact = await startConstantContactEnrollments(db);
+      stopLegalNoticeEmails = await startLegalNoticeEmails(db);
+      stopLegalChangeActivation = await startLegalChangeActivation(db);
       if (config.tasks !== "retention") {
         stopAdminWorkspaceExports = await startAdminWorkspaceExports(db);
         stopSlack = await startSlackDeliveries(db);
-        stopMailchimp = await startMailchimpEnrollments(db);
-        stopConstantContact = await startConstantContactEnrollments(db);
       }
     }
     console.log(

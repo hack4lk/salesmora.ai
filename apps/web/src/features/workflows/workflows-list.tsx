@@ -178,7 +178,7 @@ export function WorkflowsList({ rows, capacity, billingHref, state, onRetry, onV
       {capacity && capacity.plan !== "premium" && <aside aria-label="Workflow plan" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-seafoam-pale px-5 py-4 text-ink">
         <div>
           <p className="m-0 text-sm font-semibold">{capacity.used} of {capacity.limit} workflows used</p>
-          <p className="mb-0 mt-1 text-sm">{capacity.plan === "free" ? "Get 10 workflows with Standard or 25 with Premium." : "Get 25 workflows with Premium."}</p>
+          <p className="mb-0 mt-1 text-sm">{(capacity.plan === "free" || capacity.plan === "starter") ? "Get 10 workflows with Standard or 25 with Premium." : "Get 25 workflows with Premium."}</p>
         </div>
         {capacity.canManageBilling && billingHref ? <Link href={billingHref} className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-ink underline underline-offset-4 focus-visible:focus-ring">Upgrade for more workflows <span aria-hidden="true">→</span></Link> : <p className="m-0 text-sm">Ask your workspace owner to upgrade.</p>}
       </aside>}

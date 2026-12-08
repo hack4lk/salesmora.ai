@@ -15,9 +15,12 @@ export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole('region', { name: copy.title })).toHaveAttribute('id', 'product');
-    for (const feature of copy.features) {
-      await expect(canvas.getByRole('heading', { name: feature.title, level: 3 })).toBeVisible();
-      await expect(canvas.getByText(feature.description)).toBeVisible();
+    const articles = canvas.getAllByRole('article');
+    await expect(articles).toHaveLength(copy.features.length);
+    for (const [index, feature] of copy.features.entries()) {
+      await expect(within(articles[index]).getByRole('heading', { name: feature.title, level: 3 })).toBeVisible();
+      await expect(within(articles[index]).getByText(feature.description)).toBeVisible();
+      await expect(articles[index].querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     }
   },
 };

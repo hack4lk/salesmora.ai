@@ -8,7 +8,7 @@ import { ProtectedFooter } from '../../../features/public-site/site-footer/prote
 export const metadata = { title: copy.page.documentTitle, referrer: 'no-referrer' as const, robots: { index: false, follow: false } };
 export const dynamic = 'force-dynamic';
 export default async function WorkspaceSuspendedPage() {
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   // Only active workspaces are offered; this page must never call findWorkspace, which redirects here.
   const workspaces = session ? await database()('workspaces')
     .join('workspaceMemberships', 'workspaces.id', 'workspaceMemberships.workspaceId')

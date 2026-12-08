@@ -25,3 +25,5 @@ export const EmptyReadOnly:Story={args:{photos:empty,capabilities:readOnlyCapabi
 export const Completed:Story={args:{status:'completed',onPhotosChange:fn()}};
 export const Canceled:Story={args:{status:'canceled',onPhotosChange:fn()}};
 export const ReadOnly:Story={args:{capabilities:readOnlyCapabilities,onPhotosChange:fn()}};
+export const FilePermissionDenied:Story={args:{capabilities:officeCapabilities,canUpload:false,onPhotosChange:fn()},play:async({canvas})=>{
+ await expect(canvas.queryByRole('button',{name:/Add before photo/i})).not.toBeInTheDocument();}};

@@ -18,7 +18,7 @@ export default async function WorkspaceExportPage({
 }) {
   const { requestId } = await params;
   if (!requestIdPattern.test(requestId)) notFound();
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   if (!session) redirect(`/login?returnTo=${encodeURIComponent(`/workspace-exports/${requestId}`)}`);
 
   let workspaceName: string;

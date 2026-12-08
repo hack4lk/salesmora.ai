@@ -80,6 +80,7 @@ export const integrationSetupDrawerData = {
   setupOnly: 'Automatic contact enrollment is coming later.',
   squareCheckoutPilot: 'After saving the location, choose Pay with Square on an eligible invoice or estimate with a deposit.',
   squareSetupOnly: 'This setup uses Square Sandbox. Invoice payments are coming later.',
+  squareUnavailable: 'Square Sandbox is not configured in this environment.',
   squareSetupSteps: [
     'Connect a Square Sandbox seller account and choose an active location that accepts card payments in U.S. dollars.',
     'Use Test connection to check access to the selected location, then save your settings.',

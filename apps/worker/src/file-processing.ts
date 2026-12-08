@@ -75,11 +75,10 @@ export async function processFileForStorage(
       // Generate thumbnail
       const thumbnailBytes = await generateThumbnail(decryptedFileBuffer);
       if (thumbnailBytes) {
-        await db.transaction(async (trx: Knex.Transaction) => {
-          await store.storeThumbnail(trx, fileId, thumbnailBytes);
-        });
-        result.thumbnailCreated = true;
-        console.log(`[FileWorker] Thumbnail created for file ${fileId}`);
+        result.thumbnailCreated = await db.transaction(async (trx: Knex.Transaction) =>
+          store.storeThumbnail(trx, fileId, thumbnailBytes));
+        if (result.thumbnailCreated) console.log(`[FileWorker] Thumbnail created for file ${fileId}`);
+        else console.log(`[FileWorker] Thumbnail skipped for file ${fileId}: storage quota reached`);
       }
 
       // Check if HEIC and convert to JPEG

@@ -2,7 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 import { EmailVerificationNotice, type VerificationResendResult } from './email-verification-notice';
-export function EmailVerificationRoute({ email, verified }: { email: string; verified: boolean }) {
+export function EmailVerificationRoute({ email, verified, homeCallout }: { email: string; verified: boolean; homeCallout?: boolean }) {
   const router = useRouter();
   useEffect(() => {
     // Refresh server session state when returning from a verification link in another tab.
@@ -25,5 +25,5 @@ export function EmailVerificationRoute({ email, verified }: { email: string; ver
     if (result?.code === 'EMAIL_ALREADY_VERIFIED') router.refresh();
     return { ok: false };
   }
-  return <EmailVerificationNotice email={email} verified={verified} onResend={resend} />;
+  return <EmailVerificationNotice email={email} verified={verified} homeCallout={homeCallout} onResend={resend} />;
 }

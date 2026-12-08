@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from 'react';
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { workspacePlanIdSchema, workspacePlanIds, type WorkspacePlanId } from '@salesmora/contracts';
+import { paidWorkspacePlanIdSchema, paidWorkspacePlanIds, type PaidWorkspacePlanId } from '@salesmora/contracts';
 import { RegistrationPlanScreen } from '../../auth/registration-plan-screen/registration-plan-screen';
 import { registrationPlanScreenData as registration } from '../../auth/registration-plan-screen/registration-plan-screen.data';
 import { PlanOverview } from './plan-overview';
@@ -26,16 +26,19 @@ export const Default: Story = {
     const links = canvas.getAllByRole('link', { name: copy.action });
     await expect(links).toHaveLength(3);
     for (const [index, link] of links.entries()) {
-      await expect(link).toHaveAttribute('href', `${args.createAccountHref}?plan=${workspacePlanIds[index]}`);
+      await expect(link).toHaveAttribute('href', `${args.createAccountHref}?plan=${paidWorkspacePlanIds[index]}`);
     }
     await expect(canvas.getByText('Unlimited published capture sources', { exact: false })).toBeVisible();
     for (const count of [2, 10, 25]) {
       await expect(canvas.getByText(`${count} AI-assisted workflows`, { exact: false })).toBeVisible();
     }
-    await expect(canvas.getAllByText(copy.limitPlanned)).toHaveLength(3);
-    await expect(canvas.getAllByText(copy.planned)).toHaveLength(6);
+    await expect(canvas.queryByText('(limit planned)')).not.toBeInTheDocument();
+    await expect(canvas.queryByText(copy.planned)).not.toBeInTheDocument();
+    for (const storage of [1, 10, 25]) {
+      await expect(canvas.getByText(`${storage} GB storage`)).toBeVisible();
+    }
     await expect(canvas.queryByText(/Lead and AI allowances reset monthly/)).not.toBeInTheDocument();
-    for (const price of ['$0', '$29', '$49']) {
+    for (const price of ['$4.99', '$29', '$49']) {
       await expect(canvas.getByText(price, { exact: true })).toBeVisible();
     }
   },
@@ -51,13 +54,13 @@ export const ExistingQuery: Story = {
   play: async ({ canvasElement }) => {
     const links = within(canvasElement).getAllByRole('link', { name: copy.action });
     for (const [index, link] of links.entries()) {
-      await expect(link).toHaveAttribute('href', `/register?source=home&plan=${workspacePlanIds[index]}#start`);
+      await expect(link).toHaveAttribute('href', `/register?source=home&plan=${paidWorkspacePlanIds[index]}#start`);
     }
   },
 };
 
 function HandoffPreview() {
-  const [selected, setSelected] = useState<WorkspacePlanId | null>(null);
+  const [selected, setSelected] = useState<PaidWorkspacePlanId | null>(null);
   function navigate(event: MouseEvent<HTMLDivElement>) {
     const target = event.target;
     if (!(target instanceof Element)) return;
@@ -66,7 +69,7 @@ function HandoffPreview() {
     event.preventDefault();
     const params = new URL(link.href).searchParams;
     const values = params.getAll('plan');
-    const parsed = workspacePlanIdSchema.safeParse(values.length === 1 ? values[0] : undefined);
+    const parsed = paidWorkspacePlanIdSchema.safeParse(values.length === 1 ? values[0] : undefined);
     if (!parsed.success) throw new Error('Invalid plan in the preview link.');
     setSelected(parsed.data);
   }
@@ -82,7 +85,7 @@ export const PlanHandoffInteraction: Story = {
   render: () => <HandoffPreview />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    for (const [index, name] of ['Free', 'Standard', 'Premium'].entries()) {
+    for (const [index, name] of ['Starter', 'Standard', 'Premium'].entries()) {
       const card = canvas.getAllByRole('article')[index];
       await userEvent.click(within(card).getByRole('link', { name: copy.action }));
       await expect(canvas.getByRole('heading', { name: registration.accountTitle })).toBeVisible();

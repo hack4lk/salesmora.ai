@@ -31,7 +31,9 @@ const pagePlay: NonNullable<Story['play']> = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await expect(canvas.getByRole('main')).toHaveAttribute('id', 'main');
   await expect(canvas.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main');
-  await expect(canvas.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  const navigation = canvas.queryByRole('navigation', { name: 'Main navigation' });
+  if (navigation) await expect(navigation).toBeVisible();
+  else await expect(canvas.getByRole('button', { name: 'Open menu' })).toBeVisible();
   const footer = within(canvas.getByRole('contentinfo'));
   await expect(footer.getByText('SalesMora is a product of Karpuk Creative, LLC.')).toBeVisible();
   await expect(footer.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', publicSiteLinks.terms);
@@ -52,7 +54,7 @@ export const RegistrationPlanInteraction: Story = {
   play: async context => {
     await pagePlay(context);
     const canvas = within(context.canvasElement);
-    await userEvent.click(canvas.getByRole('button', { name: plans.continue(plans.names.free) }));
+    await userEvent.click(canvas.getByRole('button', { name: plans.continue(plans.names.starter) }));
     await expect(canvas.getByRole('heading', { name: plans.accountTitle })).toHaveFocus();
   },
 };

@@ -1,12 +1,16 @@
 import { z } from "zod";
 
-export const workspacePlanIds = ["free", "standard", "premium"] as const;
+export const paidWorkspacePlanIds = ["starter", "standard", "premium"] as const;
+export const paidWorkspacePlanIdSchema = z.enum(paidWorkspacePlanIds);
+export type PaidWorkspacePlanId = z.infer<typeof paidWorkspacePlanIdSchema>;
+/** Free is retained for existing billing records without a paid subscription. */
+export const workspacePlanIds = ["free", ...paidWorkspacePlanIds] as const;
 export const workspacePlanIdSchema = z.enum(workspacePlanIds);
 export type WorkspacePlanId = z.infer<typeof workspacePlanIdSchema>;
 
 /** Selection is onboarding intent, never proof of payment or an entitlement. */
 export const registrationPlanIntentSchema = z
-  .object({ plan: workspacePlanIdSchema })
+  .object({ plan: paidWorkspacePlanIdSchema })
   .strict();
 export type RegistrationPlanIntent = z.infer<
   typeof registrationPlanIntentSchema
@@ -29,7 +33,7 @@ export interface WorkspacePlanDefinition {
 export const billingCheckoutRequestSchema = z
   .object({
     workspaceId: z.uuid(),
-    action: z.enum(["checkout", "free", "refresh"]),
+    action: z.enum(["checkout", "refresh"]),
   })
   .strict();
 export const billingCheckoutPreparationSchema = z.object({
@@ -100,6 +104,7 @@ export const workspaceBillingSnapshotSchema = z
         newLeads: nonnegative,
         aiTokens: z.string().regex(/^\d+$/),
         monthlyAITokens: nonnegative,
+        storage: z.object({ usedBytes: nonnegative, limitBytes: nonnegative.positive() }).strict(),
       })
       .strict(),
     payment: z

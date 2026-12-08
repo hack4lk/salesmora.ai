@@ -9,6 +9,24 @@ The unused `fileLinks` table is removed by a guarded migration. The separate
 attachment/link behavior described below remains planned and requires a
 reviewed schema and implementation when that feature is built.
 
+**Current quota implementation:** Upload admission uses the effective plan's
+decimal 1/10/25 GB limit. It counts original file bytes and thumbnail bytes for
+non-deleted files, including staged and failed files; administrative exports
+and other generated objects are excluded. Existing usage is recalculated from
+file records on admission, and workspace locks serialize uploads and thumbnails.
+If a thumbnail would exceed the limit, the original is retained without it.
+Downgrades retain files but block uploads until enough space is available. The
+`workspaceStorageUsage` row is a cached projection, not the admission source of
+truth. The authorized Billing page displays actual usage and the effective
+limit, with warnings at 80% and 100%.
+
+**Current job and work-order file access:** Each list, upload, download,
+thumbnail and removal rechecks the current workspace membership and scoped
+parent permissions. Files must belong to the requested parent. Uploads and
+removals are disabled for closed jobs and closed or archived work orders.
+Removal requires the parent mutation permission and either uploader ownership
+or an owner, admin or office role. Thumbnails are private and non-cacheable.
+
 ## How to use this document
 
 1. Decide §10 (open questions) first. Q2 (encryption) and Q16 (DR location) shape the rest; Q1 is decided.
@@ -91,7 +109,7 @@ Checked against docs.railway.com (Storage Buckets, Uploading and Serving Files, 
 Consequences recorded in the plan:
 - **Q1 decided:** uploads and downloads go through our server, encrypted, then scanned by the worker.
 - **DR bucket location (Q16 decided: same project, second bucket):** this protects against a bad delete or corruption in the live bucket, but not against account suspension, a hard usage limit or deleting the project. Accepted risk; revisit before the first paying customers rely on it. Mitigations: worker-only credentials for the DR bucket, STO-7 spend alerts, and restricted Railway project permissions.
-- **Quota enforcement is ours:** Railway has no per-workspace limits, so `workspaceStorageUsage` is the source of truth.
+- **Quota enforcement is ours:** Railway has no per-workspace limits; see the current quota implementation note above.
 
 ## 4. Data model (proposed)
 

@@ -11,10 +11,11 @@ export interface HomeRouteProps {
   initial: HomeSnapshot;
   shell: HomePageViewProps['shell'];
   entry: 'created' | 'joined';
+  verificationNotice?: ReactNode;
   notices?: ReactNode;
 }
-export function HomeRoute({ initial, shell, entry, notices }: HomeRouteProps) {
+export function HomeRoute({ initial, shell, entry, verificationNotice, notices }: HomeRouteProps) {
   const router = useRouter();
   const [retrying, startTransition] = useTransition();
-  return <HomePageView {...homeRouteProps(initial, shell, () => startTransition(() => router.refresh()), retrying, entry)} notices={notices} />;
+  return <HomePageView {...homeRouteProps(initial, shell, () => startTransition(() => router.refresh()), retrying, entry)} verificationNotice={verificationNotice} notices={notices} />;
 }

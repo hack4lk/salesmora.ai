@@ -19,7 +19,7 @@ export async function readWorkflowCapacity(trx: Knex.Transaction, context: Autho
 export async function assertWorkflowCapacity(trx: Knex.Transaction, context: AuthorizationContext) {
   const capacity = await readWorkflowCapacity(trx, context);
   if (capacity.used >= capacity.limit) {
-    const label = { free: 'Free', standard: 'Standard', premium: 'Premium' }[capacity.plan];
+    const label = { free: 'Workspace access', starter: 'Starter', standard: 'Standard', premium: 'Premium' }[capacity.plan];
     throw new WorkflowDraftError(`${label} includes ${capacity.limit} workflows. Active and paused workflows count toward this limit. Delete a workflow${capacity.plan === 'premium' ? '' : ' or upgrade your plan'} before publishing another.`);
   }
 }

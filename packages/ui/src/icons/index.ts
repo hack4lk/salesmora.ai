@@ -15,8 +15,11 @@ export { default as MoreHorizOutlined } from '@mui/icons-material/MoreHorizOutli
 export { default as DragIndicatorOutlined } from '@mui/icons-material/DragIndicatorOutlined';
 export { default as HomeOutlined } from '@mui/icons-material/HomeOutlined';
 export { default as NotificationsNoneOutlined } from '@mui/icons-material/NotificationsNoneOutlined';
+export { default as PersonAddAlt1Outlined } from '@mui/icons-material/PersonAddAlt1Outlined';
+export { default as CalendarTodayOutlined } from '@mui/icons-material/CalendarTodayOutlined';
 
 export { default as CloseOutlined } from '@mui/icons-material/CloseOutlined';
+export { default as MenuOutlined } from '@mui/icons-material/MenuOutlined';
 export { default as ArrowUpwardOutlined } from '@mui/icons-material/ArrowUpwardOutlined';
 export { default as ArrowDownwardOutlined } from '@mui/icons-material/ArrowDownwardOutlined';
 export { default as DeleteOutlineOutlined } from '@mui/icons-material/DeleteOutlineOutlined';

@@ -75,14 +75,14 @@ export function FileUploadDialog({
 
     const result = await uploadFile(selectedFile, category, caption);
     
-    if (result) {
+    if (result.ok) {
       setSelectedFile(null);
       setCaption('');
       setTab('upload');
       onUploadComplete();
       onClose();
     } else {
-      setError('Upload failed. Please try again.');
+      setError(result.error);
     }
   };
 
@@ -200,7 +200,7 @@ export function FileUploadDialog({
 
           {/* Error Message */}
           {error && (
-            <div className="rounded bg-error/10 px-3 py-2 text-sm text-error mt-4">
+            <div role="alert" className="rounded bg-error/10 px-3 py-2 text-sm text-error mt-4">
               {error}
             </div>
           )}

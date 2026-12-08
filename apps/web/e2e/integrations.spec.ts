@@ -3,7 +3,8 @@ import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext } from '@playwright/test';
 import { permissionIds } from '@salesmora/contracts';
 import { createDatabase, createInvoiceDraft, createJob, issueInvoice, readInvoiceIssuanceReview } from '@salesmora/data';
-import { openConstantContactCredential, sealConstantContactCredential } from '@salesmora/data/integrations/constant-contact';
+import { constantContactConfig, openConstantContactCredential, sealConstantContactCredential } from '@salesmora/data/integrations/constant-contact';
+import { mailchimpConfig } from '@salesmora/data/integrations/mailchimp';
 
 const databaseUrl = process.env.TEST_DATABASE_URL;
 if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test') || databaseUrl === process.env.DATABASE_URL) {
@@ -12,6 +13,8 @@ if (!databaseUrl || !new URL(databaseUrl).pathname.endsWith('_test') || database
 const db = createDatabase(databaseUrl);
 const origin = process.env.SALESMORA_E2E_ORIGIN ?? 'http://127.0.0.1:3002';
 const headers = { Origin: origin };
+const providerEnv = { ...process.env, BETTER_AUTH_URL: origin };
+const mailchimpConfigured = !!mailchimpConfig(providerEnv);
 
 async function createAccount(api: APIRequestContext) {
   const email = `integrations-${randomUUID()}@example.test`;
@@ -65,10 +68,19 @@ test('the workspace catalog appears in navigation and denies unauthorized worksp
     await expect(link).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('heading', { name: 'Integrations', exact: true, level: 1 })).toBeVisible();
     const catalog = page.getByRole('list', { name: 'Available integrations' });
-    const constantContactReleased = process.env.CONSTANT_CONTACT_ENABLED === 'true' || process.env.SALESMORA_CONSTANT_CONTACT_TEST === '1';
+    const constantContactReleased = !!constantContactConfig(providerEnv) || process.env.SALESMORA_CONSTANT_CONTACT_TEST === '1';
     const squareReleased = process.env.SQUARE_ENABLED === 'true' || process.env.SALESMORA_SQUARE_TEST === '1';
-    const released = Number(squareReleased) + Number(process.env.GOOGLE_CALENDAR_ENABLED === 'true') + Number(process.env.MAILCHIMP_ENABLED === 'true') + Number(constantContactReleased);
-    await expect(catalog.getByText('Coming soon', { exact: true })).toHaveCount(5 - released);
+    const released = Number(process.env.GOOGLE_CALENDAR_ENABLED === 'true') + Number(mailchimpConfigured) + Number(constantContactReleased);
+    await expect(catalog.getByText('Coming soon', { exact: true })).toHaveCount(4 - released);
+    if (!squareReleased) {
+      const squareCard = catalog.getByRole('listitem').filter({ has: page.getByRole('heading', { name: 'Square', exact: true }) });
+      await expect(squareCard.getByText('Not configured', { exact: true })).toBeVisible();
+      await squareCard.getByRole('button', { name: 'View details Square' }).click();
+      const squareDrawer = page.getByRole('dialog', { name: 'Square', exact: true });
+      await expect(squareDrawer.getByText('Square Sandbox is not configured in this environment.')).toBeVisible();
+      await expect(squareDrawer.getByRole('button', { name: 'Connect Square' })).toHaveCount(0);
+      await page.keyboard.press('Escape');
+    }
     await page.getByRole('button', { name: 'View details Constant Contact', exact: true }).click();
     const drawer = page.getByRole('dialog', { name: 'Constant Contact', exact: true });
     await expect(drawer.getByText(constantContactReleased ? 'Available on paid plans' : 'Coming soon', { exact: true })).toBeVisible();
@@ -105,7 +117,7 @@ test('the workspace catalog appears in navigation and denies unauthorized worksp
 });
 
 test('Mailchimp protects OAuth and credential submission with the paid workspace and browser session', async ({ page, request }) => {
-  test.skip(process.env.MAILCHIMP_ENABLED !== 'true', 'Requires isolated Mailchimp configuration.');
+  test.skip(!mailchimpConfigured, 'Requires isolated Mailchimp configuration.');
   const owner = page.context().request;
   const userId = await createAccount(owner);
   let workspaceId: string | undefined;

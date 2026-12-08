@@ -4,6 +4,7 @@ import {
   ADMIN_AUTH_ROLE,
   getAdminAuthConfiguration,
   getAdminCustomerAppURL,
+  getAdminLegalPublicOrigin,
 } from './auth-config';
 
 const validEnvironment = {
@@ -13,6 +14,13 @@ const validEnvironment = {
 };
 
 describe('admin authentication configuration', () => {
+  it('requires a separate safe public legal origin', () => {
+    expect(getAdminLegalPublicOrigin({ ADMIN_LEGAL_PUBLIC_ORIGIN: 'http://127.0.0.1:3000' })).toBe('http://127.0.0.1:3000');
+    expect(getAdminLegalPublicOrigin({ ADMIN_LEGAL_PUBLIC_ORIGIN: 'https://salesmora.ai' })).toBe('https://salesmora.ai');
+    expect(() => getAdminLegalPublicOrigin({ ADMIN_LEGAL_PUBLIC_ORIGIN: 'http://salesmora.ai' })).toThrow(/HTTPS/);
+    expect(() => getAdminLegalPublicOrigin({ ADMIN_LEGAL_PUBLIC_ORIGIN: 'https://salesmora.ai/path' })).toThrow(/origin/);
+    expect(() => getAdminLegalPublicOrigin({})).toThrow(/ADMIN_LEGAL_PUBLIC_ORIGIN/);
+  });
   describe('admin customer application URL', () => {
     it('accepts a local or HTTPS customer origin and rejects unsafe URL shapes', () => {
       expect(getAdminCustomerAppURL({ CUSTOMER_APP_URL: 'http://127.0.0.1:3000' })).toBe('http://127.0.0.1:3000');

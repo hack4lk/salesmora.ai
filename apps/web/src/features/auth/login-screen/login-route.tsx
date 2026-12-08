@@ -4,6 +4,7 @@ import { LoginScreen } from './login-screen';
 import { loginScreenData as copy } from './login-screen.data';
 import { loginFormData } from '../login-form/login-form.data';
 import type { LoginResult, LoginSubmission } from '../login-form/login-form';
+import { queueAnalyticsEvent } from '../../analytics/analytics-events';
 
 async function signIn(values: LoginSubmission, returnTo?: string): Promise<LoginResult> {
   try {
@@ -19,6 +20,7 @@ async function signIn(values: LoginSubmission, returnTo?: string): Promise<Login
         : response.status === 423 ? copy.errors.accountUnavailable
         : response.status === 401 ? loginFormData.errors.submission : copy.errors.unavailable,
     };
+    queueAnalyticsEvent('login');
     window.location.assign(returnTo ?? '/setup');
     return { ok: true };
   } catch {

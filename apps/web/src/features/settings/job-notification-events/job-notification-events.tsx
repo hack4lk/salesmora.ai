@@ -1,11 +1,12 @@
 'use client';
+import type { WorkspacePlanId } from '@salesmora/contracts';
 import { useCallback, useId, useRef, useState } from 'react';
 import { FormFeedback } from '@salesmora/ui';
 import { JobDialog } from '../../jobs/job-dialog/job-dialog';
 import { jobButton, jobPrimary } from '../../jobs/job-ui';
 import { defaultJobEventEmails, jobNotificationEventRows as rows, jobNotificationEventsData as copy, type JobEventEmailValues } from './job-notification-events.data';
 export type JobNotificationEventsProps = {
-  values: JobEventEmailValues; savedValues: JobEventEmailValues; revision: string; plan: 'free' | 'standard' | 'premium'; canManage: boolean;
+  values: JobEventEmailValues; savedValues: JobEventEmailValues; revision: string; plan: WorkspacePlanId; canManage: boolean;
   state?: 'ready' | 'loading' | 'error'; pending?: boolean; error?: string; conflict?: boolean;
   onChange: (values: JobEventEmailValues) => void; onDiscard: () => void; onReload: () => void;
   onSave: (values: { emails: JobEventEmailValues; revision: string }) => void | Promise<void>;

@@ -14,16 +14,14 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('region', { name: copy.title })).toHaveAttribute('id', 'how-it-works');
-    for (const step of copy.steps) {
-      await expect(canvas.getByRole('heading', { name: step.title, level: 3 })).toBeVisible();
-      await expect(canvas.getByText(step.cardDescription)).toBeVisible();
-    }
-    for (const article of canvas.getAllByRole('article')) {
-      const art = article.querySelector('div');
-      if (!art) throw new Error('Step illustration is missing.');
-      await expect(getComputedStyle(art).backgroundImage).toContain('linear-gradient');
-      await expect(art.getBoundingClientRect().height).toBeGreaterThanOrEqual(170);
+    const section = canvas.getByRole('region', { name: copy.title });
+    await expect(section).toHaveAttribute('id', 'how-it-works');
+    const articles = within(section).getAllByRole('article');
+    await expect(articles).toHaveLength(copy.steps.length);
+    for (const [index, step] of copy.steps.entries()) {
+      await expect(within(articles[index]).getByRole('heading', { name: step.title, level: 3 })).toBeVisible();
+      await expect(within(articles[index]).getByText(step.description)).toBeVisible();
+      await expect(articles[index].querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
     }
   },
 };

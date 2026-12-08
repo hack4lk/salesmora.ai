@@ -4,7 +4,7 @@ import type { Knex } from 'knex';
 import { estimateSnapshotHash, verifiedEstimateFrozenSnapshot } from '../estimates/sharing-paper';
 
 type DemoSeedContext = {
-  workspaces: { main: string; free: string; standard: string };
+  workspaces: { main: string; starter: string; standard: string };
   users: Record<string, string>;
   timezone: string;
 };
@@ -23,7 +23,7 @@ export async function seedDemoCrm(db: Knex, context: DemoSeedContext, now: Date)
     atDay(new Date(`${today}T12:00:00Z`), offset).toISOString().slice(0, 10);
   const businesses = [
     { workspaceId: context.workspaces.main, owner: context.users.DEMO_OWNER_PASSWORD, assignee: context.users.DEMO_FIELD_PASSWORD, count: 8, name: 'Evergreen Home Services' },
-    { workspaceId: context.workspaces.free, owner: context.users.DEMO_FREE_OWNER_PASSWORD, assignee: context.users.DEMO_FREE_OWNER_PASSWORD, count: 4, name: 'Cedar Handyman' },
+    { workspaceId: context.workspaces.starter, owner: context.users.DEMO_STARTER_OWNER_PASSWORD, assignee: context.users.DEMO_STARTER_OWNER_PASSWORD, count: 4, name: 'Cedar Handyman' },
     { workspaceId: context.workspaces.standard, owner: context.users.DEMO_STANDARD_OWNER_PASSWORD, assignee: context.users.DEMO_STANDARD_OWNER_PASSWORD, count: 4, name: 'Harbor Property Care' },
   ];
   if (businesses.some(business => !business.owner || !business.assignee)) throw new Error('Demo workspace users are missing.');

@@ -81,7 +81,7 @@ export default async function WorkspaceIntegrationsPage({ searchParams }: {
   const squareState = squareAvailable ? await squareSetupState(squareAvailable,
     { userId: session.user.id, workspaceId: workspace.id }, squareRow, canManage, paid) : undefined;
   const integrations: IntegrationsPageEntry[] = plannedIntegrations.map(entry => {
-    if (entry.id === 'square' && squareState) return { id: entry.id, ...squareState };
+    if (entry.id === 'square') return squareState ? { id: entry.id, ...squareState } : { id: entry.id, status: 'unavailable' };
     if (entry.id === 'google-calendar' && googleState) return { id: entry.id, ...googleState };
     if (entry.id === 'slack') return slackState ?? { id: entry.id, status: 'unavailable' };
     if (entry.id === 'mailchimp' && mailchimpState) return { id: entry.id, ...mailchimpState };
@@ -132,7 +132,7 @@ export default async function WorkspaceIntegrationsPage({ searchParams }: {
   const initialIntegration = integration === 'google-calendar' && googleConfig ? 'google-calendar'
     : integration === 'mailchimp' && mailchimpAvailable ? 'mailchimp'
     : integration === 'constant-contact' && constantContactAvailable ? 'constant-contact'
-    : integration === 'square' && squareAvailable ? 'square'
+    : integration === 'square' ? 'square'
     : integration === 'slack' ? 'slack' : undefined;
   const result = initialIntegration === 'square' ? square
     : initialIntegration === 'constant-contact' ? constantContact

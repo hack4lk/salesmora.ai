@@ -166,22 +166,22 @@ describe('OpenAI Responses adapter contract', () => {
     expect(sizes).toMatchInlineSnapshot(`
       [
         {
-          "compact": 8036,
-          "legacy": 50390,
+          "compact": 8294,
+          "legacy": 50558,
           "tools": [
             "search_help",
           ],
         },
         {
           "compact": 9650,
-          "legacy": 50390,
+          "legacy": 50558,
           "tools": [
             "estimates_propose_action",
           ],
         },
         {
           "compact": 8451,
-          "legacy": 50390,
+          "legacy": 50558,
           "tools": [
             "calendar_query",
             "work_orders_query",
@@ -209,8 +209,8 @@ describe('OpenAI Responses adapter contract', () => {
     expect(scoped.length).toBeLessThan(legacy.length * 0.5);
     expect({ plannerCharacters: scoped.length, legacyCharacters: legacy.length }).toMatchInlineSnapshot(`
       {
-        "legacyCharacters": 31993,
-        "plannerCharacters": 15650,
+        "legacyCharacters": 32161,
+        "plannerCharacters": 16009,
       }
     `);
     for (const marker of ['ESTIMATE PROPOSALS', 'REVISE/DUPLICATE', 'VOID:', 'ARCHIVE/RESTORE:',
@@ -346,8 +346,8 @@ describe('OpenAI Responses adapter contract', () => {
     expect(size(bodies[0])).toBeLessThan(size(bodies[1]) * 0.5);
     expect({ plannerCharacters: size(bodies[0]), legacyCharacters: size(bodies[1]) }).toMatchInlineSnapshot(`
       {
-        "legacyCharacters": 31958,
-        "plannerCharacters": 3885,
+        "legacyCharacters": 32126,
+        "plannerCharacters": 4244,
       }
     `);
   });
@@ -369,7 +369,7 @@ describe('OpenAI Responses adapter contract', () => {
     expect({ compactCharacters: compact.length, ordinaryCharacters: ordinary.length }).toMatchInlineSnapshot(`
       {
         "compactCharacters": 4128,
-        "ordinaryCharacters": 31993,
+        "ordinaryCharacters": 32161,
       }
     `);
     expect(compact).toContain('Missing costs are not zero');

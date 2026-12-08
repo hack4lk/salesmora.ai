@@ -1,7 +1,7 @@
 export const termsAcceptanceData = {
   agreement: 'I agree to the',
   terms: 'Terms of Service',
-  conjunction: 'and',
+  conjunction: 'and acknowledge the',
   privacy: 'Privacy Policy',
   newTab: '(opens in a new tab)',
   punctuation: '.',

@@ -3,7 +3,7 @@ export const jobNotificationSettingsPageData = {
   title: 'Deadlines & notifications',
   description: 'Configure completion deadline defaults, reminder timing and Job email events for this workspace.',
   scope: 'Workspace settings', saveHelp: 'Review and save each section separately. Saving one section leaves unsaved changes in other sections untouched.',
-  plan: { free: 'Free', standard: 'Standard', premium: 'Premium' },
+  plan: { free: 'No subscription', starter: 'Starter', standard: 'Standard', premium: 'Premium' },
   premium: 'Premium includes up to five reminder timings, additional reminder recipients and customizable Job email events.',
   fixed: 'Free and Standard include one reminder on the due date with a configurable send time. Multiple timings, extra reminder recipients and email-event controls are available on Premium.',
   loading: 'Loading deadline and notification settings…', loadError: 'Deadline and notification settings could not be loaded.', retry: 'Retry loading settings',

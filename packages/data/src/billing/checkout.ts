@@ -2,8 +2,8 @@ import { loadWorkspaceAuthorization } from '../authorization/store';
 import { authorize } from '@salesmora/domain';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import type { WorkspacePlanId } from '@salesmora/contracts';
-import { getWorkspacePlan, workspacePlanCatalogVersion } from '@salesmora/domain';
+import { paidWorkspacePlanIdSchema, type WorkspacePlanId } from '@salesmora/contracts';
+import { workspacePlanCatalogVersion } from '@salesmora/domain';
 import { stripeSandbox, stripePlanPrice, verifyPlanPrice } from './stripe';
 
 export class BillingAccessError extends Error {}
@@ -33,11 +33,12 @@ export async function createWorkspaceCheckout(db: Knex, userId: string, workspac
     await lockWorkspaceBilling(trx,workspaceId);
     await ownerBilling(trx,userId,workspaceId);
     const billing = await trx('workspaceSubscriptions').where({workspaceId}).forUpdate().first();
-    if (!billing || !['standard','premium'].includes(billing.intendedPlan) || billing.subscriptionId) throw Error('No initial purchase is available.');
+    const plan = paidWorkspacePlanIdSchema.safeParse(billing?.intendedPlan);
+    if (!billing || !plan.success || billing.subscriptionId) throw Error('No initial purchase is available.');
     const existing = await trx('billingCheckoutAttempts').where({workspaceId}).whereIn('status',['creating','open','complete']).orderBy('createdAt','desc').first();
     if (existing) return existing.id as string;
     const id = randomUUID();
-    await trx('billingCheckoutAttempts').insert({id,workspaceId,plan:billing.intendedPlan,priceId:stripePlanPrice(billing.intendedPlan)});
+    await trx('billingCheckoutAttempts').insert({id,workspaceId,plan:plan.data,priceId:stripePlanPrice(plan.data)});
     if (!billing.customerId && !billing.customerCreationStartedAt) await trx('workspaceSubscriptions').where({workspaceId}).update({customerCreationStartedAt:trx.fn.now()});
     return id;
   });
@@ -78,23 +79,4 @@ export async function createWorkspaceCheckout(db: Knex, userId: string, workspac
   if (!result && retryExpired) return createWorkspaceCheckout(db,userId,workspaceId,baseURL,false);
   if (!result) throw Error('Checkout expired. Try again.');
   return result;
-}
-
-export async function continueWorkspaceFree(db: Knex,userId: string,workspaceId: string) {
-  const stripe = stripeSandbox();
-  await db.transaction(async trx => {
-    await lockWorkspaceBilling(trx,workspaceId); await ownerBilling(trx,userId,workspaceId);
-    const row = await trx('workspaceSubscriptions').where({workspaceId}).forUpdate().first();
-    if (!row || row.subscriptionId || row.plan !== 'free') throw Error('Manage your subscription in Billing.');
-    const attempts = await trx('billingCheckoutAttempts').where({workspaceId}).whereIn('status',['open','creating']);
-    for (const attempt of attempts) {
-      if (!attempt.sessionId) throw Error('Checkout creation must be recovered before continuing.');
-      const session = await stripe.checkout.sessions.retrieve(attempt.sessionId);
-      if (session.status === 'complete') throw Error('Payment is being confirmed.');
-      if (session.status === 'open') await stripe.checkout.sessions.expire(session.id);
-      await trx('billingCheckoutAttempts').where({id:attempt.id}).update({status:'expired'});
-    }
-    await trx('workspaceSubscriptions').where({workspaceId}).update({intendedPlan:'free',pendingInvitations:JSON.stringify([]),updatedAt:trx.fn.now()});
-    await trx('billingAudit').insert({workspaceId,actorId:userId,action:'onboarding.free',details:JSON.stringify({discardedInvitationDrafts:true,teammateLimit:getWorkspacePlan('free').limits.teammates})});
-  });
 }

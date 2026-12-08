@@ -1,30 +1,73 @@
-import { sitePrimaryAction } from '../site-action';
+import { siteSeafoamAction } from '../site-action';
+import { siteSwoosh } from '../site-decoration';
+import { siteHeaderData } from '../site-header/site-header.data';
 import { homeHeroData as copy } from './home-hero.data';
 import styles from './home-hero.module.css';
 
 export interface HomeHeroProps {
-  links: { createAccount: string; product: string };
+  links: { createAccount: string; howItWorks: string };
 }
 
 export function HomeHero({ links }: HomeHeroProps) {
   return (
-    <div className="relative isolate overflow-hidden bg-[#f4f8fc] before:pointer-events-none before:absolute before:-top-[220px] before:-left-[200px] before:-z-10 before:h-[520px] before:w-[520px] before:rounded-full before:border before:border-[#3b6fa51c] before:shadow-[0_0_0_30px_rgb(59_111_165_/_0.035),0_0_0_65px_rgb(59_111_165_/_0.025)] before:content-['']">
-      <div className="pointer-events-none relative z-10 mx-auto flex w-[calc(100%-32px)] max-w-[1120px] items-center pt-12 pb-8 min-[601px]:w-[calc(100%-48px)] min-[601px]:pt-16 min-[601px]:pb-12 min-[851px]:min-h-[590px] min-[851px]:pb-20">
-        <div className="pointer-events-auto w-full min-[851px]:w-[44%]">
-          <h1 className="m-0 max-w-[600px] text-[40px] leading-[1.08] font-semibold tracking-[-0.035em] text-[#3b6fa5] min-[601px]:text-[clamp(42px,5vw,62px)]">{copy.title}</h1>
-          <p className="mt-6 mb-0 max-w-[550px] text-[18px] leading-[1.6] text-[#276c68] min-[601px]:text-[20px]">{copy.description}</p>
-          <div className="mt-[30px] flex flex-wrap items-center gap-3">
-            <a href={links.createAccount} className={`${sitePrimaryAction} min-h-12 px-5 py-[11px]`}>{copy.createAccount}</a>
-            <a href={links.product} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[#3b6fa5] bg-white px-5 py-[11px] text-center font-semibold text-[#3b6fa5] no-underline hover:bg-[#edf4fa] focus-visible:focus-ring">{copy.explore}</a>
+    <div className="relative overflow-hidden bg-[#f4f8fc]">
+      <div aria-hidden="true" className={`${siteSwoosh} -top-[220px] -left-[200px] size-[520px]`} />
+      <div className="relative mx-auto grid max-w-[1120px] gap-10 px-6 py-12 md:min-h-[656px] md:w-[90%] md:grid-cols-2 md:items-center md:gap-4 md:px-0 md:pt-0 md:pb-12">
+        <div className="relative z-10 md:self-start md:pt-32">
+          <h1 className="m-0 max-w-brand text-display font-semibold leading-tight text-[#23384d] md:text-display-lg md:leading-[1.08]"><span className="block">{copy.titleFirst}</span>{' '}<span className="block">{copy.titleSecond}</span></h1>
+          <p className="mt-4 mb-0 max-w-[300px] text-lg leading-relaxed text-[#52677b]">{copy.description}</p>
+          <div className="mt-8 flex flex-wrap items-center gap-3">
+            <a href={links.createAccount} className={siteSeafoamAction}>{copy.createAccount}</a>
+            <a href={links.howItWorks} className="inline-flex min-h-12 items-center justify-center rounded-xl border border-[#3b6fa5] bg-white px-5 py-3 text-center font-semibold text-[#3b6fa5] no-underline hover:bg-[#edf4fa] focus-visible:focus-ring">{copy.explore}</a>
           </div>
         </div>
-      </div>
-      <div className="relative h-[330px] w-full min-[601px]:h-[420px] min-[851px]:absolute min-[851px]:inset-y-0 min-[851px]:right-0 min-[851px]:h-full min-[851px]:w-[55%]">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={copy.image} alt={copy.imageAlt} className="block h-full w-full object-cover object-center [mask-image:linear-gradient(to_bottom,transparent_0%,#000_12%)] min-[851px]:[mask-image:linear-gradient(to_right,transparent_0%,#000_20%)]" />
-        <div className={`${styles.assistantPreview} absolute right-[6%] bottom-[14%] max-w-[300px] rounded-2xl border border-[#cfe0eb] bg-white p-[18px] shadow-[0_16px_40px_#23384d24]`}>
-          <strong className="block text-[15px]">{copy.previewTitle}</strong>
-          <span className="mt-1.5 block text-sm leading-[1.4] text-[#52677b]">{copy.previewDescription}</span>
+        <div className="relative md:-mr-[5vw] md:-ml-7 md:self-start">
+          <div aria-hidden="true" className="absolute inset-0 rounded-full bg-[#d4f3e9] opacity-40" />
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={copy.image} alt={copy.imageAlt} className="relative ml-auto block w-11/12 rounded-t-2xl" />
+          <div aria-label={copy.previewLabel} role="group" className={`${styles.assistantPreview} relative rounded-xl border border-[#e2eaf1] bg-[#f4f8fc] p-3 shadow-xl sm:p-4 md:mr-8`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={siteHeaderData.logo} alt="" className="block h-auto w-28" />
+            <div className="mt-3 flex gap-3">
+              <div aria-hidden="true" className="hidden w-20 shrink-0 space-y-2 text-xs font-semibold text-[#52677b] sm:block">
+                {copy.previewNavigation.map((item, index) => (
+                  <div key={item} className={index === 0 ? 'rounded-lg bg-[#dceefc] px-2 py-1 text-[#315c8a]' : 'px-2 py-1'}>{item}</div>
+                ))}
+              </div>
+              <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:gap-3">
+                <div className="rounded-lg border border-[#e2eaf1] bg-white p-3">
+                  <strong className="block text-sm text-[#23384d]">{copy.leadsTitle}</strong>
+                  <ul className="mt-2 space-y-1 p-0 text-xs text-[#52677b]">
+                    {copy.leads.map((lead) => (
+                      <li key={lead} className="flex items-center gap-2"><span aria-hidden="true" className="h-5 w-5 shrink-0 rounded-full bg-[#3b6fa5]" /><span><span className="block font-semibold text-[#23384d]">{lead}</span>{copy.leadDescription}</span></li>
+                    ))}
+                  </ul>
+                </div>
+                <div className="rounded-lg border border-[#e2eaf1] bg-white p-3">
+                  <strong className="block text-sm text-[#23384d]">{copy.jobsTitle}</strong>
+                  <ul className="mt-2 space-y-3 p-0 text-xs text-[#52677b]">
+                    {copy.jobs.map((job, index) => (
+                      <li key={job} className="flex items-center gap-2"><span aria-hidden="true" className={`h-5 w-5 shrink-0 rounded-full border ${index < 2 ? 'border-[#3b6fa5] bg-[#3b6fa5]' : 'border-[#8db5d5] bg-white'}`} /><span className="font-semibold text-[#23384d]">{job}</span></li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <div className="mt-3 overflow-hidden rounded-lg border border-[#d4e9e3] bg-white">
+              <strong className="block bg-[#e7f4f1] px-3 py-2 text-sm text-[#276c68]">{copy.previewTitle}</strong>
+              <div className="grid gap-3 p-3 sm:grid-cols-2">
+                <div>
+                  <span className="block text-sm font-semibold text-[#23384d]">{copy.previewDescription}</span>
+                  <span className="mt-1 block text-xs text-[#52677b]">{copy.previewDetail}</span>
+                  <span className="mt-2 inline-block rounded-lg bg-[#e7f4f1] px-3 py-1 text-xs font-semibold text-[#276c68]">{copy.previewStatus}</span>
+                </div>
+                <div className="rounded-lg bg-[#f4f8fc] p-3">
+                  <strong className="block text-xs text-[#23384d]">{copy.previewStep}</strong>
+                  <span className="mt-1 block text-xs text-[#52677b]">{copy.previewStepDescription}</span>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </div>

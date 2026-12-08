@@ -1,6 +1,12 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useLayoutEffect, useState, useTransition, type ReactNode } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+  type ReactNode,
+} from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { removeOtherWorkspaceQueries } from "../../api/api-query";
 import {
@@ -19,6 +25,8 @@ import {
 import type { ChatSurfaceKey, WorkflowDefinition } from "@salesmora/contracts";
 import { workspaceShellData as copy } from "./workspace-shell.data";
 import { ProtectedFooter } from "../../public-site/site-footer/protected-footer";
+import { FeatureGuide } from "../../onboarding/feature-guide/feature-guide";
+import { useWorkspaceFeatureGuide } from "../../onboarding/feature-guide/workspace-feature-guide";
 export interface WorkspaceShellProps {
   currentPage?: WorkspaceNavigationProps["currentPage"];
   currentSettingsPage?: WorkspaceNavigationProps["currentSettingsPage"];
@@ -40,6 +48,7 @@ export interface WorkspaceShellProps {
   workflowRecipes?: readonly WorkflowDefinition["kind"][];
   chatContext?: AssistantPageContext;
   printChromeHidden?: boolean;
+  featureGuideDisabled?: boolean;
   onSignOut: () => Promise<void>;
   children: ReactNode;
   /** Home can place its welcome beside the canonical notifications, above the assistant. */
@@ -68,10 +77,21 @@ export function WorkspaceShell({
   workflowRecipes = [],
   chatContext,
   printChromeHidden = false,
+  featureGuideDisabled = false,
   beforeAssistant,
 }: WorkspaceShellProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
+  const content = useRef<HTMLElement>(null);
+  const featureGuide = useWorkspaceFeatureGuide(
+    user.role,
+    {
+      pages: authorizedPages,
+      billing: billingAvailable,
+      permissions: permissionsAvailable,
+    },
+    featureGuideDisabled || printChromeHidden,
+  );
   useLayoutEffect(() => {
     removeOtherWorkspaceQueries(queryClient, workspaceId);
   }, [queryClient, workspaceId]);
@@ -144,8 +164,16 @@ export function WorkspaceShell({
             integrationsHref={`/integrations?workspace=${encodeURIComponent(workspaceId)}`}
             workflowsHref={`/workflows?workspace=${encodeURIComponent(workspaceId)}`}
             reportsHref={`/reports?workspace=${encodeURIComponent(workspaceId)}`}
-            servicesSettingsHref={authorizedPages.includes("service-settings") ? `/settings/services?workspace=${encodeURIComponent(workspaceId)}` : undefined}
-            teamSettingsHref={authorizedPages.includes("team-settings") ? `/settings/team?workspace=${encodeURIComponent(workspaceId)}` : undefined}
+            servicesSettingsHref={
+              authorizedPages.includes("service-settings")
+                ? `/settings/services?workspace=${encodeURIComponent(workspaceId)}`
+                : undefined
+            }
+            teamSettingsHref={
+              authorizedPages.includes("team-settings")
+                ? `/settings/team?workspace=${encodeURIComponent(workspaceId)}`
+                : undefined
+            }
             leadSettingsHref={
               authorizedPages.includes("lead-settings")
                 ? `/settings/leads?workspace=${encodeURIComponent(workspaceId)}`
@@ -188,76 +216,97 @@ export function WorkspaceShell({
             accountSettingsAvailable
             signingOut={pending}
             onAccountSettings={() => router.push(accountHref)}
+            onFeatureGuide={
+              featureGuide.available ? featureGuide.replay : undefined
+            }
             onSignOut={signOut}
           />
         </div>
         <div className="flex min-w-0 flex-1 flex-col">
-        <main
-          id={copy.contentId}
-          tabIndex={-1}
-          className={`min-w-0 flex-1 px-6 py-8 pb-28 focus-visible:focus-ring sm:px-10 md:py-10 md:pb-28 ${printChromeHidden ? "print:p-0 print:pb-0" : ""}`}
-        >
-          <div
-            className={`mx-auto w-full ${contentWidth === "standard" ? "max-w-4xl" : ""}`}
+          <main
+            ref={content}
+            id={copy.contentId}
+            tabIndex={-1}
+            className={`min-w-0 flex-1 px-6 py-8 pb-28 focus-visible:focus-ring sm:px-10 md:py-10 md:pb-28 ${printChromeHidden ? "print:p-0 print:pb-0" : ""}`}
           >
-            {beforeAssistant ? beforeAssistant(
-              <ConnectedNotificationMenu key={workspaceId} workspaceId={workspaceId} workspaceName={workspaceName} />
-            ) : <div
-              className={`mb-6 flex justify-end ${printChromeHidden ? "print:hidden" : ""}`}
+            <div
+              className={`mx-auto w-full ${contentWidth === "standard" ? "max-w-4xl" : ""}`}
             >
-              <ConnectedNotificationMenu
-                key={workspaceId}
-                workspaceId={workspaceId}
-                workspaceName={workspaceName}
-              />
-            </div>}
-            {assistantAvailable &&
-              (chatEnabled ? (
-                <ConnectedAssistant
-                  key={workspaceId}
-                  workspaceId={workspaceId}
-                  surfaceKey={chatSurface}
-                  workflowRecipes={workflowRecipes}
-                />
+              {beforeAssistant ? (
+                beforeAssistant(
+                  <ConnectedNotificationMenu
+                    key={workspaceId}
+                    workspaceId={workspaceId}
+                    workspaceName={workspaceName}
+                  />,
+                )
               ) : (
-                <AssistantPanel
-                  sendDisabled
-                  badge={copy.assistant.badge}
-                  onSend={async () => ({
-                    ok: false,
-                    message: copy.assistant.unavailable,
-                  })}
-                />
-              ))}
-            {title && (
-              <header
-                className={`mb-8 ${printChromeHidden ? "print:hidden" : ""}`}
-              >
-                <h1 className="m-0 text-heading font-semibold text-ink sm:text-heading-lg">
-                  {title}
-                </h1>
-                {description && (
-                  <p className="mb-0 mt-3 text-base leading-relaxed text-muted">
-                    {description}
-                  </p>
-                )}
-              </header>
-            )}
-            {error && (
-              <div className="mb-6">
-                <FormFeedback
-                  kind="error"
-                  title={copy.signOutErrorTitle}
-                  message={copy.signOutError}
-                />
-              </div>
-            )}
-            {children}
-          </div>
-        </main>
-        <ProtectedFooter context="workspace" />
+                <div
+                  className={`mb-6 flex justify-end ${printChromeHidden ? "print:hidden" : ""}`}
+                >
+                  <ConnectedNotificationMenu
+                    key={workspaceId}
+                    workspaceId={workspaceId}
+                    workspaceName={workspaceName}
+                  />
+                </div>
+              )}
+              {assistantAvailable &&
+                (chatEnabled ? (
+                  <ConnectedAssistant
+                    key={workspaceId}
+                    workspaceId={workspaceId}
+                    surfaceKey={chatSurface}
+                    workflowRecipes={workflowRecipes}
+                  />
+                ) : (
+                  <AssistantPanel
+                    sendDisabled
+                    badge={copy.assistant.badge}
+                    onSend={async () => ({
+                      ok: false,
+                      message: copy.assistant.unavailable,
+                    })}
+                  />
+                ))}
+              {title && (
+                <header
+                  className={`mb-8 ${printChromeHidden ? "print:hidden" : ""}`}
+                >
+                  <h1 className="m-0 text-heading font-semibold text-ink sm:text-heading-lg">
+                    {title}
+                  </h1>
+                  {description && (
+                    <p className="mb-0 mt-3 text-base leading-relaxed text-muted">
+                      {description}
+                    </p>
+                  )}
+                </header>
+              )}
+              {error && (
+                <div className="mb-6">
+                  <FormFeedback
+                    kind="error"
+                    title={copy.signOutErrorTitle}
+                    message={copy.signOutError}
+                  />
+                </div>
+              )}
+              {children}
+            </div>
+          </main>
+          <ProtectedFooter context="workspace" />
         </div>
       </div>
+      <FeatureGuide
+        slides={featureGuide.slides}
+        open={featureGuide.open}
+        onClose={() => {
+          featureGuide.close();
+          if (document.activeElement === document.body)
+            content.current?.focus({ preventScroll: true });
+        }}
+      />
     </WorkspaceAssistantProvider>
   );
 }

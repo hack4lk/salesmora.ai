@@ -12,11 +12,12 @@ export interface LegalDocumentProps {
   contentsLabel: string;
   documentLabel: string;
   metadata: string;
-  notice: { title: string; description: string };
+  notice: { title: string; description: string } | null;
+  announcement?: ReactNode;
   sections: readonly LegalDocumentSection[];
 }
 
-export function LegalDocument({ title, contentsLabel, documentLabel, metadata, notice, sections }: LegalDocumentProps) {
+export function LegalDocument({ title, contentsLabel, documentLabel, metadata, notice, announcement, sections }: LegalDocumentProps) {
   return (
     <main id="main" className={styles.main}>
       <div className={styles.intro}>
@@ -28,7 +29,8 @@ export function LegalDocument({ title, contentsLabel, documentLabel, metadata, n
           <ol>{sections.map(section => <li key={section.id}><a href={`#${section.id}`}>{section.title}</a></li>)}</ol>
         </nav>
         <article className={styles.document} aria-label={documentLabel}>
-          <div className={styles.notice}><strong>{notice.title}</strong><p>{notice.description}</p></div>
+          {announcement}
+          {notice && <div className={styles.notice}><strong>{notice.title}</strong><p>{notice.description}</p></div>}
           {sections.map((section, index) => (
             <section id={section.id} key={section.id} className={styles.documentSection}>
               <h2>{index + 1}. {section.title}</h2>

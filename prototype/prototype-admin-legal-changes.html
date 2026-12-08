@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Legal changes · SalesMora Admin prototype</title>
+<style>
+:root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#23384d;background:#f4f8fc;--line:#e2eaf1;--muted:#64778a;--blue:#315c8a}
+*{box-sizing:border-box}body{margin:0}button,input,select,textarea{font:inherit}button{cursor:pointer}a{color:var(--blue);text-underline-offset:3px}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #8db5d5;outline-offset:2px}[hidden]{display:none!important}
+.preview{padding:10px 16px;background:#1c2842;color:#fff;text-align:center;font-size:13px}.preview label{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;margin-left:12px}.preview select{padding:5px;border:1px solid #71819b;border-radius:6px;background:#fff;color:#23384d}
+.environment{padding:7px;background:#f79009;color:#3d1d00;text-align:center;font-size:10px;font-weight:750;letter-spacing:.12em;text-transform:uppercase}
+.app{display:grid;grid-template-columns:236px minmax(0,1fr);min-height:calc(100vh - 70px)}.sidebar{padding:24px 16px;border-right:1px solid var(--line);background:#fff}.logo{width:142px}.tag{margin-left:8px;padding:3px 7px;border-radius:6px;background:#23384d;color:white;font-size:9px;font-weight:700}.nav-label{margin:30px 10px 8px;color:#8a9bab;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}.nav{display:grid;gap:4px}.nav a{padding:10px;border-radius:8px;color:#4d6175;font-size:13px;text-decoration:none}.nav a[aria-current]{background:#e6eff8;color:#315c8a;font-weight:700}
+main{width:100%;max-width:1180px;padding:clamp(20px,4vw,36px)}h1{margin:0;font-size:clamp(25px,3vw,32px);letter-spacing:-.04em}h2{margin:0;font-size:16px}h3{margin:0;font-size:14px}.intro,.muted{color:var(--muted);font-size:13px;line-height:1.55}.intro{max-width:760px;margin:9px 0 22px}.layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(245px,.65fr);gap:16px;align-items:start}.stack{display:grid;gap:16px;min-width:0}.panel{padding:20px;border:1px solid var(--line);border-radius:11px;background:#fff}.panel-head{display:flex;justify-content:space-between;align-items:start;gap:12px}.panel-head p{margin:5px 0 0}.badge{display:inline-flex;align-items:center;padding:5px 9px;border-radius:999px;background:#edf8f1;color:#245c38;font-size:11px;font-weight:700;white-space:nowrap}.badge.warn{background:#fffaeb;color:#7a4d10}.badge.error{background:#fff0ef;color:#8e2b23}
+.docs{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}.doc{padding:13px;border:1px solid var(--line);border-radius:9px;background:#f8fbfd}.doc strong,.doc span{display:block;font-size:13px}.doc span{margin-top:5px;color:var(--muted);font-size:12px}.doc a{display:inline-block;margin-top:8px;font-size:12px;font-weight:600}.callout{margin:16px 0 0;padding:12px;border-radius:8px;background:#fffaeb;color:#70450f;font-size:13px;line-height:1.5}.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0 0}.fact{min-width:0;padding:12px;border:1px solid var(--line);border-radius:8px}.fact strong,.fact span{display:block}.fact strong{font-size:20px}.fact span{margin-top:3px;color:var(--muted);font-size:11px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}.button,.secondary{min-height:42px;padding:8px 14px;border:1px solid #a6d9ca;border-radius:8px;background:#bde7d9;color:#23384d;font-size:13px;font-weight:700}.secondary{border-color:#d3dee8;background:white;color:#3d5268}.button:hover{background:#a6d9ca}.secondary:hover{background:#f4f8fc}
+.form{display:grid;gap:13px;margin-top:16px}.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:6px;font-size:12px;font-weight:650}.field input,.field select,.field textarea{width:100%;min-height:40px;padding:8px 10px;border:1px solid #cbd7e2;border-radius:7px;background:#fff;color:#23384d;font-size:13px;font-weight:400}.field textarea{min-height:78px;resize:vertical}.help{margin:0;color:var(--muted);font-size:12px;line-height:1.5}.review{margin-top:15px;padding:14px;border:1px solid #cbdde8;border-radius:9px;background:#f7fafc}.review p{font-size:13px;line-height:1.5}.status{margin-top:12px;color:#245c38;font-size:13px}.status:empty{display:none}.history{margin:10px 0 0;padding-left:18px;color:var(--muted);font-size:12px;line-height:1.8}
+@media(max-width:800px){.app{grid-template-columns:minmax(0,1fr)}.sidebar{min-width:0;padding:12px 16px;border-right:0;border-bottom:1px solid var(--line)}.nav-label{display:none}.nav{display:flex;overflow-x:auto;margin-top:10px}.nav a{flex:none}.layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:500px){.preview label{display:flex;justify-content:center;margin:8px 0 0}.docs,.fields{grid-template-columns:1fr}.facts{grid-template-columns:1fr}.panel{padding:16px}.panel-head{flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<div class="preview"><strong>Review-only prototype</strong> · No documents, notices, or settings are changed.
+  <label for="scenario">Preview state <select id="scenario"><option value="empty">No upcoming change</option><option value="scheduled">Scheduled</option><option value="held">Activation held</option><option value="urgent">Urgent change</option></select></label>
+</div>
+<div class="environment">Staging environment · Example</div>
+<div class="app">
+  <aside class="sidebar" aria-label="Admin navigation">
+    <img class="logo" src="../branding/assets/salesmora-logo.svg" alt="SalesMora.ai"><span class="tag">Admin</span>
+    <div class="nav-label">Platform</div>
+    <nav class="nav" aria-label="Platform"><a href="prototype-screen-38-admin-dashboard.html">Dashboard</a><a href="prototype-screen-39-admin-users.html">Users</a><a href="prototype-screen-40-admin-workspaces.html">Workspaces</a><a href="prototype-screen-41-admin-audit.html">Audit</a><a href="#main" aria-current="page">Platform settings</a></nav>
+  </aside>
+  <main id="main">
+    <h1>Legal document changes</h1>
+    <p class="intro">Schedule approved Terms or Privacy Policy versions, review notice delivery, and see whether an upcoming change can take effect.</p>
+    <div class="layout">
+      <div class="stack">
+        <section class="panel" aria-labelledby="current-title">
+          <div class="panel-head"><div><h2 id="current-title">Current documents</h2><p class="muted">People registering agree to the current Terms and acknowledge the current Privacy Policy.</p></div><span class="badge">Current</span></div>
+          <div class="docs"><div class="doc"><strong>Terms of Service</strong><span>Example version 1 · effective Dec 8, 2026</span><a href="prototype-public-terms.html" target="_blank" rel="noopener">View example Terms</a></div><div class="doc"><strong>Privacy Policy</strong><span>Example version 1 · effective Dec 8, 2026</span><a href="prototype-public-privacy.html" target="_blank" rel="noopener">View example Privacy Policy</a></div></div>
+        </section>
+        <section class="panel" id="empty" aria-labelledby="empty-title">
+          <h2 id="empty-title">No upcoming change</h2><p class="muted">Only one future change can be scheduled at a time. Choose approved archived versions before announcing a change.</p>
+          <button class="button" type="button" id="begin">Schedule a change</button>
+          <form id="schedule-form" class="form" hidden>
+            <div class="fields">
+              <label class="field" for="terms">Terms version<select id="terms"><option value="current">Current example version 1</option><option value="new">Example version 2</option></select></label>
+              <label class="field" for="privacy">Privacy Policy version<select id="privacy"><option value="current">Current example version 1</option><option value="new">Example version 2</option></select></label>
+            </div>
+            <label class="field" for="mode">Change type<select id="mode"><option value="normal">Normal change · at least 30 days' notice</option><option value="urgent">Urgent legal or security exception</option></select></label>
+            <label class="field" id="basis-field" for="basis" hidden>Urgent basis<select id="basis"><option value="legal">Legal requirement</option><option value="security">Security</option></select></label>
+            <label class="field" for="effective">Effective date and time (UTC)<input id="effective" type="datetime-local" value="2027-01-15T12:00" required></label>
+            <label class="field" for="reason">Reason for this change<textarea id="reason" required placeholder="Record the reason and any approval context"></textarea></label>
+            <p class="help" id="mode-help">A normal change requires at least 30 days between announcement and its effective time and after each required notice is accepted. Delayed notices can postpone activation.</p>
+            <div class="actions"><button class="button" type="submit">Review change</button><button class="secondary" type="button" id="cancel">Cancel</button></div>
+          </form>
+          <section class="review" id="review" aria-labelledby="review-title" hidden><h3 id="review-title" tabindex="-1">Review before verification</h3><p id="review-summary"></p><p class="help">A passkey or authenticator verification is required. Only the verified, authorized staff member can commit this action.</p><div class="actions"><button class="button" type="button" id="verify">Simulate verification</button><button class="secondary" type="button" id="back">Back to edit</button></div></section>
+          <p class="status" id="preview-status" role="status"></p>
+        </section>
+        <section class="panel" id="upcoming" aria-labelledby="upcoming-title" hidden>
+          <div class="panel-head"><div><h2 id="upcoming-title">Upcoming change</h2><p class="muted">Example announcement: December 10, 2026 · Effective January 15, 2027 at 12:00 UTC</p></div><span class="badge warn" id="change-badge">Scheduled</span></div>
+          <div class="docs"><div class="doc"><strong>Terms of Service</strong><span>Example version 2</span><a href="prototype-public-terms.html" target="_blank" rel="noopener">Preview upcoming Terms</a></div><div class="doc"><strong>Privacy Policy</strong><span>Current example version 1</span><a href="prototype-public-privacy.html" target="_blank" rel="noopener">View current Privacy Policy</a></div></div>
+          <p class="callout" id="change-message">Existing accounts receive a notice. New registrants see the upcoming change and accept the current documents; they do not postpone this date.</p>
+          <section class="review" aria-labelledby="publication-title">
+            <h3 id="publication-title">Confirm public availability</h3>
+            <p>In a signed-out browser, check the notice on the public page and every changed document at the intended public origin. This example changes only the Terms.</p>
+            <p class="help">Example public origin: https://salesmora.ai</p>
+            <div class="actions"><a href="prototype-public-terms.html" target="_blank" rel="noopener noreferrer">Check public Terms notice (opens in a new tab)</a><a href="prototype-public-terms.html" target="_blank" rel="noopener noreferrer">Check changed Terms (opens in a new tab)</a></div>
+            <form id="publication-form">
+              <p><label><input id="publication-attestation" type="checkbox" required> I checked the public notice and every changed document for this change at the displayed origin.</label></p>
+              <p class="help">Confirmation records the staff member, change, origin, and time. A normal change remains held until at least 30 days after confirmation and all required provider-accepted notices.</p>
+              <div class="actions"><button class="secondary" type="submit">Review confirmation</button></div>
+            </form>
+            <section id="publication-review" hidden aria-labelledby="publication-review-title"><h3 id="publication-review-title" tabindex="-1">Review public availability confirmation</h3><p>Confirm the example Terms notice and changed Terms were accessible at https://salesmora.ai.</p><p class="help">An authorized staff member must verify this action with a passkey or authenticator app.</p><div class="actions"><button class="button" type="button" id="publication-verify">Simulate verification</button><button class="secondary" type="button" id="publication-back">Back</button></div></section>
+            <p class="status" id="publication-status" role="status"></p>
+          </section>
+          <div class="actions"><button class="secondary" type="button" data-preview>Cancel scheduled change</button></div>
+        </section>
+        <section class="panel" id="delivery" aria-labelledby="delivery-title" hidden><h2 id="delivery-title">Notice delivery</h2><p class="muted">Example counts for accounts existing when the change was announced.</p><div class="facts"><div class="fact"><strong>97</strong><span>Accepted by provider</span></div><div class="fact"><strong>2</strong><span>Retry pending</span></div><div class="fact"><strong>1</strong><span>Needs attention</span></div></div><p class="help" style="margin-top:12px">Provider acceptance is not proof of inbox delivery. A normal change waits at least 30 days after every required notice is accepted. Notices needing attention are recorded in worker logs.</p></section>
+      </div>
+      <aside class="stack" aria-label="Legal change guidance">
+        <section class="panel"><h2>Before scheduling</h2><ol class="history"><li>Review and approve the archived document snapshots.</li><li>Choose an effective time and document the reason.</li><li>Review the notice and verify with a second factor.</li><li>Monitor delivery and resolve failures before activation.</li></ol></section>
+        <section class="panel"><h2>Recent activity</h2><p class="muted">Example history only; verified staff actions will be recorded in the Admin audit log.</p><ul class="history"><li>Example Terms version 1 activated</li><li>Example Privacy version 1 activated</li></ul></section>
+      </aside>
+    </div>
+  </main>
+</div>
+<script>
+const scenario=document.querySelector('#scenario'),empty=document.querySelector('#empty'),upcoming=document.querySelector('#upcoming'),delivery=document.querySelector('#delivery'),form=document.querySelector('#schedule-form'),review=document.querySelector('#review'),status=document.querySelector('#preview-status'),mode=document.querySelector('#mode');
+function showScenario(){const current=scenario.value;empty.hidden=current!=='empty';upcoming.hidden=delivery.hidden=current==='empty';const badge=document.querySelector('#change-badge'),message=document.querySelector('#change-message');badge.className='badge '+(current==='held'?'error':'warn');badge.textContent=current==='held'?'Activation held':current==='urgent'?'Urgent exception':'Scheduled';message.textContent=current==='held'?'Activation is held until required notices are accepted by the provider and 30 days have passed after the last required notice.':current==='urgent'?'Example urgent security change approved with a recorded reason. Outstanding notices continue to retry.':'Existing accounts receive a notice. New registrants see the upcoming change and accept the current documents; they do not delay activation.';}
+scenario.addEventListener('change',showScenario);
+document.querySelector('#begin').addEventListener('click',()=>{form.hidden=false;status.textContent='';document.querySelector('#terms').focus();});
+document.querySelector('#cancel').addEventListener('click',()=>{form.hidden=true;review.hidden=true;status.textContent='';document.querySelector('#begin').focus();});
+mode.addEventListener('change',()=>{const urgent=mode.value==='urgent';document.querySelector('#basis-field').hidden=!urgent;document.querySelector('#mode-help').textContent=urgent?'Document a legal or security basis. An authorized staff member can approve this exception after second-factor verification; failed notices continue to retry.':'A normal change requires at least 30 days between announcement and its effective time and after each required notice is accepted. Delayed notices can postpone activation.';});
+form.addEventListener('submit',event=>{event.preventDefault();const terms=document.querySelector('#terms'),privacy=document.querySelector('#privacy');if(terms.value==='current'&&privacy.value==='current'){status.textContent='Choose at least one different document version.';return;}status.textContent='';form.hidden=true;review.hidden=false;const basis=mode.value==='urgent'?` · Basis: ${document.querySelector('#basis').selectedOptions[0].textContent}`:'';document.querySelector('#review-summary').textContent=`Terms: ${terms.selectedOptions[0].textContent} · Privacy: ${privacy.selectedOptions[0].textContent} · ${mode.value} change${basis} · Effective ${document.querySelector('#effective').value.replace('T',' ')} UTC · Reason: ${document.querySelector('#reason').value}`;document.querySelector('#review-title').focus();});
+document.querySelector('#back').addEventListener('click',()=>{review.hidden=true;form.hidden=false;document.querySelector('#terms').focus();});
+document.querySelector('#verify').addEventListener('click',()=>{review.hidden=true;form.hidden=true;status.textContent='Preview only: nothing was scheduled or sent.';});
+const publicationForm=document.querySelector('#publication-form'),publicationReview=document.querySelector('#publication-review'),publicationStatus=document.querySelector('#publication-status');
+publicationForm.addEventListener('submit',event=>{event.preventDefault();publicationForm.hidden=true;publicationReview.hidden=false;publicationStatus.textContent='';document.querySelector('#publication-review-title').focus();});
+document.querySelector('#publication-back').addEventListener('click',()=>{publicationReview.hidden=true;publicationForm.hidden=false;document.querySelector('#publication-attestation').focus();});
+document.querySelector('#publication-verify').addEventListener('click',()=>{publicationReview.hidden=true;publicationForm.hidden=false;document.querySelector('#publication-attestation').checked=false;publicationStatus.textContent='Preview only: no confirmation was recorded.';});
+document.querySelectorAll('[data-preview]').forEach(button=>button.addEventListener('click',()=>{document.querySelector('#change-message').textContent='Preview only: no action was taken.';}));
+</script>
+</body>
+</html>

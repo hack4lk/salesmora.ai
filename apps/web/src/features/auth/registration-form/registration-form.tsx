@@ -7,6 +7,9 @@ import { validateRegistration, type RegistrationErrors, type RegistrationSubmiss
 
 export type { RegistrationSubmission } from './registration-form.validation';
 export type RegistrationResult = { ok: true } | { ok: false; message?: string };
+export type UpcomingRegistrationDocuments = {
+  effectiveDate: string;
+} & ({ termsHref: string; privacyHref?: string } | { termsHref?: string; privacyHref: string });
 export interface RegistrationFormProps extends Pick<TermsAcceptanceProps, 'termsHref' | 'privacyHref' | 'openDocumentsInNewTab' | 'onTermsClick' | 'onPrivacyClick'> {
   initialEmail?: string;
   emailDisabled?: boolean;
@@ -15,9 +18,10 @@ export interface RegistrationFormProps extends Pick<TermsAcceptanceProps, 'terms
   onSubmit: (values: RegistrationSubmission) => Promise<RegistrationResult>;
   successMessage?: string;
   successTitle?: string;
+  upcomingDocuments?: UpcomingRegistrationDocuments;
 }
 
-export function RegistrationForm({ initialEmail = '', emailDisabled = false, submitLabel = copy.submit, pendingLabel = copy.pending, onSubmit, successMessage = copy.success, successTitle = copy.successTitle, ...documentLinks }: RegistrationFormProps) {
+export function RegistrationForm({ initialEmail = '', emailDisabled = false, submitLabel = copy.submit, pendingLabel = copy.pending, onSubmit, successMessage = copy.success, successTitle = copy.successTitle, upcomingDocuments, ...documentLinks }: RegistrationFormProps) {
   const id = useId();
   const [values, setValues] = useState<RegistrationValues>({ name: '', email: initialEmail, password: '', confirmPassword: '', termsAccepted: false });
   const [errors, setErrors] = useState<RegistrationErrors>({});
@@ -71,6 +75,15 @@ export function RegistrationForm({ initialEmail = '', emailDisabled = false, sub
     <form aria-label={copy.formLabel} aria-busy={status === 'pending'} noValidate onSubmit={submit} className="grid w-full min-w-0 gap-6">
       {submissionError && <FormFeedback kind="error" message={submissionError} />}
       {status === 'success' && <FormFeedback kind="success" title={successTitle} message={successMessage} />}
+      {upcomingDocuments && <section aria-label={copy.upcoming.title} className="rounded-xl border border-line bg-canvas p-4 text-sm leading-6 text-muted">
+        <strong className="text-ink">{copy.upcoming.title}</strong>
+        <p className="mt-2">{copy.upcoming.effective(upcomingDocuments.effectiveDate)}</p>
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+          {upcomingDocuments.termsHref && <a className="font-semibold text-primary underline underline-offset-2 focus-visible:focus-ring" href={upcomingDocuments.termsHref} target="_blank" rel="noopener noreferrer">{copy.upcoming.terms}<span className="sr-only"> {copy.upcoming.newTab}</span></a>}
+          {upcomingDocuments.privacyHref && <a className="font-semibold text-primary underline underline-offset-2 focus-visible:focus-ring" href={upcomingDocuments.privacyHref} target="_blank" rel="noopener noreferrer">{copy.upcoming.privacy}<span className="sr-only"> {copy.upcoming.newTab}</span></a>}
+        </div>
+        <p className="mb-0 mt-2">{copy.upcoming.explanation}</p>
+      </section>}
       <TextField id={`${id}-name`} name="name" label={copy.labels.name} autoComplete="name" required disabled={disabled} value={values.name} onChange={(event) => change('name', event.target.value)} error={!!errors.name} helperText={errors.name} />
       <TextField id={`${id}-email`} name="email" label={copy.labels.email} type="email" autoComplete="email" required disabled={disabled || emailDisabled} value={values.email} onChange={(event) => change('email', event.target.value)} error={!!errors.email} helperText={errors.email} />
       <PasswordField id={`${id}-password`} name="password" label={copy.labels.password} autoComplete="new-password" required disabled={disabled} value={values.password} onChange={(event) => change('password', event.target.value)} error={!!errors.password} helperText={errors.password ?? copy.passwordHelp} />

@@ -58,15 +58,23 @@ async function loadContext(trx: Knex.Transaction, identity: WorkspaceIdentity, e
     .select<{
       ownerId: string; userId: string; workspaceId: string; membershipRole: string; revision: number;
       grantRole: string | null; permission: string | null; scope: string | null;
+      checkoutPending: boolean;
     }[]>('w.ownerId', 'm.userId', 'm.workspaceId', 'm.role as membershipRole', 'p.revision',
-      'g.role as grantRole', 'g.permission', 'g.scope');
+      'g.role as grantRole', 'g.permission', 'g.scope', trx.raw(`
+        EXISTS (SELECT 1 FROM "workspaceSubscriptions" s WHERE s."workspaceId" = w.id
+          AND s.plan = 'free' AND s.status = 'free' AND s."intendedPlan" <> 'free'
+        ) AS "checkoutPending"
+      `));
   const head = rows[0];
   if (!head) throw new AuthorizationAccessError();
   const grants = rows.filter(row => row.permission !== null)
     .map(row => ({ role: row.grantRole, permission: row.permission, scope: row.scope }));
   const membership = { userId: head.userId, workspaceId: head.workspaceId, role: head.membershipRole };
+  const availablePermissions = head.checkoutPending
+    ? enabledPermissions.filter(permission => permission === 'billing.read' || permission === 'billing.manage')
+    : enabledPermissions;
   const parsed = authorizationContextSchema.safeParse({ ...identity, ownerUserId: head.ownerId, membership,
-    policy: { workspaceId: identity.workspaceId, revision: head.revision, grants }, enabledPermissions });
+    policy: { workspaceId: identity.workspaceId, revision: head.revision, grants }, enabledPermissions: availablePermissions });
   if (!parsed.success || !validateWorkspacePolicy(parsed.data.policy).ok ||
       ((membership.role === 'owner') !== (head.ownerId === identity.userId))) throw new AuthorizationAccessError();
   return parsed.data;
@@ -119,6 +127,18 @@ export async function withCurrentWorkspaceMutation<T>(db: Knex, identity: Worksp
     await lockedWorkspace(trx, identity.workspaceId, true);
     const context = await loadContext(trx, identity, enabled);
     return scopedAuthority(trx, context, run, true);
+  });
+}
+/** A read that must hold a current workspace authority lock, even inside a request snapshot. */
+export async function withCurrentWorkspaceRead<T>(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[],
+  run: (trx: Knex.Transaction, context: AuthorizationContext) => Promise<T>): Promise<T> {
+  const held = transactionAuthorities.get(db);
+  if (held && (held.userId !== identity.userId || held.workspaceId !== identity.workspaceId)) throw new AuthorizationAccessError();
+  const permissions = held ? held.enabledPermissions.filter(permission => enabled.includes(permission)) : enabled;
+  return db.transaction(async trx => {
+    await lockedWorkspace(trx, identity.workspaceId, false);
+    const context = await loadContext(trx, identity, permissions);
+    return scopedAuthority(trx, context, run);
   });
 }
 /** Recipient delivery inside an already-protected workspace transaction needs its own current

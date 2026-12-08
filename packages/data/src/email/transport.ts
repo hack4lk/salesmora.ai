@@ -179,5 +179,35 @@ export async function sendInvoiceEmail(message: EmailMessage, baseURL: string, q
   }
   return sendEmail(message, baseURL);
 }
+
+/** Legal notices require Resend's idempotency, not SMTP Message-ID deduplication. */
+export function assertLegalNoticeDeliveryConfigured(baseURL: string) {
+  const origin = new URL(baseURL);
+  if (process.env.LEGAL_NOTICE_DELIVERY_ENABLED !== 'true' || process.env.EMAIL_PROVIDER !== 'resend' ||
+      origin.protocol !== 'https:' || origin.username || origin.password || origin.pathname !== '/' ||
+      origin.search || origin.hash) {
+    throw new Error('Legal notice delivery requires an enabled Resend transport and a secure public origin.');
+  }
+  emailConfiguration(origin.origin);
+  return origin.origin;
+}
+
+export async function sendLegalNoticeEmail(
+  message: Pick<EmailMessage, 'to' | 'subject' | 'text' | 'html'> & { idempotencyKey: string; firstAttemptAt: Date },
+  baseURL: string,
+) {
+  const origin = assertLegalNoticeDeliveryConfigured(baseURL);
+  if (!/^legal-change-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(message.idempotencyKey)) {
+    throw new Error('Legal notice delivery requires a stable delivery key.');
+  }
+  const age = Date.now() - message.firstAttemptAt.getTime();
+  if (!Number.isFinite(age) || age < 0 || age >= 23 * 60 * 60 * 1000) {
+    throw new Error('Legal notice delivery window expired. Staff review is required.');
+  }
+  return sendEmail({
+    to: message.to, subject: message.subject, text: message.text, html: message.html,
+    idempotencyKey: message.idempotencyKey,
+  }, origin);
+}
 /** Public sender metadata only; provider credentials never leave this module. */
 export function configuredEmailSender(baseURL:string){try{return emailConfiguration(baseURL).from;}catch{return null;}}

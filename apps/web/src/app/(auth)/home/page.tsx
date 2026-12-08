@@ -1,5 +1,5 @@
 import { workspaceChatAvailable } from "../../../server/chat/config";
-import { AuthorizationAccessError } from "@salesmora/data";
+import { AuthorizationAccessError, billingOnboarding, sandboxBillingEnabled } from "@salesmora/data";
 import {
   workspaceAuthorization,
   workspaceCapabilities,
@@ -16,6 +16,7 @@ import { SubmitButton } from "@salesmora/ui";
 import { getSession } from "../../../server/auth/session";
 import { auth } from "../../../server/auth/auth";
 import {
+  database,
   findWorkspace,
   workspaceSummary,
 } from "../../../server/workspaces/store";
@@ -51,6 +52,13 @@ export default async function HomePage({
     redirect("/home");
   const workspace = await findWorkspace(session.user.id, workspaceId);
   if (!workspace) redirect(workspaceId ? "/home" : "/setup");
+  const isOwner = workspace.ownerId === session.user.id;
+  if (isOwner && sandboxBillingEnabled()) {
+    const billing = await billingOnboarding(database(), session.user.id, workspace.id);
+    if (billing?.plan === "free" && billing.status === "free" && billing.intendedPlan !== "free") {
+      redirect(`/setup/payment?workspace=${workspace.id}`);
+    }
+  }
   const context = await workspaceAuthorization(
     session.user.id,
     workspace.id,
@@ -60,7 +68,6 @@ export default async function HomePage({
   });
   const capabilities = workspaceCapabilities(context);
   if (!capabilities.home) notFound();
-  const isOwner = workspace.ownerId === session.user.id;
   const summary =
     isOwner && capabilities.inviteField
       ? await workspaceSummary(session.user.id, workspace.id)
@@ -94,6 +101,9 @@ export default async function HomePage({
         },
         onSignOut: signOut,
       }}
+      verificationNotice={!session.user.emailVerified && (
+        <EmailVerificationRoute email={session.user.email} verified={false} homeCallout />
+      )}
       notices={
         <>
           {isOwner && summary.invitations.length > 0 && (
@@ -113,14 +123,6 @@ export default async function HomePage({
                 <SubmitButton label={copy.retryInvitations} />
               </form>
             )}
-          {!session.user.emailVerified && (
-            <div className="mt-6">
-              <EmailVerificationRoute
-                email={session.user.email}
-                verified={false}
-              />
-            </div>
-          )}
         </>
       }
     />

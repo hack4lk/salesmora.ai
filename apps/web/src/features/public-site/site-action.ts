@@ -1,1 +1,5 @@
 export const sitePrimaryAction = "relative isolate inline-flex items-center justify-center overflow-hidden rounded-xl border border-[#4c6b89] bg-linear-to-r from-[#23384d] via-[#274c75] to-[#285e6e] text-center font-semibold text-white no-underline hover:brightness-110 focus-visible:focus-ring after:pointer-events-none after:absolute after:-top-[62px] after:-right-[30px] after:h-[110px] after:w-[110px] after:rounded-full after:border after:border-white/20 after:shadow-[0_0_0_9px_rgb(255_255_255_/_0.08),0_0_0_20px_rgb(255_255_255_/_0.05)] after:content-['']";
+
+export const siteHeaderAction = 'inline-flex min-h-12 items-center justify-center rounded-xl bg-[#3b6fa5] px-5 py-3 text-center font-semibold text-white no-underline hover:bg-[#315c8a] focus-visible:focus-ring';
+
+export const siteSeafoamAction = 'seafoam-action inline-flex min-h-12 items-center justify-center rounded-xl border px-5 py-3 text-center font-semibold no-underline hover:bg-none hover:bg-seafoam-dark focus-visible:focus-ring';

@@ -5,7 +5,7 @@ import { enrollNewMailchimpContact, exchangeMailchimpCode, listMailchimpAudience
 
 const workspace = '2a80c85e-8d27-4eef-8004-c6d91032ca39';
 const env = {
-  MAILCHIMP_ENABLED: 'true', MAILCHIMP_CLIENT_ID: 'fixture-id', MAILCHIMP_CLIENT_SECRET: 'fixture-secret',
+  MAILCHIMP_CLIENT_ID: 'fixture-id', MAILCHIMP_CLIENT_SECRET: 'fixture-secret',
   MAILCHIMP_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('base64'), BETTER_AUTH_URL: 'https://example.test',
 };
 const config = mailchimpConfig(env)!;
@@ -16,6 +16,7 @@ describe('Mailchimp setup', () => {
     expect(mailchimpConfig({ ...env, NODE_ENV: 'production', BETTER_AUTH_URL: 'http://127.0.0.1:3000' })).toBeNull();
     expect(mailchimpConfig({ ...env, NODE_ENV: 'development', BETTER_AUTH_URL: 'http://127.0.0.1:3000' })?.origin).toBe('http://127.0.0.1:3000');
     expect(mailchimpConfig({ ...env, MAILCHIMP_ENCRYPTION_KEY: 'invalid' })).toBeNull();
+    expect(mailchimpConfig({ ...env, MAILCHIMP_CLIENT_SECRET: undefined })).toBeNull();
   });
 
   it('binds OAuth state to the session and seals the credential for the selected workspace', () => {

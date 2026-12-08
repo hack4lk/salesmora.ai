@@ -5,6 +5,7 @@ import {
   invoiceReportReadResultSchema, type InvoiceReportQuery,
 } from "@salesmora/contracts";
 import { reportSnapshotDecorator } from "../report-snapshot.story-helpers";
+import { reportEvidenceTableData } from "../report-evidence-table/report-evidence-table.data";
 import { selectMetricEvidence } from "../report-summary/report-summary.story-helpers";
 import { InvoiceReportReadPage } from "./invoice-report-read-page";
 import { invoiceReportResponse, invoiceReportToday } from "./invoice-report-workspace.fixtures";
@@ -15,12 +16,12 @@ const initialQuery = invoiceReportQuerySchema.parse({
   workspaceId, view: "invoiced", selected: "issued",
   period: { from: "2026-11-01", to: invoiceReportToday }, page: 1, pageSize: 25,
 });
-function response(query: InvoiceReportQuery, canReadMoney = true) {
+function response(query: InvoiceReportQuery, canReadMoney = true, canExport = true) {
   const report = invoiceReportResponse({ view: query.view, evidenceKind: query.selected,
     period: { preset: "custom", ...query.period }, page: query.page, pageSize: query.pageSize, canReadMoney });
   return invoiceReportReadResultSchema.parse({
     workspaceId, viewerId, policyRevision: 1, asOf: "2026-11-28T10:00:00.000Z",
-    query, canReadMoney, canExport: true,
+    query, canReadMoney, canExport,
     report: { ...report, evidence: { ...report.evidence,
       rows: report.evidence.rows.map(row => ({ ...row, id: row.invoiceId })) } },
   });
@@ -53,7 +54,7 @@ const meta = {
       if (!url.startsWith("/api/reports/invoices?")) return original(input, init);
       const query = invoiceReportQuerySchema.parse(JSON.parse(new URL(url, "http://localhost").searchParams.get("query")!));
       requests.push(query);
-      return Response.json(response(query, args.initial.canReadMoney));
+      return Response.json(response(query, args.initial.canReadMoney, args.initial.canExport));
     };
     return () => { globalThis.fetch = original; };
   },
@@ -89,6 +90,19 @@ export const AmountsWithheld: Story = {
     await userEvent.click(canvas.getByRole("tab", { name: "Manually paid" }));
     await waitFor(() => expect(requests.at(-1)).toMatchObject({ view: "paid" }));
     await expect(canvas.getAllByText("Ava Morgan").some(element => element.offsetParent !== null)).toBe(true);
+  },
+};
+
+export const ExportUnavailable: Story = {
+  args: { initial: response(initialQuery, true, false) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("button", { name: "Preview CSV" })).toBeDisabled();
+    await expect(canvas.queryByText(reportEvidenceTableData.exportDenied)).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Outstanding" }));
+    await waitFor(() => expect(canvas.getByRole("group", { name: "Full amount due" })).toHaveTextContent("$4,300.00"));
+    await expect(canvas.getByRole("button", { name: "Preview CSV" })).toBeDisabled();
+    await expect(canvas.queryByText(reportEvidenceTableData.exportDenied)).not.toBeInTheDocument();
   },
 };
 

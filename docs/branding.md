@@ -21,6 +21,8 @@ Use the full logo for primary product identity. Use the mark by itself only wher
 
 The SVG wordmark uses Source Sans 3 with system sans-serif fallbacks. The production app should load the selected font locally so the wordmark and interface render consistently.
 
+The public homepage hero uses an AI-generated team image cropped from the approved homepage concept. Its workspace preview and example records are illustrative, not a live workspace.
+
 ## Color palette · 01 Blue & Seafoam
 
 | Token | Hex | Use |
@@ -46,6 +48,9 @@ These additional interface neutrals are implementation recommendations and shoul
 
 - Use Material UI components where they fit the interaction and accessibility needs; apply the selected palette through the shared MUI theme in `packages/ui`.
 - Use `@mui/icons-material` for interface icons. Keep UI iconography consistent; do not substitute emoji, Unicode symbols, icon fonts, or website favicons.
+- The public homepage journey uses custom decorative illustrations rather than interactive UI icons.
+- Homepage create-account buttons use the shared seafoam action treatment.
+- Public pages use a mobile navigation menu below 1000px; account actions are included in the menu.
 - Do not use favicon files or browser icon metadata/routes anywhere in the application. The product logo and third-party service logos remain brand assets, not UI icon substitutes.
 - Storybook should load the same theme, logo assets, global styles, and providers as the application.
 

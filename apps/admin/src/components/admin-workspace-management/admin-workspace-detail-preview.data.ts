@@ -42,7 +42,8 @@ export const adminWorkspaceDetailPreviewCopy = {
     workOrders: 'Work orders',
   },
   plans: {
-    free: { label: 'Free', price: '$0', teammates: 1, leads: 100, aiTokens: 1_000_000 },
+    free: { label: 'No subscription', price: '$0', teammates: 1, leads: 100, aiTokens: 1_000_000 },
+    starter: { label: 'Starter', price: '$4.99 / month', teammates: 1, leads: 100, aiTokens: 1_000_000 },
     standard: { label: 'Standard', price: '$29 / month', teammates: 5, leads: 1_000, aiTokens: 5_000_000 },
     premium: { label: 'Premium', price: '$49 / month', teammates: 20, leads: 5_000, aiTokens: 20_000_000 },
   } satisfies Record<AdminWorkspacePlan, {

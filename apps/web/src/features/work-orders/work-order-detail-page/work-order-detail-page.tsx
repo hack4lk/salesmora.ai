@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { WorkOrderDetailResult } from '@salesmora/contracts';
 import type { WorkOrderAssignment, WorkOrderCompletionInput, WorkOrderInstructions, WorkOrderPhoto } from '../work-order-preview.types';
 import { WorkOrderHeader, type WorkOrderHeaderAction } from '../work-order-header/work-order-header';
@@ -29,24 +29,28 @@ export type WorkOrderDetailHandlers = {
 export function WorkOrderDetailPage({ workspaceId, detail, ...h }: { workspaceId: string; detail: WorkOrderDetailResult } & WorkOrderDetailHandlers) {
   const { workOrder: w, tasks, materials, activity, notes, completion, members, access, contact } = detail;
   const [photos, setPhotos] = useState<WorkOrderPhoto[]>([]);
+  const [canUploadPhotos, setCanUploadPhotos] = useState(false);
   const [photosLoading, setPhotosLoading] = useState(true);
   const pollingIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const pollCountRef = useRef(0);
   const MAX_POLL_ATTEMPTS = 120; // 2 minutes with 1-second interval
   const POLL_INTERVAL = 1000; // 1 second
 
-  const fetchPhotos = async () => {
+  const fetchPhotos = useCallback(async () => {
     try {
       const response = await fetch(`/api/work-orders/${w.id}/files?workspace=${encodeURIComponent(workspaceId)}`);
       if (response.ok) {
         const data = await response.json();
+        setCanUploadPhotos(data.canUpload === true);
         return data.files ?? [];
       }
+      console.error('Failed to fetch photos:', response.status);
     } catch (error) {
       console.error('Failed to fetch photos:', error);
     }
+    setCanUploadPhotos(false);
     return null;
-  };
+  }, [w.id, workspaceId]);
 
   // Initial fetch on mount
   useEffect(() => {
@@ -59,7 +63,7 @@ export function WorkOrderDetailPage({ workspaceId, detail, ...h }: { workspaceId
     };
 
     initialFetch();
-  }, [w.id, workspaceId]);
+  }, [fetchPhotos]);
 
   // Polling logic: check if any files are still uploading/scanning
   useEffect(() => {
@@ -121,7 +125,7 @@ export function WorkOrderDetailPage({ workspaceId, detail, ...h }: { workspaceId
         pollingIntervalRef.current = null;
       }
     };
-  }, [photos]);
+  }, [photos, fetchPhotos]);
 
   const handlePhotosChange = async () => {
     // When user manually triggers upload/delete, immediately refetch
@@ -139,7 +143,7 @@ export function WorkOrderDetailPage({ workspaceId, detail, ...h }: { workspaceId
         <WorkOrderInstructionsCard status={w.status} value={{ instructions: w.instructions, accessNotes: w.accessNotes, safetyNotes: w.safetyNotes }} changedAfterIssue={w.changedAfterIssue} capabilities={c} onSave={h.onSaveInstructions} />
         <WorkOrderTaskList status={w.status} tasks={tasks} capabilities={c} onToggle={h.onToggleTask} onAdd={h.onAddTask} onRemove={h.onRemoveTask} onToggleRequired={h.onToggleRequired} />
         <WorkOrderMaterials status={w.status} materials={materials} searchCatalog={h.searchCatalog} newMaterial={h.newMaterial} access={access} capabilities={c} onAdd={h.onAddMaterial} onRemove={h.onRemoveMaterial} onChangeStatus={h.onChangeMaterialStatus} onChangePrice={h.onChangeMaterialPrice} />
-        {!photosLoading && <WorkOrderPhotos status={w.status} photos={photos} workspaceId={workspaceId} workOrderId={w.id} capabilities={c} onPhotosChange={handlePhotosChange} />}
+        {!photosLoading && <WorkOrderPhotos status={w.status} photos={photos} workspaceId={workspaceId} workOrderId={w.id} capabilities={c} canUpload={canUploadPhotos} onPhotosChange={handlePhotosChange} />}
         <WorkOrderCrewNotes status={w.status} archived={w.archived} notes={notes} canAdd={access.canNote} onAdd={h.onAddNote} />
         <WorkOrderSignoff status={w.status} completion={completion && { ...completion, signatureUrl: completion.signatureImage }} openRequiredTasks={tasks.filter(t => t.required && !t.done).length} signoffRequired={access.signoffRequired} canOverride={access.canOverride} capabilities={c} onComplete={h.onComplete} onReopen={h.onReopen} />
       </div>

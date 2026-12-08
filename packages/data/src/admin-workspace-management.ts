@@ -88,7 +88,7 @@ function isoDate(value: Date | string) {
 }
 
 function workspace(row: WorkspaceDirectoryRow): AdminWorkspaceDirectoryItem {
-  const plan = row.plan === 'free' || row.plan === 'standard' || row.plan === 'premium' ? row.plan : null;
+  const plan = row.plan === 'free' || row.plan === 'starter' || row.plan === 'standard' || row.plan === 'premium' ? row.plan : null;
   const overridePlan = row.overridePlan === null ? null
     : row.overridePlan === 'standard' || row.overridePlan === 'premium' ? row.overridePlan : null;
   const status = row.status === 'active' || row.status === 'past_due' || row.status === 'suspended' || row.status === 'deleting'
@@ -402,7 +402,7 @@ export async function readAdminWorkspaceDetail(
       aiTokens: aiUsage.monthlyTokens,
     },
     stripePlan: subscriptionPlan,
-    subscriptionStatus: row.subscriptionStatus ?? 'No subscription (Free)',
+    subscriptionStatus: row.subscriptionStatus ?? 'No subscription',
     billingPeriod: row.recoveryUntil && status === 'past_due'
       ? `Recovery through ${displayDate(row.recoveryUntil)}`
       : row.paidThrough ? `Paid through ${displayDate(row.paidThrough)}`

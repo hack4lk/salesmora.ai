@@ -2,7 +2,7 @@ export const reminderLimit = 5;
 export const reminderDayLimit = 365;
 export const deadlineReminderSettingsData = {
   title: 'Deadline reminder schedule', description: 'Remind the assigned Job team about completion deadlines. Scheduled visits are separate and do not set a deadline.',
-  plan: { free: 'Free', standard: 'Standard', premium: 'Premium' },
+  plan: { free: 'No subscription', starter: 'Starter', standard: 'Standard', premium: 'Premium' },
   fixed: 'Free and Standard include one reminder on the due date. You can choose its send time.',
   premium: 'Premium includes up to five distinct reminders and additional teammates. The assigned Job owner and team remain the default recipients.',
   timing: 'Reminder timing', relative: 'Timing', days: 'Number of days', before: 'Before the deadline', on: 'On the due date', after: 'After the deadline',

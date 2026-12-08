@@ -195,5 +195,21 @@
     "capabilities": ["integrations.read"],
     "plans": ["free"],
     "productStatus": "implemented"
+  },
+  {
+    "slug": "integrations-overview",
+    "title": "Set up integrations in SalesMora",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["integrations.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "mailchimp-enrollment",
+    "title": "Add opted-in customers to Mailchimp",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["integrations.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
   }
 ]

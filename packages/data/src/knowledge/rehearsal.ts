@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { createDatabase } from '../database';
-import { parseArticle } from './corpus';
+import { loadCorpus, parseArticle } from './corpus';
 import { ingestArticle, retrieveHelp, readHelpArticle, stageArticle, publishArticle, retireMissingArticles } from './store';
 import { createDefaultWorkspacePolicy } from '@salesmora/domain';
 import type { AuthorizationContext, WorkspaceRole } from '@salesmora/contracts';
@@ -75,5 +75,15 @@ try {
   // Remove all other fixtures and demonstrate missing corpus retirement immediately removes vectors.
   await retireMissingArticles(trx, [ordinary.slug]);
   assert.equal((await retrieveHelp(trx, context('field'), [1, 0, 0], space)).length, 1);
+  const mailchimp = (await loadCorpus()).find(entry => entry.slug === 'mailchimp-enrollment');
+  assert(mailchimp);
+  await ingestArticle(trx, mailchimp, { ...space, embed: async texts => texts.map(() => [-1, 0, 0]) });
+  const owner = context('owner');
+  assert.equal((await retrieveHelp(trx, owner, [-1, 0, 0], space)).length, 0);
+  assert.equal(await readHelpArticle(trx, owner, mailchimp.slug, mailchimp.version), null);
+  const integrationReader = { ...owner, enabledPermissions: [...owner.enabledPermissions, 'integrations.read' as const] };
+  const integrationHelp = await retrieveHelp(trx, integrationReader, [-1, 0, 0], space);
+  assert(integrationHelp.some(match => match.source.slug === mailchimp.slug && match.source.href.startsWith('/help/mailchimp-enrollment?')));
+  assert(await readHelpArticle(trx, integrationReader, mailchimp.slug, mailchimp.version));
   console.log('PASS seed/reseed/reindex, atomic publication, stale job, retirement, role/capability/plan/product filters, citations, revocation, no-answer and untrusted reference boundary.');
 } finally { await trx.rollback(); await db.destroy(); }

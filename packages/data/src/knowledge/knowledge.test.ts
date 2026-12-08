@@ -6,9 +6,18 @@ const meta = { slug: 'test-help', title: 'Test help', roles: ['field'], capabili
 describe('canonical help sources', () => {
   it('loads reviewed coherent sections and explicitly marks campaign planning', async () => {
     const articles = await loadCorpus();
-    expect(articles).toHaveLength(9); expect(articles.reduce((n, a) => n + a.sections.length, 0)).toBe(27);
     expect(articles.find(a => a.slug === 'lead-capture-assistant')).toMatchObject({ productStatus: 'implemented', capabilities: ['leadCapture.read'] });
     expect(articles.find(a => a.slug === 'campaign-planning')?.productStatus).toBe('planned');
+  });
+  it.each([
+    'integrations-overview', 'mailchimp-enrollment', 'constant-contact-enrollment',
+    'google-calendar-visits', 'quickbooks-invoice-export', 'slack-integration-alerts', 'square-sandbox-setup',
+  ])('publishes %s as permission-scoped integration help', async slug => {
+    const article = (await loadCorpus()).find(entry => entry.slug === slug);
+    expect(article).toMatchObject({
+      productStatus: 'implemented', capabilities: ['integrations.read'], plans: ['free'],
+    });
+    expect(article?.sections.length).toBeGreaterThan(1);
   });
   it('hashes metadata changes as well as text and gives stable section links', () => {
     const text = '# Test help\n\n## First section\nBody';

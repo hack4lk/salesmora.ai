@@ -74,3 +74,17 @@ export function getAdminCustomerAppURL(
   }
   return appURL.origin;
 }
+
+export function getAdminLegalPublicOrigin(environment: AdminAuthEnvironment = process.env) {
+  const configuredURL = environment.ADMIN_LEGAL_PUBLIC_ORIGIN;
+  if (!configuredURL) throw new Error('Missing ADMIN_LEGAL_PUBLIC_ORIGIN; public legal availability cannot be confirmed.');
+  const url = new URL(configuredURL);
+  if (url.username || url.password || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('ADMIN_LEGAL_PUBLIC_ORIGIN must be an origin without credentials, path, query, or fragment.');
+  }
+  const localHTTP = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname);
+  if (url.protocol !== 'https:' && !localHTTP) {
+    throw new Error('ADMIN_LEGAL_PUBLIC_ORIGIN must use HTTPS except for localhost development.');
+  }
+  return url.origin;
+}

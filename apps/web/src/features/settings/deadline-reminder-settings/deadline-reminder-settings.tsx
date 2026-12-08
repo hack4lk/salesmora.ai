@@ -1,4 +1,5 @@
 "use client";
+import type { WorkspacePlanId } from '@salesmora/contracts';
 import { useCallback, useId, useRef, useState } from "react";
 import { FormFeedback } from "@salesmora/ui";
 import { JobDialog } from "../../jobs/job-dialog/job-dialog";
@@ -14,7 +15,7 @@ export type DeadlineReminderValues = {
   extraRecipientIds: string[];
 };
 export type DeadlineReminderSettingsProps = {
-  plan: "free" | "standard" | "premium";
+  plan: WorkspacePlanId;
   timezone: string;
   revision: string;
   canManage: boolean;

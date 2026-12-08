@@ -91,7 +91,7 @@ async function loadBillingLinks(workspaceId: string): Promise<AdminWorkspaceBill
 }
 
 function planLabel(plan: WorkspacePlan) {
-  return plan === 'free' ? 'Free' : plan === 'standard' ? 'Standard' : 'Premium';
+  return plan === 'free' ? 'No subscription' : plan === 'starter' ? 'Starter' : plan === 'standard' ? 'Standard' : 'Premium';
 }
 
 export function AdminWorkspaceBilling({

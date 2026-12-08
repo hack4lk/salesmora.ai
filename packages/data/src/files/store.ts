@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
+import { effectiveWorkspacePlan, getWorkspacePlan } from '@salesmora/domain';
 import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from '../authorization/store';
 import { withoutSuspendedWorkspaces } from '../accounts/workspace-hold';
 import { encryptFile, decryptFile, generateDataEncryptionKey, generateFileId, serializeDekEnvelope, deserializeDekEnvelope, serializeFileCiphertext, deserializeFileCiphertext } from './encryption';
@@ -28,11 +29,6 @@ const ALLOWED_MIME_TYPES = [
 ];
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
-const DEFAULT_QUOTAS_BY_PLAN: Record<string, bigint> = {
-  free: BigInt(1024 * 1024 * 1024), // 1 GB
-  standard: BigInt(10 * 1024 * 1024 * 1024), // 10 GB
-  premium: BigInt(25 * 1024 * 1024 * 1024), // 25 GB
-};
 
 interface FileRow {
   id: string;
@@ -46,6 +42,7 @@ interface FileRow {
   status: 'uploading' | 'ready' | 'failed';
   failureReason: string | null;
   storageKey: string;
+  thumbnailStorageKey: string | null;
   encryptedDekB64: string;
   categoryTag: string | null;
   caption: string | null;
@@ -87,6 +84,34 @@ export interface StorageUsage {
   percentUsed: number;
 }
 
+export async function readStorageUsage(db: Knex | Knex.Transaction, workspaceId: string): Promise<StorageUsage> {
+  const row = await db('workspaces as w')
+    .leftJoin('workspaceSubscriptions as s', 's.workspaceId', 'w.id')
+    .where('w.id', workspaceId)
+    .first('w.planOverride', 'w.planOverrideEndsAt', 's.plan', 's.status', 's.paidThrough', 's.recoveryUntil',
+      db.raw('statement_timestamp() AS now'),
+      db.raw(`(SELECT COALESCE(SUM(f."sizeBytes" + COALESCE(f."thumbnailSizeBytes", 0)), 0)
+        FROM files f WHERE f."workspaceId" = w.id AND f."deletedAt" IS NULL) AS "usedBytes"`));
+  if (!row) throw new FileStorageError('Workspace unavailable');
+  const usedBytes = Number(row.usedBytes);
+  if (!Number.isSafeInteger(usedBytes) || usedBytes < 0) throw new FileStorageError('Invalid workspace storage usage');
+  const quotaBytes = getWorkspacePlan(effectiveWorkspacePlan(row, row, new Date(row.now)).plan).limits.storageBytes;
+  return { usedBytes, quotaBytes, percentUsed: Math.round((usedBytes / quotaBytes) * 100) };
+}
+
+async function lockStorageWorkspace(trx: Knex.Transaction, workspaceId: string): Promise<void> {
+  const workspace = await trx('workspaces').where({ id: workspaceId }).forUpdate().first('id');
+  if (!workspace) throw new FileStorageError('Workspace unavailable');
+}
+
+async function saveStorageUsage(trx: Knex.Transaction, workspaceId: string, usage: StorageUsage): Promise<void> {
+  await trx('workspaceStorageUsage').insert({
+    workspaceId, usedBytes: usage.usedBytes, quotaBytes: usage.quotaBytes, lastReconciled: trx.fn.now(),
+  }).onConflict('workspaceId').merge({
+    usedBytes: usage.usedBytes, quotaBytes: usage.quotaBytes, lastReconciled: trx.fn.now(), updatedAt: trx.fn.now(),
+  });
+}
+
 function dto(row: FileRow): FileRecord {
   return {
     id: row.id,
@@ -123,11 +148,11 @@ export class FileStore {
         throw new FileStorageError(`File size exceeds 10 MB limit`);
       }
 
-      // Check quota
+      await lockStorageWorkspace(trx, context.workspaceId);
       const usage = await this.getStorageUsage(trx, context.workspaceId);
       const newUsedBytes = usage.usedBytes + input.data.length;
       if (newUsedBytes > usage.quotaBytes) {
-        throw new QuotaExceededError('Workspace storage quota exceeded');
+        throw new QuotaExceededError('Workspace storage quota exceeded. Remove files or ask the owner to upgrade.');
       }
 
       // Generate file ID and encryption key
@@ -164,6 +189,7 @@ export class FileStore {
         status: 'uploading',
         failureReason: null,
         storageKey: storageKey,
+        thumbnailStorageKey: null,
         encryptedDekB64: encryptedDekB64,
         categoryTag: input.categoryTag ?? null,
         caption: input.caption ?? null,
@@ -186,9 +212,7 @@ export class FileStore {
       });
 
       // Update usage
-      await trx('workspaceStorageUsage')
-        .where({ workspaceId: context.workspaceId })
-        .update({ usedBytes: newUsedBytes });
+      await saveStorageUsage(trx, context.workspaceId, { ...usage, usedBytes: newUsedBytes });
 
       return dto(file);
     });
@@ -249,6 +273,7 @@ export class FileStore {
     fileId: string,
   ): Promise<void> {
     return await this.db.transaction(async (trx) => {
+      await lockStorageWorkspace(trx, context.workspaceId);
       // Get file record
       const row = (await trx('files')
         .where({ id: fileId, workspaceId: context.workspaceId, deletedAt: null })
@@ -267,11 +292,13 @@ export class FileStore {
       await trx('files').where({ id: fileId }).update({ deletedAt: new Date() });
 
       // Delete from storage
-      try {
-        await this.storage.delete(row.storageKey);
-      } catch {
-        // Log but don't fail if storage deletion fails
-        console.error(`Failed to delete file ${fileId} from storage`);
+      for (const key of [row.storageKey, row.thumbnailStorageKey]) {
+        if (!key) continue;
+        try {
+          await this.storage.delete(key);
+        } catch {
+          console.error(`Failed to delete file ${fileId} from storage`);
+        }
       }
 
       // Record event
@@ -285,17 +312,7 @@ export class FileStore {
         createdAt: new Date(),
       });
 
-      // Update usage
-      const currentUsage = await trx('workspaceStorageUsage')
-        .where({ workspaceId: context.workspaceId })
-        .first();
-
-      if (currentUsage) {
-        const newUsedBytes = Math.max(0, Number(currentUsage.usedBytes) - Number(row.sizeBytes));
-        await trx('workspaceStorageUsage')
-          .where({ workspaceId: context.workspaceId })
-          .update({ usedBytes: newUsedBytes });
-      }
+      await saveStorageUsage(trx, context.workspaceId, await this.getStorageUsage(trx, context.workspaceId));
     });
   }
 
@@ -317,28 +334,7 @@ export class FileStore {
   }
 
   async getStorageUsage(trx: Knex | Knex.Transaction, workspaceId: string): Promise<StorageUsage> {
-    let usage = (await trx('workspaceStorageUsage')
-      .where({ workspaceId })
-      .first()) as { usedBytes: bigint; quotaBytes: bigint } | undefined;
-
-    if (!usage) {
-      // Initialize with default free tier quota
-      const quotaBytes = DEFAULT_QUOTAS_BY_PLAN.free;
-      await trx('workspaceStorageUsage').insert({
-        workspaceId,
-        usedBytes: 0,
-        quotaBytes,
-        lastReconciled: new Date(),
-      });
-
-      usage = { usedBytes: BigInt(0), quotaBytes };
-    }
-
-    return {
-      usedBytes: Number(usage.usedBytes),
-      quotaBytes: Number(usage.quotaBytes),
-      percentUsed: Math.round((Number(usage.usedBytes) / Number(usage.quotaBytes)) * 100),
-    };
+    return readStorageUsage(trx, workspaceId);
   }
 
   async markFileReady(trx: Knex.Transaction, fileId: string): Promise<void> {
@@ -364,14 +360,22 @@ export class FileStore {
     trx: Knex.Transaction,
     fileId: string,
     thumbnailBytes: Buffer,
-  ): Promise<void> {
-    const file = (await trx('files')
+  ): Promise<boolean> {
+    const initial = await trx('files').where({ id: fileId }).first<{ workspaceId: string }>('workspaceId');
+    if (!initial) throw new FileNotFoundError(`File ${fileId} not found`);
+    await lockStorageWorkspace(trx, initial.workspaceId);
+    const file = await trx('files')
       .where({ id: fileId })
-      .first()) as FileRow | undefined;
+      .whereNull('deletedAt')
+      .forUpdate()
+      .first<{ storageKey: string; workspaceId: string; thumbnailSizeBytes: string | null }>();
 
     if (!file) {
       throw new FileNotFoundError(`File ${fileId} not found`);
     }
+    const usage = await this.getStorageUsage(trx, file.workspaceId);
+    const newUsedBytes = usage.usedBytes - Number(file.thumbnailSizeBytes ?? 0) + thumbnailBytes.length;
+    if (newUsedBytes > usage.quotaBytes) return false;
 
     // Generate storage key and encryption key for thumbnail
     const thumbnailKey = `${file.storageKey}-thumbnail`;
@@ -390,6 +394,8 @@ export class FileStore {
       thumbnailSizeBytes: BigInt(thumbnailBytes.length),
       updatedAt: new Date(),
     });
+    await saveStorageUsage(trx, file.workspaceId, { ...usage, usedBytes: newUsedBytes });
+    return true;
   }
 
   /**

@@ -33,14 +33,16 @@ export function SettingsOverview({ workspaceName, profile, saveBusinessProfileAc
   return <div className="grid min-w-0 gap-6">
     <header><p className="m-0 text-xs font-bold tracking-widest text-muted uppercase">{copy.eyebrow}</p><h1 className="mb-0 mt-3 text-heading font-semibold text-ink sm:text-heading-lg">{copy.title}</h1><p className="mb-0 mt-2 text-sm font-semibold text-muted wrap-anywhere">{workspaceName}</p><p className="mb-0 mt-4 text-base leading-relaxed text-muted">{copy.description}</p></header>
     {profile && <BusinessProfileCard profile={profile} saveAction={saveBusinessProfileAction} />}
-    {cards.length > 0 && <div className="grid min-w-0 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {cards.map(card => <section key={card.id} aria-labelledby={`${card.id}-settings-title`} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-paper p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id={`${card.id}-settings-title`} className="m-0 text-lg font-semibold text-ink">{card.title}</h2>
-          {card.ownerOnly && <span className="shrink-0 rounded-full bg-canvas px-3 py-2 text-xs font-semibold text-primary">{copy.ownerOnly}</span>}
+    {cards.length > 0 && <div className="grid min-w-0 gap-4 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
+      {cards.map(card => <section key={card.id} aria-labelledby={`${card.id}-settings-title`} className="flex min-w-0 flex-col justify-between gap-3 rounded-2xl border border-line bg-paper p-5 md:flex-row md:items-center md:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 id={`${card.id}-settings-title`} className="m-0 text-lg font-semibold text-ink">{card.title}</h2>
+            {card.ownerOnly && <span className="shrink-0 rounded-full bg-canvas px-3 py-1 text-xs font-semibold text-primary">{copy.ownerOnly}</span>}
+          </div>
+          <p className="mb-0 mt-2 text-sm leading-6 text-muted">{card.description}</p>
         </div>
-        <p className="m-0 mb-2 flex-1 text-sm leading-6 text-muted">{card.description}</p>
-        <a href={card.href} className="seafoam-action inline-flex min-h-11 max-w-full items-center justify-center self-start rounded-xl px-4 py-3 text-sm font-semibold wrap-anywhere hover:bg-none hover:bg-seafoam-dark focus-visible:focus-ring">{card.link}</a>
+        <a href={card.href} className="seafoam-action inline-flex min-h-11 max-w-full items-center justify-center self-start rounded-xl px-4 py-3 text-center text-sm font-semibold wrap-anywhere hover:bg-none hover:bg-seafoam-dark focus-visible:focus-ring md:max-w-[45%] md:shrink-0 md:self-center">{card.link}</a>
       </section>)}
     </div>}
   </div>;

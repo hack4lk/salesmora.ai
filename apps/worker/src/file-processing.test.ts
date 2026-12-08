@@ -5,18 +5,24 @@ const mocks = vi.hoisted(() => ({
   createFileStore: vi.fn(),
   getFileForProcessing: vi.fn(),
   storageGet: vi.fn(),
+  generateThumbnail: vi.fn(),
+  isProcessableImage: vi.fn(),
+  isHeic: vi.fn(),
+  decryptFile: vi.fn(),
+  deserializeFileCiphertext: vi.fn(),
+  deserializeDekEnvelope: vi.fn(),
 }));
 vi.mock('@salesmora/data', () => ({
   createFileStore: mocks.createFileStore,
   createStorageAdapter: vi.fn(),
   withoutSuspendedWorkspaces: vi.fn(),
-  generateThumbnail: vi.fn(),
+  generateThumbnail: mocks.generateThumbnail,
   convertHeicToJpeg: vi.fn(),
-  isHeic: vi.fn(),
-  isProcessableImage: vi.fn(),
-  decryptFile: vi.fn(),
-  deserializeFileCiphertext: vi.fn(),
-  deserializeDekEnvelope: vi.fn(),
+  isHeic: mocks.isHeic,
+  isProcessableImage: mocks.isProcessableImage,
+  decryptFile: mocks.decryptFile,
+  deserializeFileCiphertext: mocks.deserializeFileCiphertext,
+  deserializeDekEnvelope: mocks.deserializeDekEnvelope,
 }));
 
 import { processFileForStorage } from './file-processing';
@@ -39,6 +45,28 @@ describe('suspended workspace file-processing jobs', () => {
     query.whereNotNull.mockReturnThis();
     mocks.createFileStore.mockResolvedValue({ getFileForProcessing: mocks.getFileForProcessing });
     mocks.getFileForProcessing.mockResolvedValue(null);
+  });
+
+  it('keeps an uploaded image ready when its thumbnail exceeds the quota', async () => {
+    const storeThumbnail = vi.fn().mockResolvedValue(false);
+    const markFileReady = vi.fn().mockResolvedValue(undefined);
+    mocks.createFileStore.mockResolvedValue({
+      getFileForProcessing: vi.fn().mockResolvedValue({ storageKey: 'fixture', encryptedDekB64: 'Zml4dHVyZQ==' }),
+      storeThumbnail,
+      markFileReady,
+    });
+    mocks.storageGet.mockResolvedValue(Buffer.from('fixture'));
+    mocks.deserializeFileCiphertext.mockReturnValue({});
+    mocks.deserializeDekEnvelope.mockReturnValue({});
+    mocks.decryptFile.mockReturnValue({ plaintext: Buffer.from('image') });
+    mocks.isProcessableImage.mockResolvedValue(true);
+    mocks.generateThumbnail.mockResolvedValue(Buffer.from('thumbnail'));
+    mocks.isHeic.mockResolvedValue(false);
+    const transaction = vi.fn(async (callback: (trx: object) => Promise<unknown>) => callback({}));
+    const db = { transaction } as unknown as Knex;
+    const result = await processFileForStorage(db, { get: mocks.storageGet } as never, 'file');
+    expect(result).toMatchObject({ success: true, thumbnailCreated: false });
+    expect(markFileReady).toHaveBeenCalledOnce();
   });
 
   afterEach(() => vi.restoreAllMocks());

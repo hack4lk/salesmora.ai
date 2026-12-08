@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import Stripe from 'stripe';
-import { stripeSandbox, verifyBillingWebhook } from './stripe';
+import { paidPlanForStripePrice, stripePlanPrice, stripeSandbox, verifyBillingWebhook } from './stripe';
 import { billingCheckoutRequestSchema, registrationSchema } from '@salesmora/contracts';
 const env={BILLING_SANDBOX_ENABLED:'true',STRIPE_SECRET_KEY:'sk_test_fixture_not_real',STRIPE_WEBHOOK_SECRET:'whsec_fixture_not_real'};
 const stripe=new Stripe(env.STRIPE_SECRET_KEY);
@@ -10,6 +10,13 @@ describe('sandbox payment boundaries',()=>{
   it('requires explicit opt-in and refuses live credentials',()=>{
     expect(()=>stripeSandbox({...env,BILLING_SANDBOX_ENABLED:'false'})).toThrow();
     expect(()=>stripeSandbox({...env,STRIPE_SECRET_KEY:'sk_live_fixture_not_real'})).toThrow();
+  });
+  it('maps Starter to its own sandbox price and preserves previous plans during rollout', () => {
+    const prices = { STRIPE_STARTER_MONTHLY_PRICE_ID: 'price_starter', STRIPE_STANDARD_MONTHLY_PRICE_ID: 'price_standard' };
+    expect(stripePlanPrice('starter', prices)).toBe('price_starter');
+    expect(paidPlanForStripePrice('price_starter', prices)).toBe('starter');
+    expect(paidPlanForStripePrice('price_standard', { STRIPE_STANDARD_MONTHLY_PRICE_ID: 'price_standard' })).toBe('standard');
+    expect(paidPlanForStripePrice('price_standard', { ...prices, STRIPE_STARTER_MONTHLY_PRICE_ID: 'price_standard' })).toBeUndefined();
   });
   it('verifies original bytes and rejects forged, changed or stale signatures',()=>{
     expect(verifyBillingWebhook(body,sign(body),env).id).toBe('evt_fixture');

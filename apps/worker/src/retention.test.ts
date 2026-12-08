@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ cleanup: vi.fn(), schedule: vi.fn(), queueClose: vi.fn(), workerClose: vi.fn(), process: undefined as undefined | ((job: { name: string }) => Promise<unknown>) }));
+const mocks = vi.hoisted(() => ({ cleanup: vi.fn(), raw: vi.fn(), schedule: vi.fn(), queueClose: vi.fn(), workerClose: vi.fn(), process: undefined as undefined | ((job: { name: string }) => Promise<unknown>) }));
 vi.mock('@salesmora/data', () => ({ cleanupExpiredChat: mocks.cleanup }));
 vi.mock('bullmq', () => ({
   Queue: class { on() {} upsertJobScheduler = mocks.schedule; close = mocks.queueClose; },
@@ -7,15 +7,24 @@ vi.mock('bullmq', () => ({
 }));
 import { startChatRetention } from './retention';
 import type { Knex } from '@salesmora/data';
-const db = {} as Knex;
+const db = Object.assign({} as Knex, { raw: mocks.raw });
 const config = { databaseURL: 'unused', queueName: 'help-ingestion-test', connection: { host: 'localhost', port: 56379 } };
 describe('chat retention scheduler', () => {
   beforeEach(() => { vi.clearAllMocks(); mocks.schedule.mockResolvedValue({}); mocks.cleanup.mockResolvedValue({ scannedThreads: 0, deletedThreads: 0 }); });
   it('registers a stable daily UTC job, bounded retries/history, and closes both clients', async () => {
     const stop = await startChatRetention(db, config);
     expect(mocks.schedule).toHaveBeenCalledWith('daily-chat-retention', { pattern: '0 3 * * *', tz: 'UTC' }, expect.objectContaining({ name: 'expire-chat', opts: expect.objectContaining({ attempts: 3, removeOnComplete: 10, removeOnFail: 10 }) }));
+    expect(mocks.schedule).toHaveBeenCalledWith('daily-legal-evidence-retention', { pattern: '0 4 * * *', tz: 'UTC' }, expect.objectContaining({ name: 'expire-legal-evidence', opts: expect.objectContaining({ attempts: 3 }) }));
     expect(await mocks.process!({ name: 'expire-chat' })).toEqual({ deletedThreads: 0 });
     await stop(); expect(mocks.workerClose).toHaveBeenCalledOnce(); expect(mocks.queueClose).toHaveBeenCalledOnce();
+  });
+  it('bounds legal cleanup and propagates failures for retry', async () => {
+    await startChatRetention(db, config);
+    mocks.raw.mockResolvedValue({ rows: [{ deleted: 100 }] });
+    expect(await mocks.process!({ name: 'expire-legal-evidence' })).toEqual({ deletedAccounts: 1000 });
+    expect(mocks.raw).toHaveBeenCalledTimes(10);
+    mocks.raw.mockRejectedValueOnce(Error('database unavailable'));
+    await expect(mocks.process!({ name: 'expire-legal-evidence' })).rejects.toThrow('Legal evidence retention failed');
   });
   it('bounds a full backlog to ten batches and rejects unrelated jobs', async () => {
     mocks.cleanup.mockResolvedValue({ scannedThreads: 100, deletedThreads: 100 });

@@ -18,6 +18,25 @@ export async function startChatRetention(
   const worker = new Worker(
     name,
     async (job) => {
+      if (job.name === "expire-legal-evidence") {
+        try {
+          let deletedAccounts = 0;
+          let backlogPossible = false;
+          for (let batch = 0; batch < 10; batch++) {
+            const result = await db.raw<{ rows: { deleted: number }[] }>(
+              'SELECT public.purge_expired_legal_evidence() AS deleted',
+            );
+            const deleted = result.rows[0].deleted;
+            deletedAccounts += deleted;
+            backlogPossible = batch === 9 && deleted === 100;
+            if (deleted < 100) break;
+          }
+          console.log(JSON.stringify({ event: "worker.legal_retention_completed", deletedAccounts, backlogPossible }));
+          return { deletedAccounts };
+        } catch {
+          throw Error("Legal evidence retention failed");
+        }
+      }
       if (job.name !== "expire-chat")
         throw Error("Unknown chat maintenance job");
       // Bound each run to 1,000 threads. A backlog drains on subsequent daily runs.
@@ -49,9 +68,9 @@ export async function startChatRetention(
       JSON.stringify({ event: "worker.queue_error", task: "retention" }),
     ),
   );
-  worker.on("failed", () =>
+  worker.on("failed", (job) =>
     console.error(
-      JSON.stringify({ event: "worker.job_failed", task: "retention" }),
+      JSON.stringify({ event: "worker.job_failed", task: job?.name === "expire-legal-evidence" ? "legal-retention" : "retention" }),
     ),
   );
   try {
@@ -61,6 +80,20 @@ export async function startChatRetention(
       { pattern: "0 3 * * *", tz: "UTC" },
       {
         name: "expire-chat",
+        data: {},
+        opts: {
+          attempts: 3,
+          backoff: { type: "exponential", delay: 60_000 },
+          removeOnComplete: 10,
+          removeOnFail: 10,
+        },
+      },
+    );
+    await queue.upsertJobScheduler(
+      "daily-legal-evidence-retention",
+      { pattern: "0 4 * * *", tz: "UTC" },
+      {
+        name: "expire-legal-evidence",
         data: {},
         opts: {
           attempts: 3,

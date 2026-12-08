@@ -77,6 +77,7 @@ export const SnapshotWithoutRefresh: Story = { play: async ({ canvasElement }) =
   await expect(reads).not.toHaveBeenCalled();
   await expect(c.queryByRole('button', { name: 'Refresh billing' })).not.toBeInTheDocument();
   await expect(c.getByText(copy.invoiceCount(12))).toBeVisible();
+  await expect(c.getByText('2 GB of 10 GB')).toBeVisible();
 } };
 export const MalformedReconciliationRetry: Story = { play: async ({ canvasElement }) => {
   const c = within(canvasElement);

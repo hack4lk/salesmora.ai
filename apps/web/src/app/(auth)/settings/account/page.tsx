@@ -18,7 +18,7 @@ async function signOut() {
   redirect('/login');
 }
 export default async function AccountSettingsPage({ searchParams }: { searchParams: Promise<{ workspace?: string }> }) {
-  const session = await getSession();
+  const session = await getSession({ allowPendingLegal: true });
   if (!session) redirect('/login');
   const { workspace: workspaceId } = await searchParams;
   if (workspaceId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(workspaceId)) notFound();

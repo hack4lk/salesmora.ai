@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { workspacePlanIdSchema } from './billing';
 export const defaultDeadlineRuleSchema = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('unset') }).strict(),
   z.object({ mode: z.literal('relative'), days: z.number().int().min(1).max(365), count: z.enum(['business', 'calendar']) }).strict(),
@@ -20,7 +21,7 @@ export const saveJobNotificationSettingsSchema = z.discriminatedUnion('section',
   z.object({ ...command, section: z.literal('events'), values: jobEventEmailRulesSchema }).strict(),
 ]);
 export const jobNotificationSettingsSnapshotSchema = z.object({
-  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), plan: z.enum(['free', 'standard', 'premium']), timezone: z.string(), canManage: z.boolean(), activation: z.literal('reminders-active'),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), plan: workspacePlanIdSchema, timezone: z.string(), canManage: z.boolean(), activation: z.literal('reminders-active'),
   members: z.array(z.object({ id: z.string(), name: z.string() })),
   deadline: z.object({ revision: z.string(), values: defaultDeadlineRuleSchema }),
   reminders: z.object({ revision: z.string(), values: deadlineReminderRuleSchema }),

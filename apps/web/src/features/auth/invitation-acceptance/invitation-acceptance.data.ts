@@ -9,6 +9,7 @@ export const invitationAcceptanceData = {
   purpose: 'You’ll join this workspace with the permissions shown above. You do not need to set up a new business workspace.',
   signedIn: 'Signed in as', signedOut: 'Set a password to create your account for this invitation. Already have an account? Sign in below.',
   createAccount: 'Set password and continue', creatingAccount: 'Creating your account…', accountReady: 'Your account is ready. Opening your invitation…', accountError: 'We could not create your account. If you already have an account, sign in below. Otherwise check your details and try again.',
+  accountDocumentsError: 'We could not create your account. Sign in if you already have one, check your details, or refresh this page to review the current documents.',
   signIn: 'Sign in to accept', switchAccount: 'Switch account',
   wrongAccountTitle: 'Use your invited email', wrongAccount: 'You are signed in with a different email address. Switch accounts to accept this invitation.',
   accept: 'Accept invitation', accepting: 'Joining workspace…',

@@ -6,11 +6,11 @@ Status: initial purchase section, local only. No live payments or staging releas
 
 With `BILLING_SANDBOX_ENABLED=true`, `/register` renders the approved Compare first screen from the shared catalog. The signup contract validates `plan`; the auth hook maps that intent to `users.registrationPlan` and discards caller-supplied entitlement claims. The intent survives verification/sign-in. Invited teammates still use their existing acceptance flow.
 
-Workspace setup validates selected-plan seat capacity including the Owner. It creates a Free baseline subscription projection and holds paid-plan invitation drafts separately. Free skips payment. Paid signup resumes at `/setup/payment?workspace=…`; email verification does not block signup, Checkout or paid activation. It remains required before teammate invitation delivery.
+Workspace setup validates selected-plan seat capacity including the Owner. It creates a pending subscription projection and holds invitation drafts separately. Starter, Standard, and Premium all resume at `/setup/payment?workspace=…` until payment is confirmed. Email verification remains required before teammate invitation delivery.
 
-Only the current Owner with locked `billing.manage` can create or refresh initial Checkout, or abandon it for Free. Exact Origin, strict bounded inputs, current membership/workspace ownership and per-user request limits are checked. Prices, customer IDs, subscription IDs and return URLs come from the server. The browser cannot choose a price, grant a paid plan or mutate another workspace.
+Only the current Owner with locked `billing.manage` can create or refresh initial Checkout. Exact Origin, strict bounded inputs, current membership/workspace ownership and per-user request limits are checked. Prices, customer IDs, subscription IDs and return URLs come from the server. The browser cannot choose a price, grant a paid plan or mutate another workspace.
 
-Checkout uses a durable attempt and provider idempotency keys. Concurrent requests reuse one session. Expired sessions allow a new attempt; choosing Free expires open sessions before discarding unpaid invitation drafts. Unknown creation results older than 23 hours require explicit reconciliation rather than blindly creating a second customer/subscription after Stripe's idempotency window.
+Checkout uses a durable attempt and provider idempotency keys. Concurrent requests reuse one session. Expired sessions allow a new attempt. Unknown creation results older than 23 hours require explicit reconciliation to avoid creating a duplicate customer or subscription.
 
 `/api/stripe/webhook` verifies the raw request bytes with the SDK, rejects live/Connect scope, bounds payloads and durably stores only event/object identifiers. The worker drains the DB inbox every five seconds and periodically repairs missed events, including initial purchases. Workspace serialization precedes retrieval of authoritative Stripe state. Matching customer, workspace, subscription, single monthly price/quantity, paid Checkout and a paid invoice are required for initial activation. Duplicate or delayed events do not reset usage or trust stale payload claims.
 
@@ -38,6 +38,7 @@ Server-only ignored `.env.local` values:
 BILLING_SANDBOX_ENABLED=true
 STRIPE_PUBLISHABLE_KEY=
 STRIPE_SECRET_KEY=
+STRIPE_STARTER_MONTHLY_PRICE_ID=
 STRIPE_STANDARD_MONTHLY_PRICE_ID=
 STRIPE_PREMIUM_MONTHLY_PRICE_ID=
 STRIPE_WEBHOOK_SECRET=

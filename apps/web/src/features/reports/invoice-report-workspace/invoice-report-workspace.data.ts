@@ -33,7 +33,7 @@ export const invoiceReportWorkspaceData = {
     paidValue: "Active, non-reversed payment records in the selected period.",
   },
   unavailableMoney:
-    "Invoice amounts are unavailable under current financial-report access.",
+    "Invoice amounts require the View financial reports permission in Settings → Permissions.",
   evidence: {
     issued: "Current non-void issued invoices",
     voided: "Currently void invoices excluded from issued totals",

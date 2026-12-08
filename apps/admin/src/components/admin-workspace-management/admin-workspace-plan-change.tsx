@@ -17,7 +17,7 @@ import { getAdminPasskeyResponse } from '../admin-sign-in/admin-sign-in';
 import { adminWorkspacePlanChangeCopy as copy } from './admin-workspace-plan-change-copy.data';
 
 type Method = 'passkey' | 'totp';
-type Plan = 'free' | 'standard' | 'premium';
+type Plan = 'free' | 'starter' | 'standard' | 'premium';
 type Quote = Omit<AdminWorkspacePlanChangePreviewResponse['quote'], 'kind'> & {
   kind: 'upgrade' | 'downgrade' | 'free';
 };
@@ -274,7 +274,7 @@ export function AdminWorkspacePlanChange({
                   value={plan}
                   onChange={event => {
                     const selected = event.target.value;
-                    if (selected === 'free' || selected === 'standard' || selected === 'premium') setPlan(selected);
+                    if (selected === 'free' || selected === 'starter' || selected === 'standard' || selected === 'premium') setPlan(selected);
                     setQuote(null);
                     setError('');
                   }}
@@ -282,7 +282,8 @@ export function AdminWorkspacePlanChange({
                 >
                   {subscription && subscription.plan !== 'standard' && <option value="standard">Standard</option>}
                   {subscription && subscription.plan !== 'premium' && <option value="premium">Premium</option>}
-                  <option value="free">Free</option>
+                  <option value="starter">Starter</option>
+                  <option value="free">Cancel subscription</option>
                 </select>
               </label>
               <p className="m-0 text-sm text-muted">

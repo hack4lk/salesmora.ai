@@ -10,11 +10,12 @@ export interface EmailVerificationNoticeProps {
   email: string;
   verified?: boolean;
   disabled?: boolean;
+  homeCallout?: boolean;
   /** The authenticated parent determines the recipient; no editable email is submitted. */
   onResend: () => Promise<VerificationResendResult>;
 }
 /** Presentation and request feedback only; email delivery belongs to the parent. */
-export function EmailVerificationNotice({ email, verified = false, disabled = false, onResend }: EmailVerificationNoticeProps) {
+export function EmailVerificationNotice({ email, verified = false, disabled = false, homeCallout = false, onResend }: EmailVerificationNoticeProps) {
   const id = useId();
   const ready = useFormReady();
   const [status, setStatus] = useState<'idle' | 'pending' | 'sent' | 'error' | 'limited'>('idle');
@@ -51,14 +52,23 @@ export function EmailVerificationNotice({ email, verified = false, disabled = fa
     } catch { setStatus('error'); }
     finally { locked.current = false; }
   }
-  return <section aria-labelledby={`${id}-title`} className="grid w-full min-w-0 gap-4 rounded-2xl border border-line bg-paper p-4 sm:p-6">
+  const accountEmail = <dl className={`m-0 min-w-0 text-sm leading-6 ${homeCallout ? '' : 'rounded-xl border border-line bg-canvas p-4'}`}>
+    <dt className="text-muted">{copy.email}</dt><dd className="m-0 mt-1 font-semibold text-ink wrap-anywhere">{email}</dd>
+  </dl>;
+  const cooldownNote = remaining > 0 && <p id={`${id}-cooldown`} className="m-0 text-sm text-muted">{copy.cooldown(remaining)}</p>;
+  return <section aria-labelledby={`${id}-title`} className={`grid w-full min-w-0 gap-4 rounded-2xl border border-line bg-paper p-4 sm:p-6 ${homeCallout ? 'min-[1024px]:flex min-[1024px]:flex-col' : ''}`}>
     <div><h2 id={`${id}-title`} className="m-0 text-xl font-semibold leading-normal text-ink">{verified ? copy.verifiedTitle : copy.title}</h2>{!verified && <p className="mb-0 mt-2 text-sm leading-6 text-muted">{copy.description}</p>}</div>
-    <dl className="m-0 min-w-0 rounded-xl border border-line bg-canvas p-4 text-sm leading-6"><dt className="text-muted">{copy.email}</dt><dd className="m-0 mt-1 font-semibold text-ink wrap-anywhere">{email}</dd></dl>
-    {verified ? <FormFeedback kind="success" title={copy.verifiedTitle} message={copy.verified} /> : <form aria-labelledby={`${id}-title`} aria-busy={pending} onSubmit={resend} className="grid min-w-0 gap-4">
+    {(!homeCallout || verified) && accountEmail}
+    {verified ? <FormFeedback kind="success" title={copy.verifiedTitle} message={copy.verified} /> : <form aria-labelledby={`${id}-title`} aria-busy={pending} onSubmit={resend} className={`grid min-w-0 gap-4 ${homeCallout ? 'min-[1024px]:mt-auto' : ''}`}>
       {status !== 'idle' && !pending && <div ref={feedback} tabIndex={-1} className="rounded-xl focus-visible:focus-ring"><FormFeedback kind={status === 'sent' ? 'success' : 'error'} title={status === 'sent' ? copy.sentTitle : status === 'limited' ? copy.limitedTitle : copy.errorTitle} message={status === 'sent' ? copy.sent : status === 'limited' ? copy.limited : copy.error} /></div>}
-      <p className="m-0 text-sm leading-6 text-muted">{copy.instructions}</p>
-      <SubmitButton label={copy.resend} pendingLabel={copy.sending} pending={pending} disabled={!ready || disabled || remaining > 0} aria-describedby={remaining > 0 ? `${id}-cooldown` : undefined} />
-      {remaining > 0 && <p id={`${id}-cooldown`} className="m-0 text-sm text-muted">{copy.cooldown(remaining)}</p>}
+      {homeCallout ? cooldownNote : <p className="m-0 text-sm leading-6 text-muted">{copy.instructions}</p>}
+      <div className={homeCallout ? 'grid min-w-0 gap-4 min-[1024px]:grid-cols-[minmax(0,1fr)_auto] min-[1024px]:items-end' : 'contents'}>
+        {homeCallout && accountEmail}
+        <SubmitButton label={copy.resend} pendingLabel={copy.sending} pending={pending} disabled={!ready || disabled || remaining > 0}
+          aria-describedby={remaining > 0 ? `${id}-cooldown` : undefined} fullWidth={!homeCallout}
+          className={homeCallout ? 'w-full min-[1024px]:w-fit min-[1024px]:px-4 min-[1024px]:text-sm' : undefined} />
+      </div>
+      {!homeCallout && cooldownNote}
     </form>}
   </section>;
 }

@@ -1,4 +1,5 @@
 'use client';
+import type { WorkspacePlanId } from '@salesmora/contracts';
 import { useId } from 'react';
 import { FormFeedback } from '@salesmora/ui';
 import { DefaultCompletionDeadline, type DefaultCompletionDeadlineProps } from '../default-completion-deadline/default-completion-deadline';
@@ -8,7 +9,7 @@ import { jobButton } from '../../jobs/job-ui';
 import { jobNotificationSettingsPageData as copy } from './job-notification-settings-page.data';
 type Shared = 'canManage' | 'state';
 export type JobNotificationSettingsPageProps = {
-  preferencesHref: string; plan: 'free' | 'standard' | 'premium'; timezone: string; canManage: boolean;
+  preferencesHref: string; plan: WorkspacePlanId; timezone: string; canManage: boolean;
   deliveryPending?: boolean;
   state?: 'ready' | 'loading' | 'error'; onRetry: () => void;
   deadline: Omit<DefaultCompletionDeadlineProps, Shared | 'timezone'>;

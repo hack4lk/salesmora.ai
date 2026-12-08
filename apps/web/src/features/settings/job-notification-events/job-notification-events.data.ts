@@ -14,7 +14,7 @@ export const jobNotificationEventsData = {
   title: 'Job notification events', description: 'Choose which Job events can send email. In-app notices stay on for every plan.',
   event: 'Job event', inApp: 'In-app', email: 'Email', on: 'Always on', enabled: 'On', disabled: 'Off',
   emailLabel: (event: string) => `Email for ${event}`,
-  premium: 'Premium email controls', fixed: 'Free and Standard use fixed email defaults. Premium lets authorized Owners and Admins customize email events.',
+  premium: 'Premium email controls', fixed: 'Starter and Standard use fixed email defaults. Premium lets authorized Owners and Admins customize email events.',
   personal: 'Workspace email rules do not override personal email preferences or record access. Enabling an event does not add reminder timings or send a message immediately.',
   recipients: 'Recipients follow each event’s rules. Visit changes skip the actor and combine accessible records into one notice. Job team chat is outside these settings.',
   readOnly: 'You can view these settings. Only authorized workspace Owners and Admins can change them.',

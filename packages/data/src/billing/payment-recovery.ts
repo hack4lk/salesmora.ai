@@ -7,7 +7,7 @@ import {
   type PaymentRecoveryResult,
 } from '@salesmora/contracts';
 import {lockWorkspaceBilling,ownerBilling} from './checkout';
-import {stripeSandbox,stripePlanPrice,type Stripe} from './stripe';
+import {paidPlanForStripePrice,stripeSandbox,type Stripe} from './stripe';
 import {reconcileWorkspaceSubscription} from './events';
 import {initialRecoveryGraceUntil,maximumRecoveryGraceUntil,nextRecoveryGraceUntil} from './recovery-grace';
 const id=(value:string|{id:string}|null|undefined)=>typeof value==='string'?value:value?.id??null;
@@ -43,7 +43,7 @@ async function mapping(
   if(!row?.customerId||!row.subscriptionId)throw Error('Missing subscription');
   const customer=await stripe.customers.retrieve(row.customerId);
   const sub=await stripe.subscriptions.retrieve(row.subscriptionId);
-  if(customer.deleted||customer.livemode||customer.metadata.workspaceId!==workspaceId||sub.livemode||id(sub.customer)!==customer.id||sub.metadata.workspaceId!==workspaceId||!['active','past_due','unpaid'].includes(sub.status)||sub.pending_update||sub.items.data.length!==1||!['standard','premium'].some(plan=>stripePlanPrice(plan as 'standard'|'premium')===sub.items.data[0].price.id))throw Error('Billing scope changed');
+  if(customer.deleted||customer.livemode||customer.metadata.workspaceId!==workspaceId||sub.livemode||id(sub.customer)!==customer.id||sub.metadata.workspaceId!==workspaceId||!['active','past_due','unpaid'].includes(sub.status)||sub.pending_update||sub.items.data.length!==1||!paidPlanForStripePrice(sub.items.data[0].price.id))throw Error('Billing scope changed');
   if(await trx('billingPlanChanges').where({workspaceId}).whereIn('state',['applying','payment']).first())throw Error('Resolve plan payment first');
   const target=invoiceId??id(sub.latest_invoice);if(!target)throw Error('No renewal invoice');
   const invoice=await stripe.invoices.retrieve(target);

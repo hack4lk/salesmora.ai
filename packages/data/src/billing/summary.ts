@@ -7,6 +7,7 @@ import { workspaceBillingSnapshotSchema } from '@salesmora/contracts';
 import { effectiveWorkspacePlan, workspaceUsagePeriod } from '@salesmora/domain';
 import { AuthorizationAccessError, withWorkspaceAuthorization } from '../authorization/store';
 import { workspaceAIAllowance } from '../ai-usage';
+import { readStorageUsage } from '../files/store';
 import { sandboxBillingEnabled, stripeSandbox, type Stripe } from './stripe';
 
 const id = (value: string | {id:string} | null | undefined) => typeof value === 'string' ? value : value?.id;
@@ -27,6 +28,7 @@ export async function readWorkspaceBilling(db:Knex,userId:string,workspaceId:str
     const seats = await workspaceSeatUsage(trx,workspaceId,now);
     const leads = await trx('workspaceLeadAdmissions').where({workspaceId}).where('createdAt','>=',period.start).where('createdAt','<',period.end).count('* as count').first();
     const ai = await workspaceAIAllowance(trx,workspaceId,now);
+    const storage = await readStorageUsage(trx, workspaceId);
     const change = await trx('billingPlanChanges').where({workspaceId}).whereIn('state',['applying','payment','scheduled']).orderBy('createdAt','desc').first();
     let activeChange = change && (change.state!=='scheduled' || (change.basis?.end && change.basis.end*1000>now.getTime())) ? change : null;
     let providerAvailable = true;
@@ -63,7 +65,7 @@ export async function readWorkspaceBilling(db:Knex,userId:string,workspaceId:str
         providerAvailable = false; payment = null; billingEmail = null; invoices = []; hasMoreInvoices = false;
       }
     }
-    const snapshot = workspaceBillingSnapshotSchema.parse({change:activeChange?{id:activeChange.id,plan:activeChange.targetPlan,kind:activeChange.kind,amountDue:activeChange.amountDue,currency:'usd',effectiveAt:new Date((['downgrade','free'].includes(activeChange.kind)?activeChange.basis.end:activeChange.prorationAt)*1000).toISOString(),expiresAt:new Date(new Date(activeChange.createdAt).getTime()+600000).toISOString(),status:activeChange.state}:null,override,plan,status:row.status,cancelAtPeriodEnd:row.cancelAtPeriodEnd,paidThrough:row.paidThrough?.toISOString()??null,recoveryUntil:row.recoveryUntil?.toISOString()??null,transitionUntil:row.transitionUntil?.toISOString()??null,resetAt:period.end.toISOString(),usage:{teammates:seats,newLeads:Number(leads?.count??0),aiTokens:ai.usedTokens.toString(),monthlyAITokens:ai.monthlyTokens},payment,billingEmail,providerAvailable,invoices,hasMoreInvoices});
+    const snapshot = workspaceBillingSnapshotSchema.parse({change:activeChange?{id:activeChange.id,plan:activeChange.targetPlan,kind:activeChange.kind,amountDue:activeChange.amountDue,currency:'usd',effectiveAt:new Date((['downgrade','free'].includes(activeChange.kind)?activeChange.basis.end:activeChange.prorationAt)*1000).toISOString(),expiresAt:new Date(new Date(activeChange.createdAt).getTime()+600000).toISOString(),status:activeChange.state}:null,override,plan,status:row.status,cancelAtPeriodEnd:row.cancelAtPeriodEnd,paidThrough:row.paidThrough?.toISOString()??null,recoveryUntil:row.recoveryUntil?.toISOString()??null,transitionUntil:row.transitionUntil?.toISOString()??null,resetAt:period.end.toISOString(),usage:{teammates:seats,newLeads:Number(leads?.count??0),aiTokens:ai.usedTokens.toString(),monthlyAITokens:ai.monthlyTokens,storage:{usedBytes:storage.usedBytes,limitBytes:storage.quotaBytes}},payment,billingEmail,providerAvailable,invoices,hasMoreInvoices});
     return {context,snapshot};
   });
 }

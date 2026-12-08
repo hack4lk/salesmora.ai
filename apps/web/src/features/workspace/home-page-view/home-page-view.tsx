@@ -34,11 +34,12 @@ export interface HomePageViewProps {
   activity?: HomeActivityWidgetProps;
   pipeline?: HomePipelineState;
   onboarding?: Omit<HomeOverviewProps, 'userName' | 'workspaceName' | 'role' | 'headingLevel' | 'showHeader'>;
+  verificationNotice?: ReactNode;
   notices?: ReactNode;
 }
 
 /** Presentation only: omit unreadable sections and supply independently authorized data and actions. */
-export function HomePageView({ shell, today, timezone, actions, metrics, attention, intake, schedule, jobs, workload, activity, pipeline, onboarding, notices }: HomePageViewProps) {
+export function HomePageView({ shell, today, timezone, actions, metrics, attention, intake, schedule, jobs, workload, activity, pipeline, onboarding, verificationNotice, notices }: HomePageViewProps) {
   const field = shell.user.role === 'field';
   const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'UTC' }).format(new Date(`${today}T12:00:00Z`));
   const sections = {
@@ -68,7 +69,12 @@ export function HomePageView({ shell, today, timezone, actions, metrics, attenti
     </header>
   }>
     <div className="grid min-w-0 gap-6">
-      {onboarding && <HomeOverview {...onboarding} showHeader={false} headingLevel={1} userName={shell.user.name} workspaceName={shell.workspaceName} role={shell.user.role} />}
+      {(onboarding || verificationNotice) && (
+        <div className={`grid min-w-0 items-start gap-6 ${onboarding && verificationNotice ? 'min-[1024px]:grid-cols-2 min-[1024px]:items-stretch' : ''}`}>
+          {onboarding && <HomeOverview {...onboarding} alignDesktopAction showHeader={false} headingLevel={1} userName={shell.user.name} workspaceName={shell.workspaceName} role={shell.user.role} />}
+          {verificationNotice}
+        </div>
+      )}
       {notices}
       <HomeSummaryMetrics metrics={metrics} />
       <div className="flex min-w-0 flex-col gap-6 lg:flex-row">

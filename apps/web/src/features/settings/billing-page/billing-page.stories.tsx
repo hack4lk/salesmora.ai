@@ -58,7 +58,7 @@ export const FieldDenied: Story = { args: { viewerRole: 'field' }, play: async (
 
 const liveSnapshot = {
   plan:'premium',status:'active',cancelAtPeriodEnd:false,paidThrough:'2026-11-13T00:00:00.000Z',recoveryUntil:null,transitionUntil:null,resetAt:'2026-11-01T00:00:00.000Z',
-  usage:{teammates:7,newLeads:1320,aiTokens:'2500000',monthlyAITokens:20000000},
+  usage:{teammates:7,newLeads:1320,aiTokens:'2500000',monthlyAITokens:20000000,storage:{usedBytes:2_000_000_000,limitBytes:25_000_000_000}},
   payment:{brand:'visa',last4:'4242',expMonth:8,expYear:2028},billingEmail:'billing@example.com',providerAvailable:true,
   invoices:[{id:'in_fixture',number:'SM-001',createdAt:'2026-10-13T00:00:00.000Z',currency:'usd',total:4900,amountPaid:4900,amountDue:0,status:'paid',lines:[{description:'Premium monthly subscription',amount:4900}]}],hasMoreInvoices:false,
 } as const;
@@ -68,6 +68,8 @@ export const ConnectedPreview: Story = {args:{snapshot:{...liveSnapshot,invoices
   await expect(c.queryByRole('link', {name:'Back to Settings'})).not.toBeInTheDocument();
   await expect(c.queryByText(copy.workspace)).not.toBeInTheDocument();
   await expect(c.getByText('Premium',{exact:true})).toBeVisible();
+  await expect(c.getByText('2 GB of 25 GB')).toBeVisible();
+  await expect(c.getByRole('progressbar',{name:copy.storage})).toHaveValue(8);
   await expect(c.getByRole('button',{name:copy.change})).toBeVisible();
   await expect(c.getByRole('button',{name:copy.cancel})).toBeEnabled();
   await userEvent.click(c.getByRole('button',{name:`${copy.view} · ${copy.invoiceRows[0].date}`}));
@@ -78,21 +80,21 @@ export const ConnectedPreview: Story = {args:{snapshot:{...liveSnapshot,invoices
 }};
 const complimentarySnapshot = {
   ...liveSnapshot,plan:'free' as const,status:'free',paidThrough:null,payment:null,billingEmail:null,invoices:[],
-  usage:{teammates:7,newLeads:1320,aiTokens:'2500000',monthlyAITokens:20000000},
+  usage:{teammates:7,newLeads:1320,aiTokens:'2500000',monthlyAITokens:20000000,storage:{usedBytes:2_000_000_000,limitBytes:25_000_000_000}},
   override:{plan:'premium' as const,endsAt:'2026-12-31T00:00:00.000Z'},
 };
 export const ComplimentaryPlan: Story = {args:{snapshot:complimentarySnapshot},play:async({canvasElement})=>{
   const c=within(canvasElement);
   await expect(c.getByText('Premium',{exact:true})).toBeVisible();
   await expect(c.getByText(copy.complimentary,{exact:true})).toBeVisible();
-  await expect(c.getByText(copy.overrideNote('December 31, 2026','Free'))).toBeVisible();
+  await expect(c.getByText(copy.overrideNote('December 31, 2026','No subscription'))).toBeVisible();
   await expect(c.getByText('$0.00')).toBeVisible();
   await expect(c.getByText('7 of 20')).toBeVisible();
   await expect(c.getByText('1,320 of 5,000')).toBeVisible();
   await expect(c.getByText(copy.noSavedCard)).toBeVisible();
   await expect(c.queryByRole('button',{name:copy.cancel})).not.toBeInTheDocument();
 }};
-export const ComplimentaryAbovePaidPlan: Story = {args:{snapshot:{...liveSnapshot,plan:'standard',invoices:[],usage:{teammates:7,newLeads:1320,aiTokens:'2500000',monthlyAITokens:20000000},override:{plan:'premium',endsAt:'2026-12-31T00:00:00.000Z'}}},play:async({canvasElement})=>{
+export const ComplimentaryAbovePaidPlan: Story = {args:{snapshot:{...liveSnapshot,plan:'standard',invoices:[],usage:{...liveSnapshot.usage},override:{plan:'premium',endsAt:'2026-12-31T00:00:00.000Z'}}},play:async({canvasElement})=>{
   const c=within(canvasElement);
   await expect(c.getByText('Premium',{exact:true})).toBeVisible();
   await expect(c.getByText(copy.overrideNote('December 31, 2026','Standard'))).toBeVisible();
@@ -101,6 +103,17 @@ export const ComplimentaryAbovePaidPlan: Story = {args:{snapshot:{...liveSnapsho
   await expect(c.getByRole('button',{name:copy.cancel})).toBeEnabled();
 }};
 export const ProviderUnavailable: Story = {args:{snapshot:{...liveSnapshot,payment:null,billingEmail:null,providerAvailable:false,invoices:[]}}};
+export const StorageAboveQuota: Story = {args:{snapshot:{...liveSnapshot,invoices:[],usage:{...liveSnapshot.usage,storage:{usedBytes:26_000_000_000,limitBytes:25_000_000_000}}}},play:async({canvasElement})=>{
+  const c=within(canvasElement);
+  await expect(c.getByText('26 GB of 25 GB')).toBeVisible();
+  await expect(c.getByRole('progressbar',{name:copy.storage})).toHaveValue(100);
+  await expect(c.getByText(copy.storageFull)).toBeVisible();
+}};
+export const StorageNearQuota: Story = {args:{snapshot:{...liveSnapshot,invoices:[],usage:{...liveSnapshot.usage,storage:{usedBytes:20_000_000_000,limitBytes:25_000_000_000}}}},play:async({canvasElement})=>{
+  const c=within(canvasElement);
+  await expect(c.getByRole('progressbar',{name:copy.storage})).toHaveValue(80);
+  await expect(c.getByText(copy.storageNear)).toBeVisible();
+}};
 
 export const CancelSubscription: Story = {play:async({canvasElement,args})=>{
  const c=within(canvasElement);const trigger=c.getByRole('button',{name:copy.cancel});await userEvent.click(trigger);
