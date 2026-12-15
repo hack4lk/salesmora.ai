@@ -22,9 +22,12 @@ const target = new URL(process.env.TEST_DATABASE_URL ?? '');
 if (!['localhost', '127.0.0.1'].includes(target.hostname) || target.port !== '55432' || target.pathname !== '/salesmora_test') {
   throw new Error('The Square rehearsal requires the local test database host.');
 }
+const production = process.argv.includes('--production');
 Object.assign(process.env, {
   SQUARE_ENABLED: 'true', SQUARE_CHECKOUT_ENABLED: 'true', SQUARE_ESTIMATE_DEPOSIT_ENABLED: 'true', BETTER_AUTH_URL: 'https://fixture.example.test',
+  SQUARE_ENVIRONMENT: production ? 'production' : 'sandbox',
   SQUARE_SANDBOX_APPLICATION_ID: 'sandbox-sq0idb-fixture', SQUARE_SANDBOX_APPLICATION_SECRET: 'fixture-secret',
+  SQUARE_PRODUCTION_APPLICATION_ID: 'sq0idp-fixture', SQUARE_PRODUCTION_APPLICATION_SECRET: 'fixture-secret',
   SQUARE_ENCRYPTION_KEY: Buffer.alloc(32, 4).toString('base64'),
 });
 const config = squareConfig(process.env)!;
@@ -44,13 +47,13 @@ const worker = asRole('salesmora_worker', process.env.DB_WORKER_PASSWORD);
 const workspaceId = randomUUID(), userId = randomUUID(), customerId = randomUUID(), revision = randomUUID();
 const identity = { workspaceId, userId }, permissions = [...permissionIds];
 const merchantId = 'fixture-merchant', locationId = 'fixture-location';
-const paymentUrl = 'https://squareupsandbox.com/pay-invoice/fixture';
+const paymentUrl = production ? 'https://squareup.com/pay-invoice/fixture' : 'https://squareupsandbox.com/pay-invoice/fixture';
 const calls: { path: string; key?: string }[] = [];
 let lostPublishResponse = false;
 let expectedCharge = 12345;
 const request: typeof fetch = async (url, options) => {
   const { origin, pathname } = new URL(String(url));
-  assert.equal(origin, 'https://connect.squareupsandbox.com');
+  assert.equal(origin, production ? 'https://connect.squareup.com' : 'https://connect.squareupsandbox.com');
   const body = options?.body ? JSON.parse(String(options.body)) : {};
   calls.push({ path: pathname, key: body.idempotency_key });
   const location = { id: locationId, merchant_id: merchantId, status: 'ACTIVE', currency: 'USD', capabilities: ['CREDIT_CARD_PROCESSING'] };
@@ -185,7 +188,7 @@ try {
     outcome: 'accepted', expectedVersion: shared.version, snapshotHash: decision.snapshotHash,
     expectedDecisionId: null, decisionDate: decision.today, channel: 'phone', note: '', submissionId: randomUUID() });
   await assert.rejects(readInvoiceConversionReview(web, identity, permissions, { workspaceId, estimateId: estimate.id }),
-    /Square deposit awaiting reconciliation/);
+    /Square deposit checkout is queued or publication has started/);
 
   await db('workspaces').where({ id: workspaceId })
     .update({ planOverride: null, planOverrideEndsAt: null, planOverrideReason: null, planOverrideId: null });

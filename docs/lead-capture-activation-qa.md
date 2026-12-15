@@ -1,5 +1,26 @@
 # Website activation implementation — local checkpoint
 
+**December 15, 2026 policy update:** The user approved using the
+existing forms globally without new UI or feature flags. An unset or empty
+`CAPTURE_PUBLICATION_WORKSPACE_IDS` now means unrestricted workspace eligibility
+only when the existing activation/submission switches and complete delivery
+configuration are valid. Explicit UUID lists retain their current restriction;
+malformed lists still fail closed. Web readiness, installation and the worker
+scheduler use the same policy. Normal authorization, plan entitlements, abuse
+controls and each source's explicit publication remain unchanged. Production
+gateway, DNS/TLS, Turnstile configuration and live acceptance are separate
+rollout steps. The reviewed policy and existing forms transport are now deployed
+globally to production; DNS/TLS, private scheduler readiness, source manifests
+and GET-only smoke checks passed. Authenticated publication, hosted and
+cross-origin iframe submission, duplicate Intake Review routing and real
+Turnstile verification/retry also passed. Six approved fictional submissions
+created one lead and five review items. The temporary source is now archived,
+public intake is unavailable for that source, and its capacity slot is free.
+See the [production record](DEV.md#configuration-and-integrations) for retained
+test evidence and pre-existing font/hydration follow-ups.
+The scoped-only
+requirements below describe the historical implementation.
+
 **November 2, 2026 update:** The verified candidate is now deployed to staging web and worker with publication, submissions and scheduling disabled. See the [deployment and runtime verification](lead-capture-activation-staging-20261102.md). The local results below remain the implementation evidence; the scoped pilot is still pending.
 
 Status: **implemented and verified locally; ready for implementation review**. This implements the approved [activation design](lead-capture-activation-plan.md). No hosted flag, credential, deployment, source or receipt was changed by this implementation checkpoint.

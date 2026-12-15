@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import MuiTextField from '@mui/material/TextField';
 import { fieldClasses, FormFeedback, SubmitButton } from '@salesmora/ui';
+import { useFormReady } from '../../auth/use-form-ready';
 import { visitorCaptureFormData as copy } from './visitor-capture-form.data';
 import { isVisitorDefinitionValid, normalizeVisitorCapture, safePrivacyHref, validateVisitorCapture, visitorAnswer, visitorFieldLimit,
   type VisitorCaptureDefinition, type VisitorCaptureErrors, type VisitorCaptureSubmission, type VisitorCaptureValues } from './visitor-capture-form.validation';
@@ -37,6 +38,7 @@ export function VisitorCaptureForm(props: VisitorCaptureFormProps) {
   return <VisitorCaptureFormSession key={`${props.definition.id}:${props.definition.version}`} {...props} />;
 }
 function VisitorCaptureFormSession({ definition, value, availability, pending = false, compact = false, submissionAvailable = true, interactionLocked = false, protection, challengeContent, onRetryChallenge, onChange, onSubmit }: VisitorCaptureFormProps) {
+  const ready = useFormReady();
   const id = useId();
   const [submitting, setSubmitting] = useState(false);
   const [received, setReceived] = useState(false);
@@ -71,12 +73,12 @@ function VisitorCaptureFormSession({ definition, value, availability, pending = 
     (form.current?.querySelector<HTMLElement>('[aria-invalid="true"]') ?? feedback.current)?.focus();
   }, [errors, failure]);
   const change = (answers: VisitorCaptureValues['answers']) => {
-    if (busy || uncertain || unavailable || received || !submissionAvailable || interactionLocked) return;
+    if (!ready || busy || uncertain || unavailable || received || !submissionAvailable || interactionLocked) return;
     onChange({ ...value, answers });
   };
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (busy || inFlight.current || unavailable || received || challengeBlocked || rateBlocked || !submissionAvailable || interactionLocked) return;
+    if (!ready || busy || inFlight.current || unavailable || received || challengeBlocked || rateBlocked || !submissionAvailable || interactionLocked) return;
     const nextErrors: VisitorCaptureErrors = uncertain ? { fields: {} } : validateVisitorCapture(definition, value);
     focusError.current = true; setErrors(nextErrors); setFailure('');
     if (Object.keys(nextErrors.fields).length || nextErrors.consent) return;
@@ -108,9 +110,10 @@ function VisitorCaptureFormSession({ definition, value, availability, pending = 
     : unavailable ? <div className="grid gap-3"><h2 className="m-0 text-xl font-semibold">{copy.unavailableTitle}</h2><p role="status" className="m-0 leading-6 text-muted wrap-anywhere">{definition.unavailableMessage?.trim() || copy.unavailable}</p>
       {definition.showBusinessEmail !== false && definition.businessEmail && <p className="m-0 text-sm wrap-anywhere">{definition.businessEmail}</p>}{definition.showBusinessPhone !== false && definition.businessPhone && <p className="m-0 text-sm wrap-anywhere">{definition.businessPhone}</p>}
     </div> : <form ref={form} noValidate aria-labelledby={`${id}-title`} aria-busy={busy} onSubmit={event => { void submit(event); }} className="grid min-w-0 gap-5">
+      {!ready && <><p role="status" className="m-0 text-sm leading-6 text-muted">{copy.initializing}</p><noscript><p className="m-0 text-sm leading-6 text-muted">{copy.javascriptRequired}</p></noscript></>}
       {definition.contactRequired && <p className="m-0 text-sm leading-6 text-muted">{copy.contactHint}</p>}
       {!submissionAvailable && <div className="grid gap-2 rounded-xl bg-canvas p-4"><p role="status" className="m-0 text-sm leading-6 text-muted">{copy.deliveryUnavailable}</p>{definition.showBusinessEmail && definition.businessEmail && <p className="m-0 text-sm wrap-anywhere">{definition.businessEmail}</p>}{definition.showBusinessPhone && definition.businessPhone && <p className="m-0 text-sm wrap-anywhere">{definition.businessPhone}</p>}</div>}
-      <fieldset disabled={busy || uncertain || !submissionAvailable || interactionLocked} className="m-0 grid min-w-0 gap-5 border-0 p-0">
+      <fieldset disabled={!ready || busy || uncertain || !submissionAvailable || interactionLocked} className="m-0 grid min-w-0 gap-5 border-0 p-0">
         {definition.fields.map(field => {
           const answer = visitorAnswer(value, field.id), text = typeof answer === 'string' ? answer : '';
           const label = field.required ? field.label : copy.optional(field.label);
@@ -125,7 +128,7 @@ function VisitorCaptureFormSession({ definition, value, availability, pending = 
             autoComplete={field.key === 'name' ? 'name' : field.key === 'email' ? 'email' : field.key === 'phone' ? 'tel' : field.key === 'postalCode' ? 'postal-code' : field.key === 'address' ? 'street-address' : 'off'}
             type={field.type === 'email' ? 'email' : field.type === 'phone' ? 'tel' : field.type === 'date' ? 'date' : 'text'}
             multiline={field.type === 'long_text'} minRows={field.type === 'long_text' ? 4 : undefined} select={field.type === 'dropdown'}
-            error={!!error} helperText={error} disabled={busy}
+            error={!!error} helperText={error} disabled={!ready || busy}
             slotProps={{ inputLabel: field.type === 'date' || field.type === 'dropdown' ? { shrink: true } : undefined,
               input: { className: 'has-focus-visible:focus-ring' },
               select: field.type === 'dropdown' ? { native: true } : undefined,
@@ -150,7 +153,7 @@ function VisitorCaptureFormSession({ definition, value, availability, pending = 
         {(challenge.status === 'expired' || challenge.status === 'error') && <button type="button" disabled={busy || !onRetryChallenge} onClick={() => { if (!busy) onRetryChallenge?.(); }} className="min-h-11 justify-self-start rounded-xl border border-line bg-paper px-4 py-2 text-sm font-semibold text-primary focus-visible:focus-ring disabled:opacity-50">{copy.retryChallenge}</button>}
       </section>}
       {rateDeadline !== null && <p role="status" className="m-0 rounded-xl bg-canvas p-4 text-sm leading-6 text-muted">{rateBlocked ? copy.rateLimited : copy.rateReady}</p>}
-      <SubmitButton label={uncertain ? copy.retryRequest : definition.submitLabel || copy.submit} pendingLabel={copy.pending} pending={busy} disabled={challengeBlocked || rateBlocked || !submissionAvailable || interactionLocked} />
+      <SubmitButton label={uncertain ? copy.retryRequest : definition.submitLabel || copy.submit} pendingLabel={copy.pending} pending={busy} disabled={!ready || challengeBlocked || rateBlocked || !submissionAvailable || interactionLocked} />
     </form>}
   </section>;
 }

@@ -13,6 +13,14 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const Standard: Story = { args: { initialPlan: 'standard' } };
 export const Premium: Story = { args: { initialPlan: 'premium' } };
+export const Production: Story = {
+  args: { notice: legal.liveNotice },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(legal.liveNotice)).toBeVisible();
+    await expect(canvas.queryByText(/Test payments only/)).not.toBeInTheDocument();
+  },
+};
 export const CurrentArchivedDocuments: Story = {
   args: { initialStage: 'account', documents: { termsDocumentId: '00000000-0000-4000-8000-000000000001', privacyDocumentId: '00000000-0000-4000-8000-000000000002' } },
   play: async ({ canvasElement, args }) => {

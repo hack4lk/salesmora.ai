@@ -1,6 +1,6 @@
 import { getWorkspacePlan } from '@salesmora/domain';
 import { workspacePlanIdSchema } from '@salesmora/contracts';
-import { sandboxBillingEnabled, billingOnboarding } from '@salesmora/data';
+import { workspaceBillingEnabled, billingOnboarding } from '@salesmora/data';
 import { database } from '../../../server/workspaces/store';
 import { invitationReturnPath } from '../../../server/invitations/context';
 import { redirect } from 'next/navigation';
@@ -24,7 +24,7 @@ export default async function SetupPage() {
   const invitationPath = await invitationReturnPath();
   if (invitationPath) redirect(invitationPath);
   const workspace = await findWorkspace(session.user.id);
-  const billingEnabled = sandboxBillingEnabled();
+  const billingEnabled = workspaceBillingEnabled();
   if (workspace) {
     if (billingEnabled && workspace.ownerId === session.user.id) {
       const billing = await billingOnboarding(database(),session.user.id,workspace.id);

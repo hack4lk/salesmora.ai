@@ -9,9 +9,19 @@ export class CaptureGmailProviderError extends Error {
 }
 export type CaptureGmailConfiguration = {
   clientId: string; clientSecret: string; redirectUri: string; origin: string;
-  environment: 'local' | 'staging' | 'production'; workspaces: string[];
+  environment: 'local' | 'staging' | 'production'; workspaces: string[] | null;
   cipher: ReturnType<typeof createCaptureGmailCipher>;
 };
+export function captureGmailGlobalScope(env: Record<string, string | undefined>) {
+  const scope = env.CAPTURE_GMAIL_SCOPE ?? 'scoped';
+  if (!['scoped', 'global'].includes(scope) || (scope === 'global' &&
+    (env.CAPTURE_GMAIL_WORKSPACE_IDS?.trim() || env.CAPTURE_GMAIL_DELIVERY_SOURCES?.trim())))
+    throw new CaptureGmailProviderError('configuration');
+  return scope === 'global';
+}
+export function captureGmailWorkspaceAllowed(config: CaptureGmailConfiguration, workspaceId: string) {
+  return captureIdSchema.safeParse(workspaceId).success && (config.workspaces === null || config.workspaces.includes(workspaceId));
+}
 export function captureGmailConfiguration(env: Record<string, string | undefined>): CaptureGmailConfiguration | null {
   if (env.CAPTURE_GMAIL_CONNECTIONS_ENABLED !== 'true') return null;
   try {
@@ -24,8 +34,8 @@ export function captureGmailConfiguration(env: Record<string, string | undefined
     if (redirect.origin !== origin.origin || redirect.pathname !== '/api/lead-capture/gmail/oauth/callback' || redirect.username || redirect.password || redirect.search || redirect.hash) throw Error();
     const clientId = env.CAPTURE_GMAIL_CLIENT_ID ?? '', clientSecret = env.CAPTURE_GMAIL_CLIENT_SECRET ?? '';
     if (!/^[a-zA-Z0-9._-]+\.apps\.googleusercontent\.com$/.test(clientId) || !clientSecret.trim() || clientSecret.length > 4096) throw Error();
-    const workspaces = [...new Set((env.CAPTURE_GMAIL_WORKSPACE_IDS ?? '').split(',').map(id => id.trim()).filter(Boolean))];
-    if (!workspaces.length || workspaces.length > 100 || workspaces.some(id => !captureIdSchema.safeParse(id).success)) throw Error();
+    const workspaces = captureGmailGlobalScope(env) ? null : [...new Set((env.CAPTURE_GMAIL_WORKSPACE_IDS ?? '').split(',').map(id => id.trim()).filter(Boolean))];
+    if (workspaces && (!workspaces.length || workspaces.length > 100 || workspaces.some(id => !captureIdSchema.safeParse(id).success))) throw Error();
     return { clientId, clientSecret, redirectUri: redirect.href, origin: origin.origin, environment: environment as CaptureGmailConfiguration['environment'], workspaces, cipher: createCaptureGmailCipher(env) };
   } catch { throw new CaptureGmailProviderError('configuration'); }
 }

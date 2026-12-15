@@ -4,7 +4,7 @@ import { safelyDeliverOwnerInvitations } from '../invitations/store';
 import { betterAuth } from 'better-auth';
 import { APIError, createAuthMiddleware, getSessionFromCtx } from 'better-auth/api';
 import { nextCookies } from 'better-auth/next-js';
-import { sandboxBillingEnabled } from '@salesmora/data';
+import { workspaceBillingEnabled } from '@salesmora/data';
 import { createAuthPool } from '@salesmora/data';
 import {
   adminEmailVerificationSignatureHeaders,
@@ -146,7 +146,7 @@ export const auth = betterAuth({
       const result = registrationSchema.safeParse(ctx.body);
       if (!result.success) throw new APIError('BAD_REQUEST', { message: 'Check your registration details and accept the terms.' });
       const { name, email, password, plan: requestedPlan, documents } = result.data;
-      const billingEnabled = sandboxBillingEnabled();
+      const billingEnabled = workspaceBillingEnabled();
       if (requestedPlan && requestedPlan !== 'free' && !billingEnabled) throw new APIError('BAD_REQUEST', { message: 'Paid registration is unavailable.' });
       const paidPlan = requestedPlan && requestedPlan !== 'free' ? requestedPlan : 'starter';
       const plan = billingEnabled ? paidPlan : 'free';

@@ -7,14 +7,14 @@ import {
 
 const nonnegative = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
 const isoDate = z.iso.datetime();
-const stripeTestCustomerUrl = z.url().max(256).regex(
-  /^https:\/\/dashboard\.stripe\.com\/test\/customers\/cus_[A-Za-z0-9_]+$/,
+const stripeCustomerUrl = z.url().max(256).regex(
+  /^https:\/\/dashboard\.stripe\.com\/(?:test\/)?customers\/cus_[A-Za-z0-9_]+$/,
 );
-const stripeTestSubscriptionUrl = z.url().max(256).regex(
-  /^https:\/\/dashboard\.stripe\.com\/test\/subscriptions\/sub_[A-Za-z0-9_]+$/,
+const stripeSubscriptionUrl = z.url().max(256).regex(
+  /^https:\/\/dashboard\.stripe\.com\/(?:test\/)?subscriptions\/sub_[A-Za-z0-9_]+$/,
 );
-const stripeTestInvoiceUrl = z.url().max(256).regex(
-  /^https:\/\/dashboard\.stripe\.com\/test\/invoices\/in_[A-Za-z0-9_]+$/,
+const stripeInvoiceUrl = z.url().max(256).regex(
+  /^https:\/\/dashboard\.stripe\.com\/(?:test\/)?invoices\/in_[A-Za-z0-9_]+$/,
 );
 
 export const adminWorkspaceBillingRequestSchema = z.object({
@@ -88,12 +88,12 @@ const adminWorkspaceBillingLinksUnavailableSchema = z.object({
 const adminWorkspaceBillingLinksAvailableSchema = z.object({
   workspaceId: z.uuid(),
   providerStatus: z.literal('available'),
-  customerUrl: stripeTestCustomerUrl,
-  subscriptionUrl: stripeTestSubscriptionUrl.nullable(),
+  customerUrl: stripeCustomerUrl,
+  subscriptionUrl: stripeSubscriptionUrl.nullable(),
   invoices: z.array(z.object({
     number: z.string().nullable(),
     createdAt: isoDate,
-    url: stripeTestInvoiceUrl,
+    url: stripeInvoiceUrl,
   }).strict()).max(12),
 }).strict();
 

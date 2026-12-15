@@ -337,3 +337,99 @@ redirects unauthenticated requests to Cloudflare Access, and the private
 route returns 401/no-store without credentials. Signed-in Admin actions were
 not exercised on staging. Web stayed on `5a46186d-221c-41d7-abd5-62c067ccc321`.
 Production was untouched.
+
+## Starter and Settings release — December 8, 2026
+
+Merged main `907baecf` was deployed to staging web
+`02af81cf-afd1-4817-9cfc-0ce00e233bd6`, worker
+`7c1cda8a-9f1b-4ecc-93cb-4ef9f8436fae`, and Admin
+`418d49a4-b48a-42cc-9f50-042eb9f900d4`. All three reached SUCCESS.
+The deployment targeted staging only.
+
+The pre-release backup is retained on the staging PostgreSQL volume at
+`/var/lib/postgresql/data/release-backups/before-starter-20261208-184746.dump`.
+The restore and Starter migration were rehearsed before the migration ran
+on staging. The staging ledger now has 53 migrations. The rehearsal
+database was removed.
+
+A $4.99 embedded Stripe sandbox payment activated Starter on staging.
+The browser check verified the registration handoff, the archived legal
+links, and Settings layout at 1440, 1024, and 390 pixels. All 18 published
+onboarding screenshots matched the supplied originals byte for byte. The
+acceptance gate is enabled and both legal jobs run in retention mode.
+
+The sandbox account lost access immediately after requesting deletion.
+Its processed billing webhook rows blocked the background purge through the
+subscription foreign key. Detaching the four fixture references preserved
+the webhook records and let the worker finish deleting the synthetic
+workspace and account.
+
+### Account deletion and billing webhooks — December 8, 2026
+
+Staging web deployment `5a99a1a4-2b4f-4be3-b7b5-b098384a8d5d` applied
+migration `202612080002_billing_webhook_retention.ts`. Purging a
+subscription now clears its workspace reference from each webhook record
+while preserving the event ID and processing state.
+
+The pre-migration backup remains on the staging PostgreSQL volume at
+`/var/lib/postgresql/data/release-backups/before-webhook-purge-20261208-194138.dump`.
+The restore and migration were rehearsed before staging deployment. The live
+staging worker purged a synthetic account and workspace on its first attempt,
+retaining both processed and pending webhook records. The synthetic receipts
+and restore database were removed after verification. Staging web health and
+the legal gate passed their checks. The deployment targeted staging only.
+
+### Square link-only staging deployment — December 13, 2026
+
+The current uncommitted worktree, including the Stripe billing changes, was
+uploaded to staging web `07671b5e-7a8a-4949-9871-dd9f91c86e8c` and worker
+`b45ba1b6-2dde-49f7-a155-46013a393ca5`. Both succeeded; web reported
+`Migrations complete (deployment)` and its health endpoint returned 200. The
+worker reported ready in retention mode. The user accepted deploying without
+a new staging backup; no off-volume staging backup was verified.
+
+The existing Square Sandbox callback matched the staging origin and the
+existing connection test passed after deployment. An existing issued test
+invoice displayed its Square Sandbox link, which opened the previously paid
+Sandbox invoice for the same amount. No new test invoice, link, or payment
+was created, so fresh link creation after this deployment remains untested.
+Production was not changed.
+
+The user subsequently approved a fresh Sandbox link test. Staging invoice
+`INV-0002` (`d741eebb-aa17-43a3-a229-204bcc9623bc`) was published without
+emailing for $1.00 using the existing fictional customer. The worker created
+the hosted link, the public SalesMora invoice displayed it, and Square Sandbox
+opened an unpaid invoice for $1.00 with the matching reference and December 20,
+2026 due date. No payment was submitted. This verifies fresh invoice-link
+creation, not production payments or estimate-deposit link creation.
+
+### Production sharing gates regression check — December 13, 2026
+
+Web `9666b1f7-48b0-440d-8a3b-f2587e7b4c81` and worker
+`4d1caf53-0788-4f9d-a67c-24c7d8f74537` deployed successfully with the
+production-capable invoice and estimate sharing gates. No environment settings
+were changed. Web completed its migration check; the worker reported ready in
+retention mode. Health and login returned HTTP 200. Invoice and estimate public
+APIs returned HTTP 404 for nonexistent tokens rather than rollout-unavailable
+503, with `private, no-store` cache protection.
+
+Node 22 validation passed 259 focused tests, domain/data/web/worker typechecks,
+targeted lint, and web/worker builds. This pass did not create an invoice,
+generate a Square link, send email, or submit a payment.
+
+### Stripe production-mode preparation — December 13, 2026
+
+The mode-aware existing billing flows deployed successfully to staging web
+`654fe3b6-b9dd-4f3e-a769-92d0f5c90864`, worker
+`0106099e-219a-4cb2-90ce-ffb86ccf5584`, and Admin
+`9afafd05-8392-41ff-8e88-325b91c5d5d2`. Admin's final mode-neutral link labels
+then deployed in `bb43f5c1-9d65-4f7b-8387-d70837cd3a79`. No environment
+variables were changed; staging continues using the existing Sandbox flag.
+
+Health/login returned 200. Billing summary and checkout returned 401 without
+a session, unsigned webhooks returned 400, the worker reported ready in
+retention mode, and private Admin health returned 401 without Access identity.
+Read-only calls from the new worker confirmed Sandbox credentials and all
+three configured monthly USD, licensed, tax-exclusive plan prices. No provider
+objects, emails or payments were created. These checks do not replace actual
+provider webhook delivery or production lifecycle acceptance.

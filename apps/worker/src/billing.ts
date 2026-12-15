@@ -1,9 +1,9 @@
-import { reconcileRenewalRecoveries, reconcileWorkspaceCards, processBillingEvents, reconcileWorkspaceSubscription, sandboxBillingEnabled, stripeSandbox, type Knex } from '@salesmora/data';
+import { reconcileRenewalRecoveries, reconcileWorkspaceCards, processBillingEvents, reconcileWorkspaceSubscription, workspaceBillingEnabled, stripeBilling, type Knex } from '@salesmora/data';
 
 /** Durable inbox survives web/worker restarts; no Stripe calls unless explicitly enabled. */
 export async function startBillingReconciliation(db: Knex) {
-  if (!sandboxBillingEnabled()) return;
-  stripeSandbox();
+  if (!workspaceBillingEnabled()) return;
+  stripeBilling();
   for (const table of ['workspaceSubscriptions','billingWebhookEvents','billingPaymentMethods','billingRenewalRecoveries']) if (!await db.schema.hasTable(table)) throw Error('Apply billing migrations before enabling billing.');
   let stopped = false;
   let running: Promise<void> | undefined;

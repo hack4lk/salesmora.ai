@@ -1034,7 +1034,10 @@ try {
       assert.equal(voidAccess, false);
     }
   }
-  assert.deepEqual(await candidate('estimates').orderBy('id'), originalEstimates);
+  assert.deepEqual(
+    await candidate('estimates').orderBy('id'),
+    originalEstimates.map(estimate => ({ ...estimate, squareDepositRevision: null })),
+  );
   assert.deepEqual(await candidate('estimate_snapshots').orderBy('id'), originalSnapshots);
   assert.deepEqual(await candidate('knex_migrations').orderBy('name').pluck('name'), migrationNames);
   assert.equal((await migrateFreshBaseline(candidate))[1].length, 0);

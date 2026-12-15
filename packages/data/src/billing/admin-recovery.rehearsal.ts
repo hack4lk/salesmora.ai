@@ -25,6 +25,10 @@ if (!databaseURL || databaseURL === process.env.DATABASE_URL || !new URL(databas
 }
 
 const db = createDatabase(databaseURL);
+const production = process.argv.includes('--production');
+process.env.STRIPE_ENVIRONMENT = production ? 'production' : 'sandbox';
+process.env.BILLING_SANDBOX_ENABLED = production ? 'false' : 'true';
+process.env.BILLING_ENABLED = production ? 'true' : 'false';
 const suffix = randomUUID();
 const userId = `admin-recovery-${suffix}`;
 const workspaceId = randomUUID();
@@ -36,7 +40,7 @@ const paymentMethodId = `pm_${randomUUID().replaceAll('-', '')}`;
 const invoiceCreatedAt = new Date(Math.floor((Date.now() - 60_000) / 1000) * 1000);
 const invoice = {
   id: invoiceId,
-  livemode: false,
+  livemode: production,
   customer: customerId,
   parent: { subscription_details: { subscription: subscriptionId } },
   billing_reason: 'subscription_cycle',
@@ -57,7 +61,7 @@ const idempotencyKeys: (string | undefined)[] = [];
 const priceId = 'price_adminrecoveryrehearsal';
 const subscription = {
   id: subscriptionId,
-  livemode: false,
+  livemode: production,
   customer: customerId,
   metadata: { workspaceId },
   status: 'past_due',
@@ -83,7 +87,7 @@ const fakeStripe = {
     retrieve: async () => ({
       id: customerId,
       deleted: false,
-      livemode: false,
+      livemode: production,
       metadata: { workspaceId },
       invoice_settings: { default_payment_method: paymentMethodId },
     }),
@@ -95,7 +99,7 @@ const fakeStripe = {
       idempotencyKeys.push(options?.idempotencyKey);
       paymentIntent = {
         id: `pi_${randomUUID().replaceAll('-', '')}`,
-        livemode: false,
+        livemode: production,
         customer: customerId,
         currency: 'usd',
         amount: invoice.amount_remaining,
@@ -109,7 +113,7 @@ const fakeStripe = {
   paymentMethods: {
     retrieve: async () => ({
       id: paymentMethodId,
-      livemode: false,
+      livemode: production,
       customer: customerId,
       type: 'card',
       card: { brand: 'visa', last4: '4242', exp_month: 8, exp_year: 2028 },
@@ -119,7 +123,7 @@ const fakeStripe = {
     list: async () => ({
       has_more: false,
       data: paymentIntent ? [{
-        livemode: false,
+        livemode: production,
         invoice: invoiceId,
         currency: 'usd',
         is_default: true,
@@ -243,7 +247,7 @@ try {
   await reconcileRenewalRecoveries(trx, fakeStripe);
   assert.deepEqual(idempotencyKeys, [`salesmora-renewal-${recoveryId}`]);
 
-  console.log('Admin billing recovery rehearsal passed: invoice-bound grace cap/reconciliation, stable Owner-consent retry key, secret-free Owner handoff, retry cancellation and preserved in-flight provider state.');
+  console.log(`${production ? 'Production-mode mocked' : 'Sandbox-mode mocked'} admin billing recovery rehearsal passed: invoice-bound grace cap/reconciliation, stable Owner-consent retry key, secret-free Owner handoff, retry cancellation and preserved in-flight provider state.`);
   if (priorPrice === undefined) delete process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID;
   else process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID = priorPrice;
 } finally {

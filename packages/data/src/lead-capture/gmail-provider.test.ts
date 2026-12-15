@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { OAuth2Client } from 'google-auth-library';
 import { captureGmailConfiguration, googleCaptureProvider, CaptureGmailProviderError } from './gmail-provider';
+import { gmailScope } from './gmail-connections';
 const workspaceId = randomUUID(), state = 'a'.repeat(43);
 const env = { NODE_ENV: 'development', BETTER_AUTH_URL: 'http://localhost:3000', CAPTURE_GMAIL_CONNECTIONS_ENABLED: 'true', CAPTURE_GMAIL_ENVIRONMENT: 'local', CAPTURE_GMAIL_WORKSPACE_IDS: workspaceId, CAPTURE_GMAIL_CLIENT_ID: 'fictional.apps.googleusercontent.com', CAPTURE_GMAIL_CLIENT_SECRET: 'fictional-secret', CAPTURE_GMAIL_REDIRECT_URI: 'http://localhost:3000/api/lead-capture/gmail/oauth/callback', CAPTURE_GMAIL_ACTIVE_KEY_ID: 'test', CAPTURE_GMAIL_CREDENTIAL_KEYS: JSON.stringify({ test: randomBytes(32).toString('base64') }) };
 afterEach(() => {
@@ -15,6 +16,22 @@ function mocks() {
   vi.spyOn(OAuth2Client.prototype, 'request').mockImplementation(async (options: { url?: string | URL }) => ({ data: String(options.url).includes('userinfo') ? { sub: 'fictional-sub', email: 'fixture@example.test', email_verified: true } : { emailAddress: 'fixture@example.test' } }) as never);
 }
 describe('Google Gmail provider boundary', () => {
+  it('requires explicit global scope and preserves scoped workspace restrictions', () => {
+    const global = captureGmailConfiguration({ ...env, CAPTURE_GMAIL_SCOPE: 'global', CAPTURE_GMAIL_WORKSPACE_IDS: '' })!;
+    expect(global.workspaces).toBeNull();
+    expect(() => gmailScope(global, randomUUID())).not.toThrow();
+    expect(() => gmailScope(global, 'invalid')).toThrow();
+    const scoped = captureGmailConfiguration(env)!;
+    expect(() => gmailScope(scoped, workspaceId)).not.toThrow();
+    expect(() => gmailScope(scoped, randomUUID())).toThrow();
+  });
+  it('fails closed for unknown scope modes or global scope mixed with pilot restrictions', () => {
+    for (const patch of [
+      { CAPTURE_GMAIL_SCOPE: 'invalid' },
+      { CAPTURE_GMAIL_SCOPE: 'global' },
+      { CAPTURE_GMAIL_SCOPE: 'global', CAPTURE_GMAIL_WORKSPACE_IDS: '', CAPTURE_GMAIL_DELIVERY_SOURCES: '*' },
+    ]) expect(() => captureGmailConfiguration({ ...env, ...patch })).toThrow(CaptureGmailProviderError);
+  });
   it('defaults off and rejects unsafe/missing configuration without exposing its values', () => {
     expect(captureGmailConfiguration({})).toBeNull();
     expect(captureGmailConfiguration(env)?.workspaces).toEqual([workspaceId]);

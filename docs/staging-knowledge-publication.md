@@ -1,10 +1,16 @@
-# Staging knowledge publication
+# Knowledge publication: staging and production
 
-`apps/worker/src/publish-staging.ts` is a dedicated operator command for the approved Railway `salesmora` / `staging` worker and private `salesmora_staging` database. It never loads `.env.local`. The original local-only seed/evaluation commands retain their guards. No public HTTP publishing endpoint, new database migration or new service is added.
+`apps/worker/src/publish-staging.ts` and `apps/worker/src/publish-production.ts` are dedicated operator commands for the approved Railway `salesmora` regular worker and the matching private database. Both use the shared `publish-knowledge.ts` workflow and never load `.env.local`. The original local-only seed/evaluation commands retain their guards. No public HTTP publishing endpoint, new database migration or new service is added.
 
 ## Preview and publish
 
-Deploy the updated worker image. In a Railway worker shell, use the existing TypeScript loader:
+Review the corpus and deploy the updated regular worker image to staging first. Open the matching Railway worker shell explicitly:
+
+```sh
+railway ssh --project e0865ab2-d136-4e6c-a1bd-e96af3e52e74 --environment staging --service worker
+```
+
+Inside the staging worker, use the existing TypeScript loader:
 
 ```sh
 cd /app/apps/worker
@@ -12,11 +18,32 @@ node --import ./node_modules/tsx/dist/loader.mjs src/publish-staging.ts
 node --import ./node_modules/tsx/dist/loader.mjs src/publish-staging.ts --publish DIGEST_FROM_PREVIEW
 ```
 
+After staging publication, repeat-run and authenticated how-to/citation acceptance pass, deploy the reviewed worker image to production:
+
+```sh
+railway ssh --project e0865ab2-d136-4e6c-a1bd-e96af3e52e74 --environment production --service worker
+```
+
+Inside the production worker:
+
+```sh
+cd /app/apps/worker
+node --import ./node_modules/tsx/dist/loader.mjs src/publish-production.ts
+node --import ./node_modules/tsx/dist/loader.mjs src/publish-production.ts --publish DIGEST_FROM_PREVIEW
+```
+
 Preview does not connect to PostgreSQL, Redis or OpenAI and needs no provider key. It returns the current corpus digest, counts, embedding space, and conservative UTF-8 token upper bound. Inspect `knowledge/operations/manifest.json` and the Markdown before publishing. The manifest includes the Integrations overview and six connector guides. The planned campaign article remains a negative retrieval control, since publication still excludes planned content from chat retrieval.
 
-Publishing requires `OPENAI_API_KEY` in the staging worker, with permission for the embedding endpoint. Set a separate staging key through Railway secrets, never source or chat. The web service separately needs a staging key that permits chat Responses and embeddings before `CHAT_ENABLED=true`. The persistent worker can remain `WORKER_TASKS=retention`; this command calls the existing ingestion service directly and exits. It does not need a queue or Redis.
+Publishing requires `OPENAI_API_KEY` in the target worker, with permission for the embedding endpoint. Configure credentials through Railway secrets, never source or chat, and keep environments separate. Production currently reuses its existing production web credential privately; staging retains its own credential. The web service separately needs a key that permits chat Responses and embeddings before `CHAT_ENABLED=true`. The persistent worker can remain `WORKER_TASKS=retention`; this command calls the existing ingestion service directly and exits. It does not need a queue or Redis.
 
-The command checks exact project/environment/service IDs, environment name, production Node mode and private database hostname/name; local, production, other services and test overrides fail closed. These are operator mistake guards, not a substitute for Railway account access controls. The reviewed digest changes with article versions or embedding space. Unknown flags, a missing/stale digest, empty/duplicate content and a total upper bound over 100,000 tokens are refused before mutation.
+Each command checks exact project/environment/service IDs, environment name, production Node mode and private database hostname/name. The shared regular worker service ID is `6a92c5f4-6cad-4a68-9059-f3dc1297c4b0`; the private host must be `postgres.railway.internal` on port 5432.
+
+| Command | Environment ID | Database |
+| --- | --- | --- |
+| `publish-staging.ts` | `41e4f7c2-f517-49ed-9c8e-6b654b926982` | `salesmora_staging` |
+| `publish-production.ts` | `abfca907-f4a9-490d-91aa-79afd1ef0e2c` | `salesmora_production` |
+
+Local, cross-environment, other-service and test-override targets fail closed. These are operator mistake guards, not a substitute for Railway account access controls. The reviewed digest changes with article versions or embedding space. Unknown flags, a missing/stale digest, empty/duplicate content, more than 30 articles and a total upper bound over 100,000 tokens are refused before mutation.
 
 ## Publication and recovery
 
@@ -35,3 +62,20 @@ The deployed preview matched the reviewed corpus. The first embedding request fa
 ## Funded staging retry — October 13, 2026
 
 After the user funded the API organization, the same reviewed digest published all eight articles and 23 vectors. A repeat invocation reported zero published and eight unchanged articles. Twelve direct role/product-status retrieval and citation checks passed, including Field restrictions, Owner-only permissions help and planned campaign exclusion. Three live semantic queries returned the expected articles. These direct help checks use synthetic default-policy contexts and are distinct from public authenticated application checks. The earlier draft was resumed safely; no manual cleanup or guard bypass was needed.
+
+## Current publication acceptance — December 15, 2026
+
+Read-only checks before this release found zero articles and vectors in both current live databases. The October record above is historical, not evidence of current database content. Chat was enabled but could not ground product guidance until this corpus was published.
+
+Reviewed corpus digest: `7498aaf895afa42e7762ae6846be9341f64be713d97d2a18b5703a359fb4d807`. It contains 16 articles, 48 chunks and a conservative token upper bound of 24,255. Fifteen articles describe implemented features; the planned campaign article is indexed only as a negative retrieval control. Stale lead-stage, navigation, capture-assistant and Square guidance was corrected before publication.
+
+| Environment | Regular worker deployment | Publication | Repeat |
+| --- | --- | --- | --- |
+| Staging | `c48ef349-d5d9-427f-abda-60ace87c0364` | 16 published, 48 vectors | 0 published, 16 unchanged |
+| Production | `56441337-ab66-464a-97f1-7a3c83dddc74` | 16 published, 48 vectors | 0 published, 16 unchanged |
+
+Both deployed source manifests matched the curated candidates. Regular workers remain in `retention` mode, with existing configuration preserved except for the deliberately added production embedding credential. Web deployments were unchanged; no Gmail worker, gateway or Admin deployment was part of publication. Worker status reported ready, registered retention/workflow maintenance and one worker on each expected queue.
+
+In each database, all current heads match reviewed article versions/status, all 48 vectors have 1536 dimensions, Owner retrieval finds Create a lead, and the planned article remains unavailable. Synthetic capability-restricted Owner contexts retain assistant access but cannot retrieve/read Create a lead or Permissions help when `leads.create` and `permissions.manage` are removed. These are direct server access-filter controls, not a real Field login. Each environment recorded 16 completed `corpus_embedding` usage calls; repeat publication added none.
+
+Authenticated Home chat in both environments answered **How do I create a lead?** with the Home/Create lead procedure, required customer name and requested service, and versioned guide citations. Both returned HTTP 200 and `turn.completed`, without failure or business-action events. A cited Create a lead route returned HTTP 200 with the actual guide content in each environment. Staging also answered a follow-up correctly: email may be blank, but an entered email must be valid, citing Lead fields and Create a lead. These checks do not certify every assistant tool or pending provider integration.

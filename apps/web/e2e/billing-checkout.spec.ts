@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
-import {expect,test} from '@playwright/test';
-import {createDatabase,workspaceAIAllowance,stripeSandbox} from '@salesmora/data';
+import {expect,test,type Page} from '@playwright/test';
+import {createDatabase,workspaceAIAllowance,stripeSandbox,processBillingEvents} from '@salesmora/data';
 
 test.skip(process.env.SALESMORA_BILLING_TEST!=='1','Explicit isolated sandbox billing suite only');
 const target=process.env.TEST_DATABASE_URL;
@@ -9,6 +9,15 @@ const db=createDatabase(target);
 const origin='http://127.0.0.1:3002',headers={Origin:origin};
 const details={name:'Sandbox Owner',email:'sandbox-owner@example.com',password:'Fictional-billing-password-42!',termsAccepted:true};
 const input={business:{businessName:'Sandbox Workspace',businessType:'plumbing'},services:{services:['drain-cleaning'],postalCode:'10013',serviceRange:'25-miles'},team:{invitations:[] as {email:string;role:string}[]}};
+async function fillEmbeddedCheckout(page:Page,stripe:ReturnType<typeof stripeSandbox>,sessionId:string){
+ await expect.poll(async()=>{for(const frame of page.frames())if(await frame.locator('#cardNumber').count())return true;return false;},{timeout:40000}).toBe(true);
+ let frame;for(const candidate of page.frames())if(await candidate.locator('#cardNumber').count()){frame=candidate;break;}if(!frame)throw Error('Embedded card frame missing');
+ await frame.locator('#cardNumber').fill('4242424242424242');await frame.locator('#cardExpiry').fill('1230');await frame.locator('#cardCvc').fill('123');await frame.locator('#billingName').fill('Billing Sandbox Owner');
+ await frame.locator('#billingCountry').selectOption('US');await frame.locator('#billingAddressLine1').fill('100 Main Street');await frame.locator('#billingLocality').fill('Baltimore');await frame.locator('#billingAdministrativeArea').selectOption('MD');await frame.locator('#billingPostalCode').fill('21201');
+ await expect.poll(async()=>{const checkout=await stripe.checkout.sessions.retrieve(sessionId);return checkout.automatic_tax.status;},{timeout:30000}).toBe('complete');
+ const opt=frame.locator('#enableStripePass');if(await opt.count()&&await opt.isChecked()){await opt.focus();await opt.press('Space');await expect(opt).not.toBeChecked();}
+ return frame;
+}
 test.beforeEach(async()=>{await db.raw('TRUNCATE users, accounts, sessions, verifications, "rateLimits" CASCADE');await db('billingWebhookEvents').delete();});
 test.afterAll(async()=>{await db.raw('TRUNCATE users, accounts, sessions, verifications, "rateLimits" CASCADE');await db('billingWebhookEvents').delete();await db.destroy();});
 
@@ -75,6 +84,8 @@ test('unverified Owner can purchase Starter and checkout retries reuse a session
   expect((await db('workspaceSubscriptions').where({workspaceId}).first())).toMatchObject({plan:'free',intendedPlan:'starter',subscriptionId:null});
  } finally {
   await stripeSandbox().checkout.sessions.expire(embedded.id);
+  const customerId=typeof embedded.customer==='string'?embedded.customer:embedded.customer?.id;
+  if(customerId)await stripeSandbox().customers.del(customerId);
  }
 });
 
@@ -113,10 +124,10 @@ test('sandbox plan changes quote exact charges, preserve consumption, schedule d
  const saved=await context.request.post('/api/workspaces',{headers,data:input});const{workspaceId}=await saved.json();
  const user=await db('users').where({email:details.email}).first();
  const stripe=stripeSandbox();let subscriptionId:string|undefined;
- const customer=await stripe.customers.create({email:details.email,metadata:{workspaceId}});
+ const customer=await stripe.customers.create({email:details.email,metadata:{workspaceId},address:{line1:'100 Main Street',city:'Baltimore',state:'MD',postal_code:'21201',country:'US'}});
  try {
   const method=await stripe.paymentMethods.create({type:'card',card:{token:'tok_visa'}});await stripe.paymentMethods.attach(method.id,{customer:customer.id});
-  const sub=await stripe.subscriptions.create({customer:customer.id,default_payment_method:method.id,items:[{price:process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID!}],metadata:{workspaceId},payment_behavior:'error_if_incomplete'});subscriptionId=sub.id;
+  const sub=await stripe.subscriptions.create({customer:customer.id,default_payment_method:method.id,items:[{price:process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID!}],metadata:{workspaceId},automatic_tax:{enabled:true},payment_behavior:'error_if_incomplete'});subscriptionId=sub.id;
   await db('workspaceSubscriptions').where({workspaceId}).update({customerId:customer.id,subscriptionId:sub.id});
   const {reconcileWorkspaceSubscription,createAIUsageRecorder}=await import('@salesmora/data');await reconcileWorkspaceSubscription(db,workspaceId);
   const finish=await createAIUsageRecorder(db,{workspaceId,userId:user.id}).start('fixture','answer',1000);await finish({outcome:'completed',tokens:{inputTokens:400,outputTokens:100,totalTokens:500,cachedInputTokens:0,reasoningTokens:0}});
@@ -129,7 +140,10 @@ test('sandbox plan changes quote exact charges, preserve consumption, schedule d
    expect((await viewer.request.post(origin+'/api/billing/plan',{headers,data:{workspaceId,action:'preview',plan:'premium'}})).status()).toBe(403);
   }finally{await viewer.close();}
   const oldPreview=await call({workspaceId,action:'preview',plan:'premium'});expect(oldPreview.status()).toBe(200);const oldQuote=await oldPreview.json();await db('billingPlanChanges').where({id:oldQuote.id}).update({createdAt:new Date(Date.now()-660000)});expect((await call({workspaceId,action:'confirm',quoteId:oldQuote.id})).status()).toBe(409);
-  const preview=await call({workspaceId,action:'preview',plan:'premium'});expect(preview.status()).toBe(200);const quote=await preview.json();expect(quote.kind).toBe('upgrade');expect(quote.amountDue).toBeGreaterThan(0);expect(quote.amountDue).toBeLessThanOrEqual(2000);
+  const preview=await call({workspaceId,action:'preview',plan:'premium'});expect(preview.status()).toBe(200);const quote=await preview.json();expect(quote.kind).toBe('upgrade');expect(quote.amountDue).toBeGreaterThan(0);
+  const storedQuote=await db('billingPlanChanges').where({id:quote.id}).first();
+  const invoicePreview=await stripe.invoices.createPreview({subscription:sub.id,subscription_details:{items:[{id:sub.items.data[0].id,price:process.env.STRIPE_PREMIUM_MONTHLY_PRICE_ID!}],proration_date:storedQuote.prorationAt,proration_behavior:'always_invoice'}});
+  expect(invoicePreview.automatic_tax).toMatchObject({enabled:true,status:'complete'});expect(quote.amountDue).toBe(invoicePreview.amount_due);
   const replies=await Promise.all([1,2].map(()=>call({workspaceId,action:'confirm',quoteId:quote.id})));for(const response of replies){expect(response.status()).toBe(200);expect(await response.json()).toMatchObject({status:'complete'});}
   const updated=await stripe.subscriptions.retrieve(sub.id);expect(updated.items.data[0].price.id).toBe(process.env.STRIPE_PREMIUM_MONTHLY_PRICE_ID);expect(updated.items.data[0].current_period_end).toBe(sub.items.data[0].current_period_end);
   const invoice=await stripe.invoices.retrieve(typeof updated.latest_invoice==='string'?updated.latest_invoice:updated.latest_invoice!.id);expect(invoice.amount_paid).toBe(quote.amountDue);
@@ -137,7 +151,7 @@ test('sandbox plan changes quote exact charges, preserve consumption, schedule d
   const down=await call({workspaceId,action:'preview',plan:'standard'});expect(down.status()).toBe(200);const downQuote=await down.json();expect(downQuote).toMatchObject({kind:'downgrade',amountDue:0});
   const confirmed=await call({workspaceId,action:'confirm',quoteId:downQuote.id});expect(confirmed.status()).toBe(200);expect(await confirmed.json()).toMatchObject({status:'scheduled'});
   const scheduled=await stripe.subscriptions.retrieve(sub.id);expect(scheduled.items.data[0].price.id).toBe(process.env.STRIPE_PREMIUM_MONTHLY_PRICE_ID);expect(scheduled.schedule).toBeTruthy();
-  const schedule=await stripe.subscriptionSchedules.retrieve(typeof scheduled.schedule==='string'?scheduled.schedule:scheduled.schedule!.id);expect(schedule.phases[1].start_date).toBe(sub.items.data[0].current_period_end);expect(schedule.phases[1].items[0].price).toBe(process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID);
+  const schedule=await stripe.subscriptionSchedules.retrieve(typeof scheduled.schedule==='string'?scheduled.schedule:scheduled.schedule!.id);expect(schedule.phases[1].start_date).toBe(sub.items.data[0].current_period_end);expect(schedule.phases[1].items[0].price).toBe(process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID);expect(schedule.phases.every(phase=>phase.automatic_tax?.enabled)).toBe(true);
   expect(await workspaceAIAllowance(db,workspaceId)).toMatchObject({monthlyTokens:20000000,usedTokens:500n});
   expect((await call({workspaceId,action:'undo',quoteId:downQuote.id})).status()).toBe(200);
   expect((await stripe.subscriptions.retrieve(sub.id)).schedule).toBeNull();
@@ -164,10 +178,10 @@ test('sandbox plan changes quote exact charges, preserve consumption, schedule d
 test('declined and expired upgrade preserves the previously paid plan',async({context})=>{
  test.skip(process.env.SALESMORA_STRIPE_LIVE_TEST!=='1','Explicit sandbox API opt-in required');test.setTimeout(90000);
  await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'free'}});const created=await context.request.post('/api/workspaces',{headers,data:input});const{workspaceId}=await created.json();
- const stripe=stripeSandbox();const customer=await stripe.customers.create({metadata:{workspaceId}});let subId:string|undefined;
+ const stripe=stripeSandbox();const customer=await stripe.customers.create({metadata:{workspaceId},address:{line1:'100 Main Street',city:'Baltimore',state:'MD',postal_code:'21201',country:'US'}});let subId:string|undefined;
  try{
   const good=await stripe.paymentMethods.create({type:'card',card:{token:'tok_visa'}});await stripe.paymentMethods.attach(good.id,{customer:customer.id});
-  const sub=await stripe.subscriptions.create({customer:customer.id,default_payment_method:good.id,items:[{price:process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID!}],metadata:{workspaceId},payment_behavior:'error_if_incomplete'});subId=sub.id;
+  const sub=await stripe.subscriptions.create({customer:customer.id,default_payment_method:good.id,items:[{price:process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID!}],metadata:{workspaceId},automatic_tax:{enabled:true},payment_behavior:'error_if_incomplete'});subId=sub.id;
   await db('workspaceSubscriptions').where({workspaceId}).update({customerId:customer.id,subscriptionId:sub.id});const{reconcileWorkspaceSubscription}=await import('@salesmora/data');await reconcileWorkspaceSubscription(db,workspaceId);
   const bad=await stripe.paymentMethods.create({type:'card',card:{token:'tok_chargeCustomerFail'}});await stripe.paymentMethods.attach(bad.id,{customer:customer.id});await stripe.subscriptions.update(sub.id,{default_payment_method:bad.id});
   const call=(data:unknown)=>context.request.post('/api/billing/plan',{headers,data});const preview=await call({workspaceId,action:'preview',plan:'premium'});expect(preview.status()).toBe(200);const quote=await preview.json();
@@ -179,19 +193,108 @@ test('declined and expired upgrade preserves the previously paid plan',async({co
 });
 
 test('Free Owner changes plan and completes embedded payment on Billing',async({context,page})=>{
- test.skip(process.env.SALESMORA_STRIPE_LIVE_TEST!=='1','Explicit sandbox API opt-in required');test.setTimeout(120000);
+ test.skip(process.env.SALESMORA_STRIPE_LIVE_TEST!=='1','Explicit sandbox API opt-in required');test.setTimeout(180000);
  await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'free'}});const created=await context.request.post('/api/workspaces',{headers,data:input});const{workspaceId}=await created.json();
- const stripe=stripeSandbox();
+ const stripe=stripeSandbox();let customerId:string|undefined,sessionId:string|undefined;
  try{
   await page.goto(`/settings/billing?workspace=${workspaceId}`);await page.getByRole('button',{name:'Change plan',exact:true}).click();
   const selector=page.getByRole('region',{name:'Change workspace plan'});await expect(selector.getByRole('heading',{name:'Change workspace plan'})).toBeFocused();
   await selector.getByRole('article').filter({has:page.getByRole('heading',{name:'Standard',exact:true})}).getByRole('button',{name:'Review plan'}).click();
   await expect(selector.getByText('$29.00',{exact:true})).toBeVisible();await selector.getByRole('button',{name:'Continue to payment'}).click();
-  await expect.poll(async()=>{for(const frame of page.frames())if(await frame.locator('#cardNumber').count())return true;return false;},{timeout:40000}).toBe(true);
-  let frame;for(const candidate of page.frames())if(await candidate.locator('#cardNumber').count()){frame=candidate;break;}if(!frame)throw Error('Embedded card frame missing');
-  await frame.locator('#cardNumber').fill('4242424242424242');await frame.locator('#cardExpiry').fill('1230');await frame.locator('#cardCvc').fill('123');await frame.locator('#billingName').fill('Billing Sandbox Owner');
-  if(await frame.locator('#billingPostalCode').count())await frame.locator('#billingPostalCode').fill('10013');await page.getByRole('dialog',{name:'Change workspace plan',exact:true}).evaluate(node=>{node.scrollTop=node.scrollHeight;});const opt=frame.locator('#enableStripePass');if(await opt.count()&&await opt.isChecked()){await opt.uncheck();}
+  await expect.poll(async()=>{const attempt=await db('billingCheckoutAttempts').where({workspaceId}).first();return Boolean(attempt?.sessionId);},{timeout:40000}).toBe(true);
+  const attempt=await db('billingCheckoutAttempts').where({workspaceId}).first();sessionId=attempt.sessionId;
+  const session=await stripe.checkout.sessions.retrieve(attempt.sessionId);customerId=typeof session.customer==='string'?session.customer:session.customer?.id;
+  if(!customerId)throw Error('Checkout customer missing');
+  const frame=await fillEmbeddedCheckout(page,stripe,attempt.sessionId);
+  await page.getByRole('dialog',{name:'Change workspace plan',exact:true}).evaluate(node=>{node.scrollTop=node.scrollHeight;});
   await frame.getByRole('button',{name:'Subscribe',exact:true}).click();await expect(selector.getByText('Your plan has been updated.')).toBeVisible({timeout:60000});
   await expect(page).toHaveURL(new RegExp(`/settings/billing\\?workspace=${workspaceId}`));expect(await workspaceAIAllowance(db,workspaceId)).toMatchObject({monthlyTokens:5000000});
- }finally{const row=await db('workspaceSubscriptions').where({workspaceId}).first();if(row.subscriptionId)await stripe.subscriptions.cancel(row.subscriptionId);if(row.customerId){for(const attempt of await db('billingCheckoutAttempts').where({workspaceId})){if(attempt.sessionId){const checkout=await stripe.checkout.sessions.retrieve(attempt.sessionId);if(checkout.status==='open')await stripe.checkout.sessions.expire(checkout.id);}}await stripe.customers.del(row.customerId);}}
+  const checkout=await stripe.checkout.sessions.retrieve(attempt.sessionId);expect(checkout).toMatchObject({status:'complete',payment_status:'paid',automatic_tax:{enabled:true,status:'complete'}});expect(checkout.total_details?.amount_tax).toBeGreaterThan(0);
+ }finally{
+  if(sessionId){const checkout=await stripe.checkout.sessions.retrieve(sessionId);const subscriptionId=typeof checkout.subscription==='string'?checkout.subscription:checkout.subscription?.id;if(subscriptionId)await stripe.subscriptions.cancel(subscriptionId);else if(checkout.status==='open')await stripe.checkout.sessions.expire(sessionId);}
+  if(customerId)await stripe.customers.del(customerId);
+ }
+});
+
+test('signed webhook reconciles a taxed Checkout after browser confirmation is interrupted',async({context,page})=>{
+ test.skip(process.env.SALESMORA_STRIPE_LIVE_TEST!=='1','Explicit sandbox API opt-in required');test.setTimeout(180000);
+ expect((await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'standard'}})).ok()).toBe(true);
+ const created=await context.request.post('/api/workspaces',{headers,data:input});expect(created.status()).toBe(201);const{workspaceId}=await created.json();
+ const stripe=stripeSandbox();let customerId:string|undefined,sessionId:string|undefined,refreshBlocked=false;
+ await page.route('**/api/billing/checkout',async route=>{
+  if(route.request().postDataJSON()?.action==='refresh'){refreshBlocked=true;await route.abort();}
+  else await route.continue();
+ });
+ try{
+  await page.goto(`/setup/payment?workspace=${workspaceId}`);await page.getByRole('button',{name:'Enter payment details'}).click();
+  await expect.poll(async()=>{const attempt=await db('billingCheckoutAttempts').where({workspaceId}).first();return Boolean(attempt?.sessionId);},{timeout:40000}).toBe(true);
+  const attempt=await db('billingCheckoutAttempts').where({workspaceId}).first();sessionId=attempt.sessionId;
+  const session=await stripe.checkout.sessions.retrieve(attempt.sessionId);customerId=typeof session.customer==='string'?session.customer:session.customer?.id;
+  if(!customerId)throw Error('Checkout customer missing');
+  const frame=await fillEmbeddedCheckout(page,stripe,attempt.sessionId);
+  await frame.getByRole('button',{name:'Subscribe',exact:true}).click();
+  await expect.poll(async()=>{const checkout=await stripe.checkout.sessions.retrieve(attempt.sessionId);return checkout.payment_status;},{timeout:60000}).toBe('paid');
+  await expect.poll(()=>refreshBlocked,{timeout:30000}).toBe(true);
+  const paid=await stripe.checkout.sessions.retrieve(attempt.sessionId);expect(paid.automatic_tax).toMatchObject({enabled:true,status:'complete'});expect(paid.total_details?.amount_tax).toBeGreaterThan(0);
+  expect(await db('workspaceSubscriptions').where({workspaceId}).first()).toMatchObject({plan:'free',subscriptionId:null});
+  const eventId=`evt_${randomUUID().replaceAll('-','')}`,payload=JSON.stringify({id:eventId,object:'event',type:'checkout.session.completed',livemode:false,data:{object:{id:attempt.sessionId}}});
+  const signature=stripe.webhooks.generateTestHeaderString({payload,secret:process.env.STRIPE_WEBHOOK_SECRET!});
+  const deliver=()=>context.request.post('/api/stripe/webhook',{headers:{'stripe-signature':signature,'Content-Type':'application/json'},data:payload});
+  expect((await deliver()).status()).toBe(200);expect((await deliver()).status()).toBe(200);
+  expect(await db('billingWebhookEvents').where({id:eventId})).toHaveLength(1);
+  await db('workspaceSubscriptions').where({workspaceId}).update({customerId:'cus_test_mismatch'});
+  await processBillingEvents(db,stripe);
+  expect(await db('billingWebhookEvents').where({id:eventId}).first()).toMatchObject({processedAt:null,attempts:1});
+  expect((await db('workspaceSubscriptions').where({workspaceId}).first()).plan).toBe('free');
+  await db('workspaceSubscriptions').where({workspaceId}).update({customerId});
+  await db('billingWebhookEvents').where({id:eventId}).update({retryAt:new Date(0)});
+  await processBillingEvents(db,stripe);
+  expect(await db('workspaceSubscriptions').where({workspaceId}).first()).toMatchObject({plan:'standard',status:'active'});
+  const processed=await db('billingWebhookEvents').where({id:eventId}).first();expect(processed.processedAt).toBeTruthy();expect(processed.workspaceId).toBe(workspaceId);expect(processed.attempts).toBe(1);
+  const audit=await db('billingAudit').where({workspaceId,action:'subscription.reconciled'});
+  expect((await deliver()).status()).toBe(200);await processBillingEvents(db,stripe);
+  expect(await db('billingAudit').where({workspaceId,action:'subscription.reconciled'})).toHaveLength(audit.length);
+ }finally{
+  if(sessionId){const checkout=await stripe.checkout.sessions.retrieve(sessionId);const subscriptionId=typeof checkout.subscription==='string'?checkout.subscription:checkout.subscription?.id;if(subscriptionId)await stripe.subscriptions.cancel(subscriptionId);else if(checkout.status==='open')await stripe.checkout.sessions.expire(sessionId);}
+  if(customerId)await stripe.customers.del(customerId);
+ }
+});
+
+test('renewal webhooks reconcile tax after customer address changes',async({context})=>{
+ test.skip(process.env.SALESMORA_STRIPE_LIVE_TEST!=='1','Explicit sandbox API opt-in required');test.setTimeout(240000);
+ expect((await context.request.post('/api/auth/sign-up/email',{headers,data:{...details,plan:'free'}})).ok()).toBe(true);
+ const created=await context.request.post('/api/workspaces',{headers,data:input});expect(created.status()).toBe(201);const{workspaceId}=await created.json();
+ const stripe=stripeSandbox();let clockId:string|undefined,customerId:string|undefined,subscriptionId:string|undefined;
+ try{
+  const clock=await stripe.testHelpers.testClocks.create({frozen_time:Math.floor(Date.now()/1000),name:'temporary billing webhook renewal test'});clockId=clock.id;
+  const customer=await stripe.customers.create({test_clock:clock.id,metadata:{workspaceId},address:{line1:'100 Main Street',city:'Baltimore',state:'MD',postal_code:'21201',country:'US'}});customerId=customer.id;
+  const method=await stripe.paymentMethods.create({type:'card',card:{token:'tok_visa'}});await stripe.paymentMethods.attach(method.id,{customer:customer.id});
+  const subscription=await stripe.subscriptions.create({customer:customer.id,default_payment_method:method.id,items:[{price:process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID!}],metadata:{workspaceId},automatic_tax:{enabled:true},payment_behavior:'error_if_incomplete'});subscriptionId=subscription.id;
+  await db('workspaceSubscriptions').where({workspaceId}).update({customerId,subscriptionId});
+  const {reconcileWorkspaceSubscription}=await import('@salesmora/data');await reconcileWorkspaceSubscription(db,workspaceId);
+  let periodEnd=subscription.items.data[0].current_period_end;
+  for(const location of [
+   {state:'DE',city:'Dover',postal_code:'19901',taxable:false},
+   {state:'MD',city:'Baltimore',postal_code:'21201',taxable:true},
+  ]){
+   await stripe.customers.update(customer.id,{address:{line1:'100 Main Street',city:location.city,state:location.state,postal_code:location.postal_code,country:'US'},tax:{validate_location:'immediately'}});
+   await stripe.testHelpers.testClocks.advance(clock.id,{frozen_time:periodEnd+3600});
+   await expect.poll(async()=>(await stripe.testHelpers.testClocks.retrieve(clock.id)).status,{timeout:120000,intervals:[2000]}).toBe('ready');
+   const renewed=await stripe.subscriptions.retrieve(subscription.id);periodEnd=renewed.items.data[0].current_period_end;
+   const invoiceId=typeof renewed.latest_invoice==='string'?renewed.latest_invoice:renewed.latest_invoice?.id;if(!invoiceId)throw Error('Renewal invoice missing');
+   const invoice=await stripe.invoices.retrieve(invoiceId);expect(invoice).toMatchObject({status:'paid',automatic_tax:{enabled:true,status:'complete'}});
+   if(location.taxable)expect(invoice.total).toBeGreaterThan(invoice.subtotal);else expect(invoice.total).toBe(invoice.subtotal);
+   const eventId=`evt_${randomUUID().replaceAll('-','')}`,payload=JSON.stringify({id:eventId,object:'event',type:'invoice.paid',livemode:false,data:{object:{id:invoice.id}}});
+   const signature=stripe.webhooks.generateTestHeaderString({payload,secret:process.env.STRIPE_WEBHOOK_SECRET!});
+   expect((await context.request.post('/api/stripe/webhook',{headers:{'stripe-signature':signature,'Content-Type':'application/json'},data:payload})).status()).toBe(200);
+   await expect.poll(async()=>new Date((await db('billingWebhookEvents').where({id:eventId}).first()).retryAt).getTime()<=Date.now()).toBe(true);
+   await processBillingEvents(db,stripe);
+   const event=await db('billingWebhookEvents').where({id:eventId}).first();expect(event.processedAt).toBeTruthy();expect(event.attempts).toBe(0);
+   const billing=await db('workspaceSubscriptions').where({workspaceId}).first();expect(billing).toMatchObject({plan:'standard',status:'active'});expect(new Date(billing.paidThrough).getTime()).toBe(periodEnd*1000);
+  }
+ }finally{
+  if(subscriptionId)await stripe.subscriptions.cancel(subscriptionId);
+  if(customerId)await stripe.customers.del(customerId);
+  if(clockId)await stripe.testHelpers.testClocks.del(clockId);
+ }
 });

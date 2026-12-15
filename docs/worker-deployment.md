@@ -1,6 +1,6 @@
 # Worker runtime and deployment
 
-The worker entry point supports local Docker services and an explicitly configured production/staging process. [Railway staging preparation](railway-staging.md) now provides a worker Dockerfile and service configuration. The approved Railway staging service is now running in retention-only mode; live staging chat has passed bounded streaming/permission/action checks; external alerts remain unconfigured. Production chat has not been enabled.
+The worker entry point supports local Docker services and an explicitly configured production/staging process. [Railway staging preparation](railway-staging.md) provides a worker Dockerfile and service configuration. Both approved regular Railway workers remain in retention mode. Chat is enabled in staging and production, and both now have published product-help content with authenticated how-to/citation acceptance; see the [publication procedure and current record](staging-knowledge-publication.md).
 
 ## Local Docker
 
@@ -35,7 +35,7 @@ Configure service secrets through the hosting provider, not a checked-in environ
 | `REDIS_URL` | Explicit `redis://` or `rediss://` URL; ACL username/password and numeric Redis database are supported |
 | `WORKER_QUEUE_NAME` | Explicit distinct lowercase/hyphen namespace, e.g. `salesmora-production-help` or `salesmora-staging-help`; local development/test queue names are refused |
 | `WORKER_TASKS` | `all` (default) or `retention` |
-| `OPENAI_API_KEY` | Required for `all`; unnecessary for `retention` |
+| `OPENAI_API_KEY` | Required for `all` and manual help publication; unnecessary for retention operation alone |
 
 ```sh
 NODE_ENV=production pnpm worker:start
@@ -44,7 +44,44 @@ NODE_ENV=production pnpm worker:status
 
 Production does not load `.env.local`, infer a Redis endpoint, or accept `--test`. `rediss://` enables certificate-verified TLS using the Redis hostname. Plain Redis is supported for a trusted private service network; require TLS for public connections. Configure PostgreSQL TLS through the deployment's PostgreSQL URL/certificate policy. Credentials and URLs are never printed by worker diagnostics.
 
-Use a dedicated database and queue namespace per environment. All producers must use the same queue name and embedding model/dimensions. Existing `knowledge:seed` is deliberately local-only: the separate [staging publisher](staging-knowledge-publication.md) can publish reviewed help directly inside the approved staging worker; it does not enqueue jobs. Production publishing is not implemented. The retention-only worker is independently usable with the migrated database.
+Use a dedicated database and queue namespace per environment. All producers must use the same queue name and embedding model/dimensions. Existing `knowledge:seed` is deliberately local-only: the separate [staging and production publishers](staging-knowledge-publication.md) publish reviewed help directly inside the matching approved regular worker; they do not enqueue jobs. Preview, explicit digest approval, target guards and idempotent publication are shared. Keep the worker in retention mode when publishing; no new service or runtime-mode change is needed.
+
+Explicitly enabled Slack delivery also runs in the regular worker's `retention`
+mode; it does not require `all` or an OpenAI key. Configure
+`SLACK_INTEGRATION_ENABLED=true`, the canonical HTTPS `BETTER_AUTH_URL` and the
+same dedicated `SLACK_INTEGRATION_ENCRYPTION_KEY` as web. Startup checks the Slack
+tables and logs `worker.slack_delivery_started`; shutdown drains and stops its
+poller. The isolated Gmail and local invoice modes do not start Slack.
+
+### Dedicated Gmail delivery
+
+Use the separate Gmail service with `WORKER_TASKS=gmail`, its worker database
+role, valid production OAuth/keyring configuration, `OPENAI_API_KEY` and disabled
+`LANGSMITH_TRACING`/`LANGCHAIN_TRACING_V2`. Both Gmail connection and delivery
+flags must be explicitly enabled. Do not change the regular retention worker
+to Gmail mode.
+
+`CAPTURE_GMAIL_SCOPE=scoped` (the default) retains the explicit workspace/source
+lists. For approved global rollout, set `CAPTURE_GMAIL_SCOPE=global` on web and
+the dedicated worker and leave both `CAPTURE_GMAIL_WORKSPACE_IDS` and
+`CAPTURE_GMAIL_DELIVERY_SOURCES` empty. Unknown modes and global mode mixed with
+pilot restrictions fail closed.
+
+Global delivery refreshes database-discovered scopes on each nonoverlapping
+tick. It pages through 100 workspaces at a time, then wraps, rather than limiting
+the rollout to 100 workspaces. Discovery requires current connected credentials
+and includes non-archived drafts so initial publication can become ready.
+Each workspace's full source group stays together for shared-mailbox cursor
+safety. Existing authorization, paid-plan checks, explicit publication,
+eligibility windows and AI budgets still govern processing. An empty deployment
+starts idle and picks up later connections without a restart; connecting alone
+does not start historical ingestion or create leads.
+
+`worker.gmail_delivery_started` records only the scope mode. Monitor
+`worker.gmail_capture_error`, `worker.gmail_activation_retry` and each source's
+`captureGmailWorkerReadiness.checkedAt`; startup alone does not prove progress.
+Activation still requires a heartbeat within 120 seconds and the exact
+workspace/account binding. Poller shutdown drains the current tick.
 
 Apply reviewed database migrations once before starting workers. Startup checks connectivity and required core tables but does not run migrations. Keep backups and rehearse restoration before risky migrations. Configure Redis AOF persistence, persistent storage and `maxmemory-policy=noeviction` as in local Compose; verify the actual deployment settings.
 

@@ -9,3 +9,12 @@ export const Default:Story={play:async({canvasElement})=>{const c=within(canvasE
 export const Unavailable:Story={args:{paymentPreview:undefined}};
 
 export const ReturningFromCheckout:Story={args:{hasCheckout:true}};
+
+export const Production:Story={
+  args:{publishableKey:'pk_live_story_fixture'},
+  play:async({canvasElement})=>{
+    const c=within(canvasElement);
+    await expect(c.getByText(copy.production)).toBeVisible();
+    await expect(c.queryByText(copy.sandbox)).not.toBeInTheDocument();
+  },
+};

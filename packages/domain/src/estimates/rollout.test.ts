@@ -17,17 +17,19 @@ describe('estimate sharing rollout', () => {
       })).toBe(false);
       expect(invoiceSharingAvailable('https://salesmora.example', {
         environment: 'production', enabled: true,
-      })).toBe(false);
+      })).toBe(true);
     });
   });
-  it('requires both an explicit switch and the staging environment for external HTTPS', () => {
+  it.each(['staging', 'production'])('requires an explicit switch for external HTTPS in %s', environment => {
     const origin = 'https://web-staging.example.test';
-    expect(estimateSharingAvailable(origin, { environment: 'staging', enabled: true })).toBe(true);
-    for (const rollout of [{}, { environment: 'staging' }, { environment: 'production', enabled: true }, { enabled: true }]) {
+    expect(estimateSharingAvailable(origin, { environment, enabled: true })).toBe(true);
+    for (const rollout of [{}, { environment }, { environment, enabled: false }, { environment: 'preview', enabled: true }, { enabled: true }]) {
       expect(estimateSharingAvailable(origin, rollout)).toBe(false);
     }
   });
   it.each(['', 'invalid', 'http://staging.example.test', 'ftp://localhost', 'https://user:pw@staging.example.test', 'https://staging.example.test/path', 'https://staging.example.test/?key=private', 'https://staging.example.test/#private'])('fails closed for invalid origins: %s', origin => {
-    expect(estimateSharingAvailable(origin, { environment: 'staging', enabled: true })).toBe(false);
+    for (const environment of ['staging', 'production']) {
+      expect(estimateSharingAvailable(origin, { environment, enabled: true })).toBe(false);
+    }
   });
 });

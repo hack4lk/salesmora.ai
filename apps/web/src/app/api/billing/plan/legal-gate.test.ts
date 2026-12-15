@@ -10,7 +10,7 @@ vi.mock('@salesmora/data/legal-gate', () => ({ readLegalGateStatus: mocks.legal 
 vi.mock('@salesmora/data', () => ({
   CaptureCapacityError: class extends Error {},
   BillingAccessError: class extends Error {},
-  sandboxBillingEnabled: () => true,
+  workspaceBillingEnabled: () => true,
   previewPlanChange: mocks.preview, confirmPlanChange: mocks.confirm, undoPlanChange: mocks.undo,
 }));
 

@@ -124,7 +124,13 @@ export function leadToolParameters(tool: LeadToolName, operations: readonly Lead
   const branches = [...new Set(operations)].filter(id => isLeadOperation(id) && leadCapabilities[id].tool === tool).map(id => leadOperationRequests[id]);
   if (!branches.length) throw Error('No authorized lead operation');
   const request = branches.length === 1 ? branches[0] : z.union([branches[0], branches[1], ...branches.slice(2)]);
-  const schema = z.toJSONSchema(z.object({ request }).strict(), { io: 'input', target: 'draft-7' });
+  const schema = z.toJSONSchema(z.object({ request }).strict(), { io: 'input', target: 'draft-7',
+    override: ({ jsonSchema }) => {
+      // Strict provider objects require every key; legacy app inputs may omit address metadata.
+      if (jsonSchema.type === 'object' && jsonSchema.properties)
+        jsonSchema.required = Object.keys(jsonSchema.properties);
+    },
+  });
   // Provider function parameters do not need the JSON Schema document dialect marker.
   delete schema.$schema;
   return schema;

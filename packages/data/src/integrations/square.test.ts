@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   exchangeSquareCode, listSquareLocations, newSquareAttempt, openSquareAttempt, openSquareCredential, readSquareLocation,
-  publishSquareInvoice, readSquareMerchant, refreshSquareToken, sealSquareCredential, squareCallbackPath, squareConfig, verifySquareCheckoutScopes,
+  publishSquareInvoice, readSquareMerchant, refreshSquareToken, sealSquareCredential, squareCallbackPath, squareCheckoutAllowedForWorkspace,
+  squareCheckoutEnabled, squareConfig, squareEstimateDepositEnabled, verifySquareCheckoutScopes,
 } from './square';
 
 const workspaceId = '5c746859-fc36-4540-984c-9fe31af9f76d';
@@ -71,16 +72,48 @@ describe('Square Sandbox setup', () => {
       ] }))
       .mockResolvedValueOnce(Response.json({ location }))
       .mockResolvedValueOnce(Response.json({ location: { ...location, merchant_id: 'other-merchant' } }));
-    await expect(readSquareMerchant(credential, request)).resolves.toBe('Fixture company');
-    await expect(listSquareLocations(credential, request)).resolves.toEqual([{ id: location.id, label: location.name }]);
-    await expect(readSquareLocation(credential, location.id, request)).resolves.toBe(location.name);
-    await expect(readSquareLocation(credential, location.id, request)).rejects.toMatchObject({ status: 422 });
-    await expect(readSquareLocation(credential, '../merchants/me', request)).rejects.toThrow();
+    await expect(readSquareMerchant(config, credential, request)).resolves.toBe('Fixture company');
+    await expect(listSquareLocations(config, credential, request)).resolves.toEqual([{ id: location.id, label: location.name }]);
+    await expect(readSquareLocation(config, credential, location.id, request)).resolves.toBe(location.name);
+    await expect(readSquareLocation(config, credential, location.id, request)).rejects.toMatchObject({ status: 422 });
+    await expect(readSquareLocation(config, credential, '../merchants/me', request)).rejects.toThrow();
     expect(request.mock.calls.map(([url]) => new URL(url).pathname)).toEqual([
       '/v2/merchants/me', '/v2/locations', '/v2/locations/ABC123', '/v2/locations/ABC123',
     ]);
     expect(request.mock.calls.every(([, options]) => !options.method &&
       options.headers.Authorization === 'Bearer fixture-access')).toBe(true);
+  });
+});
+
+describe('Square checkout release scope', () => {
+  const productionEnv = {
+    ...env, NODE_ENV: 'production', SQUARE_ENVIRONMENT: 'production', SQUARE_CHECKOUT_ENABLED: 'true',
+    SQUARE_PRODUCTION_APPLICATION_ID: 'sq0idp-production', SQUARE_PRODUCTION_APPLICATION_SECRET: 'production-secret',
+  };
+
+  it('allows global production checkout without a workspace pilot and keeps deposits independently gated', () => {
+    expect(squareCheckoutEnabled(productionEnv)).toBe(true);
+    expect(squareCheckoutAllowedForWorkspace(productionEnv, workspaceId)).toBe(true);
+    expect(squareCheckoutAllowedForWorkspace(productionEnv, otherWorkspace)).toBe(true);
+    expect(squareEstimateDepositEnabled(productionEnv)).toBe(false);
+    expect(squareEstimateDepositEnabled({ ...productionEnv, SQUARE_ESTIMATE_DEPOSIT_ENABLED: 'true' })).toBe(true);
+  });
+
+  it('preserves an optional single-workspace rollout restriction', () => {
+    const scoped = { ...productionEnv, SQUARE_CHECKOUT_TEST_WORKSPACE_ID: workspaceId };
+    expect(squareCheckoutAllowedForWorkspace(scoped, workspaceId)).toBe(true);
+    expect(squareCheckoutAllowedForWorkspace(scoped, otherWorkspace)).toBe(false);
+  });
+
+  it.each(['*', 'invalid', ' '])('rejects an invalid workspace restriction instead of enabling global checkout: %s', scope => {
+    const scoped = { ...productionEnv, SQUARE_CHECKOUT_TEST_WORKSPACE_ID: scope };
+    expect(squareCheckoutEnabled(scoped)).toBe(false);
+    expect(squareCheckoutAllowedForWorkspace(scoped, workspaceId)).toBe(false);
+  });
+
+  it('still requires explicit provider and checkout opt-ins for global availability', () => {
+    expect(squareCheckoutEnabled({ ...productionEnv, SQUARE_ENABLED: 'false' })).toBe(false);
+    expect(squareCheckoutEnabled({ ...productionEnv, SQUARE_CHECKOUT_ENABLED: 'false' })).toBe(false);
   });
 });
 
@@ -96,7 +129,7 @@ describe('Square hosted invoice publishing', () => {
     const request = vi.fn()
       .mockResolvedValueOnce(Response.json({ invoice: { ...published, public_url: undefined } }))
       .mockResolvedValueOnce(Response.json({ invoice: published }));
-    await expect(publishSquareInvoice(credential, 'same-key', expected, request)).resolves.toBe(publicUrl);
+    await expect(publishSquareInvoice(config, credential, 'same-key', expected, request)).resolves.toBe(publicUrl);
     expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({ version: 0, idempotency_key: 'same-key' });
     expect(new URL(request.mock.calls[1][0]).pathname).toBe('/v2/invoices/inv%3Asquare-fixture');
     expect(request.mock.calls[1][1].method).toBeUndefined();
@@ -111,7 +144,42 @@ describe('Square hosted invoice publishing', () => {
     { payment_requests: [{ computed_amount_money: { amount: 1099, currency: 'CAD' } }] },
   ])('rejects a mismatched Square invoice or URL', async override => {
     const request = vi.fn().mockResolvedValueOnce(Response.json({ invoice: { ...published, ...override } }));
-    await expect(publishSquareInvoice(credential, 'key', expected, request)).rejects.toThrow();
+    await expect(publishSquareInvoice(config, credential, 'key', expected, request)).rejects.toThrow();
+  });
+
+  describe('Square production link creation', () => {
+    const productionEnv = { ...env, SQUARE_ENVIRONMENT: 'production',
+      SQUARE_PRODUCTION_APPLICATION_ID: 'sq0idp-production', SQUARE_PRODUCTION_APPLICATION_SECRET: 'production-secret' };
+    const production = squareConfig(productionEnv)!;
+    const expected = { id: 'invoice-1', orderId: 'order-1', locationId: location.id, version: 0, amount: 1099 };
+    const published = { id: expected.id, order_id: expected.orderId, location_id: expected.locationId, version: 1,
+      status: 'UNPAID', public_url: 'https://squareup.com/pay-invoice/fixture',
+      payment_requests: [{ computed_amount_money: { amount: expected.amount, currency: 'USD' } }] };
+
+    it('uses separate credentials and endpoints for production', async () => {
+      expect(squareConfig({ ...productionEnv, SQUARE_PRODUCTION_APPLICATION_ID: env.SQUARE_SANDBOX_APPLICATION_ID })).toBeNull();
+      expect(squareConfig({ ...productionEnv, SQUARE_ENVIRONMENT: 'invalid' })).toBeNull();
+      expect(new URL(newSquareAttempt(production, workspaceId, 'session', null).url).origin).toBe('https://connect.squareup.com');
+      expect(() => openSquareCredential(production, workspaceId, sealSquareCredential(config, workspaceId, credential))).toThrow();
+      const request = vi.fn().mockResolvedValueOnce(Response.json(token)).mockResolvedValueOnce(Response.json({ invoice: published }));
+      await exchangeSquareCode(production, 'fixture-code', request);
+      await expect(publishSquareInvoice(production, credential, 'key', expected, request)).resolves.toBe(published.public_url);
+      expect(request.mock.calls.map(([url]) => new URL(url).origin)).toEqual([
+        'https://connect.squareup.com', 'https://connect.squareup.com',
+      ]);
+    });
+
+    it('rejects a Sandbox link returned in production', async () => {
+      const request = vi.fn().mockResolvedValue(Response.json({
+        invoice: { ...published, public_url: 'https://squareupsandbox.com/pay-invoice/fixture' },
+      }));
+      await expect(publishSquareInvoice(production, credential, 'key', expected, request)).rejects.toThrow();
+    });
+
+    it('rejects a published invoice accompanied by provider errors', async () => {
+      const request = vi.fn().mockResolvedValue(Response.json({ invoice: published, errors: [{ code: 'UNEXPECTED_ERROR' }] }));
+      await expect(publishSquareInvoice(production, credential, 'key', expected, request)).rejects.toThrow();
+    });
   });
 
   it('requires checkout scopes issued to the configured merchant and app', async () => {

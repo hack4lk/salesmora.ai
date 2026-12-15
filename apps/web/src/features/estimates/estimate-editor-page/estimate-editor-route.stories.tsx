@@ -37,7 +37,12 @@ const meta = {
         snapshotHash: 'a'.repeat(64), today: estimateSeedFixture.today, timezone: estimateSeedFixture.timezone,
         canDecide: false, canCorrectDecision: false, canConvertToJob: false, convertedJob: null,
       });
-      if (url.pathname.endsWith('/lifecycle')) return Response.json({ events: [], total: 0, nextCursor: null, timezone: estimateSeedFixture.timezone });
+      if (url.pathname.endsWith('/lifecycle')) return Response.json({
+        estimate: { id: record.id, number: record.number, revision: record.revision, version: record.version,
+          name: record.values.details.name, recipientName: record.values.details.recipientName,
+          status: record.status, archived: record.archived },
+        canVoid: false, events: [], total: 0, nextCursor: null, timezone: estimateSeedFixture.timezone,
+      });
       if (url.pathname.endsWith('/revisions')) return Response.json({ number: record.number, currentEstimateId: record.id, version: record.version, snapshotHash: null, canRevise: false, revisions: [], total: 0, nextBeforeRevision: null });
       throw new Error(`Unmocked estimate operation: ${method} ${url.pathname}`);
     };

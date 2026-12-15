@@ -1,6 +1,6 @@
 import { authorize } from '@salesmora/domain';
 import { revalidatePath } from 'next/cache';
-import { AuthorizationAccessError, sandboxBillingEnabled, workspaceEntitlements, changeQuickBooksSettings, quickBooksReleased, quickBooksSettings } from '@salesmora/data';
+import { AuthorizationAccessError, workspaceBillingEnabled, workspaceEntitlements, changeQuickBooksSettings, quickBooksReleased, quickBooksSettings } from '@salesmora/data';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { integrationDefinitions, type IntegrationId } from '../../../features/integrations/integration-catalog/integration-catalog.data';
@@ -72,7 +72,7 @@ export default async function WorkspaceIntegrationsPage({ searchParams }: {
     if (error instanceof AuthorizationAccessError) notFound();
     throw error;
   });
-  const billingAvailable = capabilities.billing && sandboxBillingEnabled();
+  const billingAvailable = capabilities.billing && workspaceBillingEnabled();
   const canManage = authorize(context, { permission: 'integrations.manage' }).allowed;
   const googleState = googleConfig ? await googleCalendarSetupState(googleConfig, workspace.id, googleConnection, canManage, paid) : undefined;
   const mailchimpState = mailchimpAvailable ? await mailchimpSetupState(mailchimpAvailable, mailchimpRow, canManage, paid) : undefined;

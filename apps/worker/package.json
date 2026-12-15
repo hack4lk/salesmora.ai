@@ -14,7 +14,12 @@
     "test:workflows": "node --import tsx src/workflow-queue.rehearsal.ts",
     "test:runtime": "tsx src/rehearsal.ts --test",
     "test:admin-workspace-exports": "node --import tsx src/admin-workspace-exports.rehearsal.ts",
-    "test:file-processing": "tsx src/file-processing-simple.test.ts"
+    "test:file-processing": "tsx src/file-processing-simple.test.ts",
+    "test:backup-snapshot": "tsx src/backup-snapshot.rehearsal.ts",
+    "test:backup-database": "tsx src/backup-database.rehearsal.ts",
+    "test:backup-upload": "tsx src/backup-upload.rehearsal.ts",
+    "test:backup-role": "tsx src/backup-role.rehearsal.ts",
+    "test:backup-role-migrated": "tsx src/backup-role-migrated.rehearsal.ts"
   },
   "dependencies": {
     "@salesmora/agent": "workspace:*",

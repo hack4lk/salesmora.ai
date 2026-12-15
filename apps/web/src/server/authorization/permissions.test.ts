@@ -88,20 +88,25 @@ describe("local invoice activation", () => {
     }
   });
 
-  describe("staging invoice and report activation", () => {
+  describe("deployed invoice and report activation", () => {
     it.each([
       { deployment: "staging", origin: "https://stage.example.test", invoice: "true", reports: "true", invoiceAllowed: true, reportsAllowed: true },
       { deployment: "staging", origin: "https://stage.example.test", invoice: "true", reports: "false", invoiceAllowed: true, reportsAllowed: false },
       { deployment: "staging", origin: "https://stage.example.test", invoice: "false", reports: "true", invoiceAllowed: false, reportsAllowed: true },
       { deployment: "staging", origin: "https://stage.example.test", invoice: "", reports: "", invoiceAllowed: false, reportsAllowed: false },
-      ...["production", "", "preview"].map(deployment => ({
+      { deployment: "production", origin: "https://salesmora.example.test", invoice: "true", reports: "true", invoiceAllowed: true, reportsAllowed: true },
+      { deployment: "production", origin: "https://salesmora.example.test", invoice: "false", reports: "true", invoiceAllowed: false, reportsAllowed: true },
+      { deployment: "production", origin: "https://salesmora.example.test", invoice: "true", reports: "false", invoiceAllowed: true, reportsAllowed: false },
+      { deployment: "production", origin: "https://salesmora.example.test", invoice: "true", reports: "", invoiceAllowed: true, reportsAllowed: false },
+      ...["", "preview"].map(deployment => ({
         deployment, origin: "https://stage.example.test", invoice: "true", reports: "true", invoiceAllowed: false, reportsAllowed: false,
       })),
-      ...["http://stage.example.test", "https://127.0.0.1", "https://user:pass@stage.example.test",
-        "https://stage.example.test/path", "https://stage.example.test?flag=true", "https://stage.example.test/#fragment", "invalid"].map(origin => ({
-        deployment: "staging", origin, invoice: "true", reports: "true", invoiceAllowed: false, reportsAllowed: false,
-      })),
-    ])("enforces independent staging opt-ins: $deployment $origin $invoice $reports", async ({
+      ...["staging", "production"].flatMap(deployment =>
+        ["http://stage.example.test", "https://127.0.0.1", "https://user:pass@stage.example.test",
+          "https://stage.example.test/path", "https://stage.example.test?flag=true", "https://stage.example.test/#fragment", "invalid"].map(origin => ({
+          deployment, origin, invoice: "true", reports: "true", invoiceAllowed: false, reportsAllowed: false,
+        }))),
+    ])("enforces independent deployment opt-ins: $deployment $origin $invoice $reports", async ({
       deployment, origin, invoice, reports, invoiceAllowed, reportsAllowed,
     }) => {
       vi.stubEnv("NODE_ENV", "production");
@@ -116,7 +121,7 @@ describe("local invoice activation", () => {
           "invoices.send", "invoices.paymentRecord", "invoices.void", "invoices.decide", "invoices.export"] as const) {
           expect(enabledForEnvironment.includes(permission)).toBe(invoiceAllowed);
         }
-        for (const permission of ["reports.read", "reports.export", "reports.financial.read"] as const) {
+        for (const permission of ["reports.read", "reports.export", "reports.financial.read", "jobs.export"] as const) {
           expect(enabledForEnvironment.includes(permission)).toBe(reportsAllowed);
         }
         const owner = context();

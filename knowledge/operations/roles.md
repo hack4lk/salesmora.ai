@@ -6,7 +6,7 @@ Each workspace has one Owner, and each teammate has one permission role: Owner, 
 
 ## Field access
 
-Field teammates can work with assigned leads under the agreed role policy, but cannot create leads by default. Preparing and sending estimates are agreed future capabilities; their app features are not implemented yet. The current assistant must enforce the same restrictions as the app.
+Field teammates can work with assigned records under the current role policy, but cannot create leads by default. Estimates and other modules are implemented; access to each screen and action still depends on current permissions. A permission to read one record does not grant access to every related record or financial field. The assistant enforces the same restrictions as the app.
 
 ## Assistant permissions
 

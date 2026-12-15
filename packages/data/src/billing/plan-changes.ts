@@ -5,7 +5,7 @@ import type { Knex } from 'knex';
 import { getWorkspacePlan } from '@salesmora/domain';
 import { adminWorkspacePlanChangeResultSchema, type AdminWorkspacePlanChangeResult, type PaidWorkspacePlanId, type WorkspacePlanId, planChangeQuoteSchema, type PlanChangeResult } from '@salesmora/contracts';
 import { lockWorkspaceBilling, ownerBilling, createWorkspaceCheckout } from './checkout';
-import { paidPlanForStripePrice, stripeSandbox, stripePlanPrice, verifyPlanPrice, type Stripe } from './stripe';
+import { paidPlanForStripePrice, stripeBilling, stripeObjectMatchesEnvironment, stripePlanPrice, verifyPlanPrice, type Stripe } from './stripe';
 import { reconcileWorkspaceSubscription } from './events';
 const id = (v: string | {
     id: string;
@@ -17,11 +17,15 @@ async function subscription(stripe: Stripe, row: {
     if (!row.subscriptionId)
         return null;
     const sub = await stripe.subscriptions.retrieve(row.subscriptionId, { expand: ['latest_invoice.confirmation_secret'] });
-    if (sub.livemode || id(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId || sub.items.data.length !== 1 || sub.items.data[0].quantity !== 1)
+    if (!stripeObjectMatchesEnvironment(sub) || id(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId || sub.items.data.length !== 1 || sub.items.data[0].quantity !== 1)
         throw Error('Subscription mapping changed.');
     return sub;
 }
 function basis(sub: Stripe.Subscription | null) { return sub ? { id: sub.id, price: sub.items.data[0].price.id, start: sub.items.data[0].current_period_start, end: sub.items.data[0].current_period_end, invoice: id(sub.latest_invoice) ?? null, schedule: id(sub.schedule) ?? null, cancel: sub.cancel_at_period_end } : null; }
+function requireAutomaticTax(sub: Stripe.Subscription) {
+    if (!sub.automatic_tax.enabled)
+        throw Error('Subscription tax settings require review.');
+}
 async function workspaceOwnerId(trx: Knex.Transaction, workspaceId: string) {
     const workspace = await trx('workspaces').where({ id: workspaceId }).whereNull('deletionRequestedAt').forShare().first('ownerId');
     if (!workspace?.ownerId)
@@ -30,13 +34,13 @@ async function workspaceOwnerId(trx: Knex.Transaction, workspaceId: string) {
 }
 async function previewAmount(stripe: Stripe, sub: Stripe.Subscription, plan: PaidWorkspacePlanId, at: number) {
     const invoice = await stripe.invoices.createPreview({ subscription: sub.id, subscription_details: { items: [{ id: sub.items.data[0].id, price: stripePlanPrice(plan) }], proration_date: at, proration_behavior: 'always_invoice' } });
-    if (invoice.currency !== 'usd' || invoice.amount_due < 0)
+    if (!stripeObjectMatchesEnvironment(invoice) || invoice.currency !== 'usd' || invoice.amount_due < 0 || !invoice.automatic_tax.enabled || invoice.automatic_tax.status !== 'complete')
         throw Error('Unsupported invoice.');
     return invoice.amount_due;
 }
 /** Durable quoted intent; request bodies never choose a customer, price, amount or effective date. */
 async function previewPlanChangeFor(db: Knex, actor: { type: 'owner'; userId: string } | { type: 'admin' }, workspaceId: string, plan: WorkspacePlanId, provider?: Stripe) {
-    const stripe = provider ?? stripeSandbox();
+    const stripe = provider ?? stripeBilling();
     return db.transaction(async (trx) => {
         await lockWorkspaceBilling(trx, workspaceId);
         const userId = actor.type === 'admin' ? await workspaceOwnerId(trx, workspaceId) : actor.userId;
@@ -62,6 +66,7 @@ async function previewPlanChangeFor(db: Knex, actor: { type: 'owner'; userId: st
         if (active && active.items.data[0].current_period_end <= now + 600)
             throw Error('Wait until your renewal finishes before changing plans.');
         const kind = !active ? 'checkout' : plan === 'free' ? 'free' : getWorkspacePlan(plan).monthlyPriceCents > getWorkspacePlan(current).monthlyPriceCents ? 'upgrade' : 'downgrade';
+        if (active && (kind === 'upgrade' || kind === 'downgrade')) requireAutomaticTax(active);
         const amountDue = kind === 'upgrade' && plan !== 'free' ? await previewAmount(stripe, active!, plan, now) : kind === 'checkout' ? getWorkspacePlan(plan).monthlyPriceCents : 0;
         const quote = { id: randomUUID(), plan, kind, amountDue, currency: 'usd', effectiveAt: new Date((kind === 'downgrade' || kind === 'free' ? active!.items.data[0].current_period_end : now) * 1000).toISOString(), expiresAt: new Date((now + 600) * 1000).toISOString() };
         if (kind === 'downgrade' || kind === 'free') await assertCaptureDowngrade(trx, workspaceId, plan, new Date(quote.effectiveAt));
@@ -77,7 +82,7 @@ export async function previewAdminPlanChange(db: Knex, workspaceId: string, plan
 }
 /** Persist applying before network mutation. Retry uses the same Stripe idempotency keys. */
 async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, policy: { allowCheckout?: boolean; requireActivePaidSubscription?: boolean; auditActorId?: string; cancellationOnly?: boolean } = {}): Promise<PlanChangeResult> {
-    const stripe = provider ?? stripeSandbox();
+    const stripe = provider ?? stripeBilling();
     const kind = await db.transaction(async (trx) => {
         await lockWorkspaceBilling(trx, workspaceId);
         await ownerBilling(trx, userId, workspaceId);
@@ -98,6 +103,7 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
                 throw Error('A change is already running.');
             const row = await trx('workspaceSubscriptions').where({ workspaceId }).first();
             const sub = await subscription(stripe, row, workspaceId);
+            if (sub && (quote.kind === 'upgrade' || quote.kind === 'downgrade')) requireAutomaticTax(sub);
             if (policy.requireActivePaidSubscription &&
                 (!sub || sub.status !== 'active' || sub.pending_update || sub.schedule || sub.cancel_at_period_end ||
                     sub.items.data[0].current_period_end <= Math.floor(Date.now() / 1000) + 600)) {
@@ -140,6 +146,7 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
                 if (!attempt.sessionId)
                     throw Error('An earlier checkout needs reconciliation.');
                 const session = await stripe.checkout.sessions.retrieve(attempt.sessionId);
+                if (!stripeObjectMatchesEnvironment(session)) throw Error('Checkout mapping mismatch.');
                 if (session.status === 'complete')
                     throw Error('An earlier payment is being confirmed.');
                 if (session.status === 'open')
@@ -172,6 +179,7 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
         let sub = await subscription(stripe, row, workspaceId);
         if (!sub || sub.id !== quote.basis.id)
             throw Error('Subscription changed.');
+        if (quote.kind === 'upgrade' || quote.kind === 'downgrade') requireAutomaticTax(sub);
         if (policy.requireActivePaidSubscription &&
             (sub.status !== 'active' ||
                 (quote.state !== 'payment' && (sub.pending_update || sub.schedule || sub.cancel_at_period_end)) ||
@@ -206,7 +214,7 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
                 scheduleId = schedule.id;
                 await trx('billingPlanChanges').where({ id: quote.id }).update({ scheduleId });
             }
-            await stripe.subscriptionSchedules.update(scheduleId, { end_behavior: 'release', proration_behavior: 'none', phases: [{ start_date: quote.basis.start, end_date: quote.basis.end, items: [{ price: quote.basis.price, quantity: 1 }], proration_behavior: 'none' }, { start_date: quote.basis.end, duration: { interval: 'month', interval_count: 1 }, items: [{ price: stripePlanPrice(quote.targetPlan), quantity: 1 }], proration_behavior: 'none' }] }, { idempotencyKey: `salesmora-phases-${quote.id}` });
+            await stripe.subscriptionSchedules.update(scheduleId, { end_behavior: 'release', proration_behavior: 'none', default_settings: { automatic_tax: { enabled: true } }, phases: [{ start_date: quote.basis.start, end_date: quote.basis.end, items: [{ price: quote.basis.price, quantity: 1 }], automatic_tax: { enabled: true }, proration_behavior: 'none' }, { start_date: quote.basis.end, duration: { interval: 'month', interval_count: 1 }, items: [{ price: stripePlanPrice(quote.targetPlan), quantity: 1 }], automatic_tax: { enabled: true }, proration_behavior: 'none' }] }, { idempotencyKey: `salesmora-phases-${quote.id}` });
         }
         const status = quote.kind === 'upgrade' ? 'complete' : 'scheduled';
         await trx('billingPlanChanges').where({ id: quote.id }).update({ state: status });
@@ -257,7 +265,7 @@ export async function confirmAdminPlanChange(db: Knex, staffUserId: string, work
 }
 /** Undo only our scheduled change, before its effective date. Never release unrelated schedules. */
 export async function undoPlanChange(db: Knex, userId: string, workspaceId: string, quoteId: string): Promise<PlanChangeResult> {
-    const stripe = stripeSandbox();
+    const stripe = stripeBilling();
     await db.transaction(async (trx) => {
         await lockWorkspaceBilling(trx, workspaceId);
         await ownerBilling(trx, userId, workspaceId);
@@ -276,7 +284,7 @@ export async function undoPlanChange(db: Knex, userId: string, workspaceId: stri
             if (id(sub.schedule) && id(sub.schedule) !== quote.scheduleId)
                 throw Error('Schedule mapping changed.');
             const schedule = await stripe.subscriptionSchedules.retrieve(quote.scheduleId);
-            if (id(schedule.customer) !== row.customerId || schedule.livemode)
+            if (id(schedule.customer) !== row.customerId || !stripeObjectMatchesEnvironment(schedule))
                 throw Error('Schedule mapping changed.');
             if (schedule.status !== 'released')
                 await stripe.subscriptionSchedules.release(quote.scheduleId, { preserve_cancel_date: false }, { idempotencyKey: `salesmora-undo-${quote.id}` });

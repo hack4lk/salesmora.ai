@@ -24,6 +24,11 @@ const isTest = process.argv.includes('--test');
 const connection = isTest ? process.env.TEST_DATABASE_URL : process.env.MIGRATION_DATABASE_URL ?? process.env.DATABASE_URL;
 if (!connection) throw Error('Missing owner database URL. Set MIGRATION_DATABASE_URL or run pnpm db:setup.');
 if (isTest && !new URL(connection).pathname.endsWith('_test')) throw Error('Test roles require a database ending in _test.');
+if (process.env.RAILWAY_ENVIRONMENT_NAME === 'production' ||
+  process.env.RAILWAY_ENVIRONMENT_ID === 'abfca907-f4a9-490d-91aa-79afd1ef0e2c' ||
+  decodeURIComponent(new URL(connection).pathname) === '/salesmora_production') {
+  throw Error('Use the guarded role provisioner for production.');
+}
 
 const loginRoles = [
   { name: RUNTIME_LOGIN_ROLES.web, password: process.env.DB_WEB_PASSWORD, runtime: true },
@@ -40,6 +45,7 @@ const db = createDatabase(connection);
 await client.connect();
 try {
   const { rows: [{ owner, database }] } = await client.query<{ owner: string; database: string }>('SELECT current_user AS owner, current_database() AS database');
+  if (database === 'salesmora_production') throw Error('Use the guarded role provisioner for production.');
   if (loginRoles.some(role => role.name === owner)) throw Error('Connect with the schema owner, not a runtime role.');
   const exists = async (name: string) => Boolean((await client.query('SELECT 1 FROM pg_roles WHERE rolname = $1', [name])).rowCount);
   // Roles are cluster-wide, so the test database reuses the roles created for development.

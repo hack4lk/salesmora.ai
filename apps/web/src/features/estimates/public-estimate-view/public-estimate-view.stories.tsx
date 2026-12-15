@@ -55,6 +55,15 @@ export const PayDepositWithSquare: Story = {
   },
 };
 
+export const PayDepositWithSquareProduction: Story = {
+  args: { source: { ...ready, squareDeposit: { status: "ready", paymentUrl: "https://squareup.com/pay-invoice/estimate-deposit" } } },
+  play: async ({ canvasElement }) => {
+    const deposit = within(within(canvasElement).getByRole("complementary", { name: "Estimate deposit" }));
+    await expect(deposit.getByRole("link", { name: "Pay deposit with Square" }))
+      .toHaveAttribute("href", "https://squareup.com/pay-invoice/estimate-deposit");
+  },
+};
+
 export const PublishedWithoutEmail: Story = {
   args: { source: captured({ ...d, recipientEmail: "" }) },
   play: Sent.play,

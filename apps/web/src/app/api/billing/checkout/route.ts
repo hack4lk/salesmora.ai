@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { billingCheckoutRequestSchema } from '@salesmora/contracts';
-import { sandboxBillingEnabled, BillingAccessError, createWorkspaceCheckout, reconcileWorkspaceSubscription, billingOnboarding } from '@salesmora/data';
+import { workspaceBillingEnabled, BillingAccessError, BillingCheckoutReconciliationError, createWorkspaceCheckout, reconcileWorkspaceSubscription, billingOnboarding } from '@salesmora/data';
 import { getSession } from '../../../../server/auth/session';
 import { database } from '../../../../server/workspaces/store';
 import { safelyDeliverOwnerInvitations } from '../../../../server/invitations/store';
 const input = billingCheckoutRequestSchema;
 export async function POST(request: Request) {
-  if (!sandboxBillingEnabled()) return NextResponse.json({error:'Billing is unavailable.'},{status:503});
+  if (!workspaceBillingEnabled()) return NextResponse.json({error:'Billing is unavailable.'},{status:503});
   const baseURL = process.env.BETTER_AUTH_URL;
   if (!baseURL || request.headers.get('origin') !== new URL(baseURL).origin) return NextResponse.json({error:'Invalid origin.'},{status:403});
   const session = await getSession();
@@ -29,6 +29,7 @@ export async function POST(request: Request) {
     return NextResponse.json({billing},{headers:{'Cache-Control':'no-store'}});
   } catch (error) {
     if (error instanceof BillingAccessError) return NextResponse.json({error:error.message},{status:403});
+    if (error instanceof BillingCheckoutReconciliationError) return NextResponse.json({error:error.message},{status:409});
     return NextResponse.json({error:'Payment could not be completed or confirmed yet. Try again; your progress is saved.'},{status:409});
   }
 }

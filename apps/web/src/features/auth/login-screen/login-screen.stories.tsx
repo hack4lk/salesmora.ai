@@ -31,6 +31,14 @@ export const Default: Story = {
   },
 };
 export const Mobile: Story = { globals: { viewport: { value: 'phone', isRotated: false } } };
+export const AccountSignIn: Story = {
+  args: { notice: copy.accountNotice },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(copy.accountNotice)).toBeVisible();
+    await expect(canvas.queryByText(copy.previewNotice)).not.toBeInTheDocument();
+  },
+};
 export const Validation: Story = {
   play: async ({ canvasElement, args }) => {
     const canvas = within(canvasElement);

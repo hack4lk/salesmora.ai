@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto';
 import { captureReadinessResponseSchema } from '@salesmora/contracts';
 import type { CaptureDeliveryAuthority } from '@salesmora/data';
-import { capturePublicationWorkspaces, captureReadinessKey, captureWebsiteSchemaReady } from '@salesmora/data/lead-capture/delivery-policy';
+import { capturePublicationWorkspaceAllowed, capturePublicationWorkspaces, captureReadinessKey, captureWebsiteSchemaReady } from '@salesmora/data/lead-capture/delivery-policy';
 
 /** Private server configuration; never log this object because it contains the probe token. */
 export function captureSchedulerConfiguration(env: NodeJS.ProcessEnv = process.env) {
   if (env.CAPTURE_SCHEDULER_ENABLED !== 'true') return null;
   try {
     const workspaces = capturePublicationWorkspaces(env.CAPTURE_PUBLICATION_WORKSPACE_IDS);
-    if (!workspaces?.length || !captureReadinessKey(env.CAPTURE_READINESS_SECRET)) throw Error();
+    if (!workspaces || !captureReadinessKey(env.CAPTURE_READINESS_SECRET)) throw Error();
     const url = new URL(env.CAPTURE_READINESS_URL ?? ''), origin = new URL(env.CAPTURE_PUBLIC_ORIGIN ?? '');
     const local = env.NODE_ENV !== 'production';
     const loopback = (host: string) => ['localhost', '127.0.0.1'].includes(host);
@@ -23,7 +23,7 @@ export function workerCaptureDelivery(config: NonNullable<ReturnType<typeof capt
   return {
     scheduledType: 'website',
     websiteReady: async (trx, workspaceId) => {
-      if (!config.workspaces.includes(workspaceId)) return false;
+      if (!capturePublicationWorkspaceAllowed(config.workspaces, workspaceId)) return false;
       try { if (!await captureWebsiteSchemaReady(trx)) return false; } catch { return false; }
       const requestId = randomUUID();
       const controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined;

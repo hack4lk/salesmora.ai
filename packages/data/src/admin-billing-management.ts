@@ -5,7 +5,7 @@ import {
   type AdminWorkspaceBillingResponse,
 } from '@salesmora/contracts';
 import type { Knex } from 'knex';
-import { stripeSandbox, type Stripe } from './billing/stripe';
+import { stripeBilling, stripeLiveMode, stripeObjectMatchesEnvironment, type Stripe } from './billing/stripe';
 import { lockWorkspaceBilling } from './billing/checkout';
 
 const providerId = (value: string | { id: string } | null | undefined) =>
@@ -181,14 +181,14 @@ async function verifiedStripeWorkspace(
   subscriptionId: string | null,
 ) {
   const customer = await stripe.customers.retrieve(customerId);
-  if (customer.deleted || customer.livemode || customer.metadata.workspaceId !== workspaceId) {
+  if (customer.deleted || !stripeObjectMatchesEnvironment(customer) || customer.metadata.workspaceId !== workspaceId) {
     throw new BillingProviderScopeError('Billing customer scope mismatch.');
   }
 
   let subscription: Stripe.Subscription | null = null;
   if (subscriptionId) {
     subscription = await stripe.subscriptions.retrieve(subscriptionId);
-    if (subscription.livemode || providerId(subscription.customer) !== customerId ||
+    if (!stripeObjectMatchesEnvironment(subscription) || providerId(subscription.customer) !== customerId ||
         subscription.metadata.workspaceId !== workspaceId) {
       throw new BillingProviderScopeError('Billing subscription scope mismatch.');
     }
@@ -196,14 +196,14 @@ async function verifiedStripeWorkspace(
 
   const history = await stripe.invoices.list({ customer: customerId, limit: 12 });
   if (history.data.some(invoice =>
-    invoice.livemode || providerId(invoice.customer) !== customerId || invoice.currency !== 'usd')) {
+    !stripeObjectMatchesEnvironment(invoice) || providerId(invoice.customer) !== customerId || invoice.currency !== 'usd')) {
     throw new BillingProviderScopeError('Billing invoice scope mismatch.');
   }
   return { customer, subscription, invoices: history.data };
 }
 
-function testDashboardUrl(resource: 'customers' | 'subscriptions' | 'invoices', id: string) {
-  return `https://dashboard.stripe.com/test/${resource}/${id}`;
+function stripeDashboardUrl(resource: 'customers' | 'subscriptions' | 'invoices', id: string) {
+  return `https://dashboard.stripe.com/${stripeLiveMode() ? '' : 'test/'}${resource}/${id}`;
 }
 
 export async function readAdminWorkspaceBilling(
@@ -282,14 +282,14 @@ export async function readAdminWorkspaceBilling(
   }
   if (row?.customerId) {
     try {
-      const stripe = stripeSandbox();
+      const stripe = stripeBilling();
       const verified = await verifiedStripeWorkspace(stripe, workspaceId, row.customerId, row.subscriptionId);
       const methodId = providerId(verified.subscription?.default_payment_method) ??
         providerId(verified.customer.invoice_settings.default_payment_method);
 
       if (methodId) {
         const method = await stripe.paymentMethods.retrieve(methodId);
-        if (method.livemode || providerId(method.customer) !== row.customerId) {
+        if (!stripeObjectMatchesEnvironment(method) || providerId(method.customer) !== row.customerId) {
           throw new BillingProviderScopeError('Billing payment method scope mismatch.');
         }
         if (method.card) {
@@ -369,7 +369,7 @@ export async function readAdminWorkspaceBillingLinks(
   let verified: Awaited<ReturnType<typeof verifiedStripeWorkspace>>;
   try {
     verified = await verifiedStripeWorkspace(
-      stripeSandbox(),
+      stripeBilling(),
       workspaceId,
       row.customerId,
       row.subscriptionId,
@@ -389,14 +389,14 @@ export async function readAdminWorkspaceBillingLinks(
   return adminWorkspaceBillingLinksResponseSchema.parse({
     workspaceId,
     providerStatus: 'available',
-    customerUrl: testDashboardUrl('customers', verified.customer.id),
+    customerUrl: stripeDashboardUrl('customers', verified.customer.id),
     subscriptionUrl: verified.subscription
-      ? testDashboardUrl('subscriptions', verified.subscription.id)
+      ? stripeDashboardUrl('subscriptions', verified.subscription.id)
       : null,
     invoices: verified.invoices.map(invoice => ({
       number: invoice.number,
       createdAt: new Date(invoice.created * 1000).toISOString(),
-      url: testDashboardUrl('invoices', invoice.id),
+      url: stripeDashboardUrl('invoices', invoice.id),
     })),
   });
 }

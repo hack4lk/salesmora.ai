@@ -1,4 +1,4 @@
-import { sandboxBillingEnabled } from '@salesmora/data';
+import { stripeLiveMode, workspaceBillingEnabled } from '@salesmora/data';
 import { readRegistrationDocuments } from '@salesmora/data/legal-gate';
 import { readPublicLegalChange } from '@salesmora/data/legal-publication';
 import { invitationReturnPath } from '../../../server/invitations/context';
@@ -18,6 +18,6 @@ export default async function RegisterPage({ searchParams }: { searchParams: Pro
   const { plan } = await searchParams;
   const documents = await readRegistrationDocuments(database());
   const change = await readPublicLegalChange(database());
-  return <PublicAuthPage><RegistrationRoute billingEnabled={sandboxBillingEnabled()} initialPlanQuery={plan} documents={documents}
+  return <PublicAuthPage><RegistrationRoute billingEnabled={workspaceBillingEnabled()} liveBilling={stripeLiveMode()} initialPlanQuery={plan} documents={documents}
     upcomingDocuments={change ? upcomingRegistrationDocuments(legalChangeNoticeData(change)) : undefined} /></PublicAuthPage>;
 }

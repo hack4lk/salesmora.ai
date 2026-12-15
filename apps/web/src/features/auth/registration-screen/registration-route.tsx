@@ -21,10 +21,10 @@ async function register(values: RegistrationSubmission, plan?: PaidWorkspacePlan
   return { ok: true };
 }
 
-export function RegistrationRoute({ billingEnabled = false, initialPlanQuery, documents, upcomingDocuments }: { billingEnabled?: boolean; initialPlanQuery?: string | string[]; documents?: RegistrationDocuments | null; upcomingDocuments?: UpcomingRegistrationDocuments }) {
+export function RegistrationRoute({ billingEnabled = false, liveBilling = false, initialPlanQuery, documents, upcomingDocuments }: { billingEnabled?: boolean; liveBilling?: boolean; initialPlanQuery?: string | string[]; documents?: RegistrationDocuments | null; upcomingDocuments?: UpcomingRegistrationDocuments }) {
   if (billingEnabled) {
     const parsed = paidWorkspacePlanIdSchema.safeParse(initialPlanQuery === 'free' ? 'starter' : initialPlanQuery);
-    return <RegistrationPlanScreen layoutVariant="public" documents={documents} upcomingDocuments={upcomingDocuments} onSubmit={(values, plan) => register(values, plan, documents)} notice={copy.sandboxNotice} initialPlan={parsed.success ? parsed.data : undefined} initialStage={parsed.success ? 'account' : 'plan'} invalidInitialPlan={initialPlanQuery !== undefined && !parsed.success} />;
+    return <RegistrationPlanScreen layoutVariant="public" documents={documents} upcomingDocuments={upcomingDocuments} onSubmit={(values, plan) => register(values, plan, documents)} notice={liveBilling ? copy.liveNotice : copy.sandboxNotice} initialPlan={parsed.success ? parsed.data : undefined} initialStage={parsed.success ? 'account' : 'plan'} invalidInitialPlan={initialPlanQuery !== undefined && !parsed.success} />;
   }
-  return <RegistrationScreen layoutVariant="public" documents={documents} upcomingDocuments={upcomingDocuments} onSubmit={values => register(values, undefined, documents)} notice={copy.localNotice} />;
+  return <RegistrationScreen layoutVariant="public" documents={documents} upcomingDocuments={upcomingDocuments} onSubmit={values => register(values, undefined, documents)} notice={copy.accountNotice} />;
 }

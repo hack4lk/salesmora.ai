@@ -1,4 +1,4 @@
-import { sandboxBillingEnabled } from './billing/stripe';
+import { workspaceBillingEnabled } from './billing/stripe';
 import { effectiveWorkspacePlan, getWorkspacePlan } from '@salesmora/domain';
 import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
@@ -68,7 +68,7 @@ function allowanceFromRow(row: AllowanceRow | undefined) {
   if (!row) throw Error('AI allowance query returned no result');
   let monthlyTokens = row.override === null
     ? defaultMonthlyAITokens(row.defaultTokens ?? undefined) : Number(row.override);
-  if (sandboxBillingEnabled() && row.override === null && row.billing &&
+  if (workspaceBillingEnabled() && row.override === null && row.billing &&
     (!row.billing.transitionUntil || new Date(row.billing.transitionUntil).getTime() <= row.at.getTime())) {
     monthlyTokens = getWorkspacePlan(effectiveWorkspacePlan(row.billing, row.workspace, row.at).plan).limits.aiTokensPerMonth;
   }

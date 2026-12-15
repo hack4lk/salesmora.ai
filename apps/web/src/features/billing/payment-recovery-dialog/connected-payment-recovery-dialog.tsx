@@ -15,7 +15,7 @@ export function ConnectedPaymentRecoveryDialog({workspaceId,snapshot,publishable
   const[cardOpen,setCardOpen]=useState(false);
   const mounted=useRef(true),running=useRef(false),updated=useRef(onUpdated);
   useEffect(()=>{updated.current=onUpdated;},[onUpdated]);
-  const stripe=useMemo(()=>publishableKey?.startsWith('pk_test_')?loadStripe(publishableKey).catch(()=>null):null,[publishableKey]);
+  const stripe=useMemo(()=>publishableKey && /^pk_(test|live)_/.test(publishableKey)?loadStripe(publishableKey).catch(()=>null):null,[publishableKey]);
   async function request(action:'preview'|'confirm'|'status',quoteId?:string){
     return api.request(action==='preview'?{workspaceId,action}:{workspaceId,action,quoteId},action!=='preview');
   }

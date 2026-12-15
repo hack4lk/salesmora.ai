@@ -4,7 +4,7 @@ import {
   getWorkspacePlan,
   workspacePlanCatalogVersion,
 } from "@salesmora/domain";
-import { sandboxBillingEnabled } from "@salesmora/data";
+import { workspaceBillingEnabled } from "@salesmora/data";
 import { workspacePlanIdSchema } from "@salesmora/contracts";
 import { authorize } from "@salesmora/domain";
 import {
@@ -78,7 +78,7 @@ export async function createWorkspace(userId: string, input: WorkspaceInput) {
       )
     )
       throw new Error("Owner cannot be invited.");
-    const billingEnabled = sandboxBillingEnabled();
+    const billingEnabled = workspaceBillingEnabled();
     const selectedPlan = workspacePlanIdSchema.parse(user.registrationPlan ?? "free");
     const plan = billingEnabled && selectedPlan === "free" ? "starter" : selectedPlan;
     if (

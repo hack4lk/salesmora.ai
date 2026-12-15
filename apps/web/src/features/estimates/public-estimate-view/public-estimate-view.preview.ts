@@ -1,4 +1,4 @@
-import { squareSandboxPaymentUrl } from "@salesmora/contracts";
+import { squarePaymentUrl } from "@salesmora/contracts";
 import { reviewEstimatePaper, type EstimatePaperSource } from "../estimate-preview-paper/estimate-preview-paper.preview";
 
 export type PublicEstimateSnapshot = Extract<EstimatePaperSource, { state: "snapshot" }>;
@@ -23,6 +23,6 @@ export function reviewPublicEstimate(source: PublicEstimateSource): PublicEstima
   }
   const deposit = source.squareDeposit;
   const squareDeposit = deposit && source.snapshot.amounts.depositCents > 0 &&
-    (deposit.status === "queued" || squareSandboxPaymentUrl.safeParse(deposit.paymentUrl).success) ? deposit : undefined;
+    (deposit.status === "queued" || squarePaymentUrl.safeParse(deposit.paymentUrl).success) ? deposit : undefined;
   return { state: "ready", snapshot: source.snapshot, ...(squareDeposit && { squareDeposit }) };
 }

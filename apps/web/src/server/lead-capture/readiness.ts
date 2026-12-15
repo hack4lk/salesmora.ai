@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { captureReadinessRequestSchema } from '@salesmora/contracts';
-import { captureReadinessKey } from '@salesmora/data/lead-capture/delivery-policy';
+import { capturePublicationWorkspaceAllowed, captureReadinessKey } from '@salesmora/data/lead-capture/delivery-policy';
 import { captureWebsiteDeliveryPolicy } from './delivery';
 const headers = { 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' };
 const reply = (status: number) => Response.json({ error: 'Readiness unavailable.' }, { status, headers });
@@ -23,5 +23,5 @@ export async function captureReadiness(request: Request, env: Record<string, str
   } catch { void reader.cancel().catch(() => {}); return reply(400); } finally { clearTimeout(timer); reader.releaseLock(); }
   const parsed = captureReadinessRequestSchema.safeParse(input); if (!parsed.success) return reply(400);
   const policy = captureWebsiteDeliveryPolicy(env);
-  return Response.json({ ...parsed.data, origin: policy?.origin ?? null, websiteReady: !!policy?.workspaces.includes(parsed.data.workspaceId) }, { headers });
+  return Response.json({ ...parsed.data, origin: policy?.origin ?? null, websiteReady: !!policy && capturePublicationWorkspaceAllowed(policy.workspaces, parsed.data.workspaceId) }, { headers });
 }

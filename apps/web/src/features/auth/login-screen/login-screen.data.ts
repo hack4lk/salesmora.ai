@@ -6,7 +6,7 @@ export const loginScreenData = {
   description: 'Sign in to your SalesMora.ai account.',
   footer: 'Your customer work, in one place.',
   previewNotice: 'Storybook preview: sign-in is mocked. No sessions are created.',
-  localNotice: 'Local development: sign in with an account you created on this machine.',
+  accountNotice: 'Sign in with the work email and password you used to create your account.',
   accountPrompt: 'New to SalesMora.ai?',
   register: 'Create an account',
   registerHref: '/register',

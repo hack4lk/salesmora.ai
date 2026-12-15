@@ -18,5 +18,6 @@ export async function startSlackDeliveries(db: Knex) {
   };
   const timer = setInterval(tick, 1_000);
   tick();
+  console.log(JSON.stringify({ event: 'worker.slack_delivery_started' }));
   return async () => { clearInterval(timer); await running; };
 }

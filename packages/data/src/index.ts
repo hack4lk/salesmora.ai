@@ -75,9 +75,9 @@ export {
 export { createFeatureFlagReader, isFeatureFlagEnabled } from './feature-flags';
 export { isRolloutFlagEnabled } from './rollout-flags';
 export { cleanupExpiredChat, chatRetentionDays } from './chat-retention';
-export { sandboxBillingEnabled, stripeSandbox, stripePlanPrice, verifyBillingWebhook } from './billing/stripe';
+export { sandboxBillingEnabled, stripeSandbox, stripeLiveMode, workspaceBillingEnabled, stripeBilling, stripePublishableKey, stripePlanPrice, verifyBillingWebhook } from './billing/stripe';
 export type { Stripe } from './billing/stripe';
-export { BillingAccessError, billingOnboarding, createWorkspaceCheckout } from './billing/checkout';
+export { BillingAccessError, BillingCheckoutReconciliationError, billingOnboarding, createWorkspaceCheckout } from './billing/checkout';
 export { recordBillingEvent, processBillingEvents, reconcileWorkspaceSubscription } from './billing/events';
 export { readWorkspaceBilling, billingReadAllowed } from './billing/summary';
 export {

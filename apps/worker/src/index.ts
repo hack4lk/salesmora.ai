@@ -190,9 +190,9 @@ async function main() {
       stopConstantContact = await startConstantContactEnrollments(db);
       stopLegalNoticeEmails = await startLegalNoticeEmails(db);
       stopLegalChangeActivation = await startLegalChangeActivation(db);
+      stopSlack = await startSlackDeliveries(db);
       if (config.tasks !== "retention") {
         stopAdminWorkspaceExports = await startAdminWorkspaceExports(db);
-        stopSlack = await startSlackDeliveries(db);
       }
     }
     console.log(

@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { planChangeRequestSchema } from '@salesmora/contracts';
-import { CaptureCapacityError, BillingAccessError, sandboxBillingEnabled, previewPlanChange, confirmPlanChange, undoPlanChange } from '@salesmora/data';
+import { CaptureCapacityError, BillingAccessError, workspaceBillingEnabled, previewPlanChange, confirmPlanChange, undoPlanChange } from '@salesmora/data';
 import { getSession } from '../../../../server/auth/session';
 import { database } from '../../../../server/workspaces/store';
 import { readLegalGateStatus } from '@salesmora/data/legal-gate';
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 export async function POST(request: Request) {
-    if (!sandboxBillingEnabled())
+    if (!workspaceBillingEnabled())
         return reply({ error: 'Billing is unavailable.' }, 503);
     if (!process.env.BETTER_AUTH_URL || request.headers.get('origin') !== new URL(process.env.BETTER_AUTH_URL).origin)
         return reply({ error: 'Invalid origin.' }, 403);

@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { isIP } from 'node:net';
 import type { CaptureSubmissionLimits } from '@salesmora/data';
-import { capturePublicationWorkspaces } from '@salesmora/data/lead-capture/delivery-policy';
+import { capturePublicationWorkspaceAllowed, capturePublicationWorkspaces } from '@salesmora/data/lead-capture/delivery-policy';
 import { capturePublicConfig } from './public-config';
 function secret(value?: string) { if (!value) return null; const key = Buffer.from(value, 'base64'); return key.length === 32 && key.toString('base64') === value ? key : null; }
 function integer(value: string | undefined, fallback?: number) { const n = value === undefined || value === '' ? fallback : Number(value); return n !== undefined && Number.isSafeInteger(n) && n > 0 && n <= 1000000000000 ? n : null; }
@@ -42,13 +42,13 @@ export function captureWebsiteDeliveryPolicy(env: Record<string, string | undefi
   if (env.CAPTURE_WEBSITE_PUBLICATION_ENABLED !== 'true') return null;
   if (env.NODE_ENV === 'production' && (env.SALESMORA_TEST_SERVER || env.CAPTURE_TURNSTILE_TEST_ORIGIN || env.TEST_DATABASE_URL)) return null;
   const workspaces = capturePublicationWorkspaces(env.CAPTURE_PUBLICATION_WORKSPACE_IDS), policy = captureSubmissionPolicy(env);
-  return workspaces?.length && policy ? { workspaces, origin: policy.origin } : null;
+  return workspaces && policy ? { workspaces, origin: policy.origin } : null;
 }
 
 /** Persisted artifacts use the same policy, with a legacy explicitly configured local preview. */
 export function captureInstallationOrigin(env: Record<string, string | undefined> = process.env, workspaceId?: string) {
   const policy = captureWebsiteDeliveryPolicy(env);
-  if (workspaceId && policy?.workspaces.includes(workspaceId)) return policy.origin;
+  if (workspaceId && policy && capturePublicationWorkspaceAllowed(policy.workspaces, workspaceId)) return policy.origin;
   const local = captureSubmissionPolicy(env);
   return env.CAPTURE_WEBSITE_PUBLICATION_ENABLED === undefined && env.NODE_ENV !== 'production' && local && ['localhost', '127.0.0.1'].includes(local.hostname) ? local.origin : undefined;
 }

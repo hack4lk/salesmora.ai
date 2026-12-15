@@ -24,9 +24,9 @@ afterEach(() => {
 });
 
 describe("local sharing rollout", () => {
-  it("enables scoped public reads only for the explicitly enabled HTTPS staging deployment", async () => {
+  it.each(["staging", "production"])("enables scoped public reads for the explicitly enabled HTTPS %s deployment", async environment => {
     vi.stubEnv("BETTER_AUTH_URL", "https://staging.example.test");
-    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "staging");
+    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", environment);
     vi.stubEnv("ESTIMATE_EMAIL_ENABLED", "true");
     mocks.read.mockResolvedValue({ state: "not-found" });
     mocks.logo.mockResolvedValue({ state: "not-found" });
@@ -34,7 +34,7 @@ describe("local sharing rollout", () => {
     expect(await publicEstimateLogo("fictional-token")).toEqual({ state: "not-found", status: 404 });
     expect(mocks.read).toHaveBeenCalledOnce(); expect(mocks.logo).toHaveBeenCalledOnce();
     mocks.read.mockClear(); mocks.logo.mockClear();
-    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "production");
+    vi.stubEnv("ESTIMATE_EMAIL_ENABLED", "false");
     expect(await publicEstimateSource("fictional-token")).toEqual({ source: { state: "unavailable" }, status: 503 });
     expect(await publicEstimateLogo("fictional-token")).toEqual({ state: "unavailable", status: 503 });
     expect(mocks.read).not.toHaveBeenCalled(); expect(mocks.logo).not.toHaveBeenCalled();

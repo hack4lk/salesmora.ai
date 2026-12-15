@@ -6,7 +6,8 @@ export const registrationScreenData = {
   description: 'Start a workspace for your business. You’ll add your business details next.',
   previewNotice: 'Storybook preview: submissions are mocked. No accounts are created.',
   sandboxNotice: 'Sandbox registration · Draft monthly prices in USD · Test payments only',
-  localNotice: 'Local development: this creates an account in your local database. Use fictional details.',
+  liveNotice: 'Monthly workspace plans in USD. Review your payment details before purchase.',
+  accountNotice: 'Create your account, then set up a workspace for your business.',
   successTitle: 'Account created',
   successMessage: 'Your account is ready. Opening account setup…',
   errors: {

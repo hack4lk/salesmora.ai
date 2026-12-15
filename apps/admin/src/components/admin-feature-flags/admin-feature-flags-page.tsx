@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   adminFeatureFlagOperationSchema,
@@ -71,6 +71,16 @@ export function AdminFeatureFlagsPage({ flags }: { flags: AdminFeatureFlagRespon
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const editorHeading = useRef<HTMLHeadingElement>(null);
+
+  const focusEditor = useCallback(() => {
+    editorHeading.current?.focus();
+    editorHeading.current?.scrollIntoView({ block: 'start' });
+  }, []);
+
+  useEffect(() => {
+    if (editing) focusEditor();
+  }, [editing, focusEditor]);
 
   const selectedFlag = flags.flags.find(flag => flag.id === editing);
   const disabled = pending || !flags.methods.includes(method) ||
@@ -81,6 +91,7 @@ export function AdminFeatureFlagsPage({ flags }: { flags: AdminFeatureFlagRespon
     (stage === 'verification' && method === 'totp' && !/^\d{6}$/.test(code.trim()));
 
   function beginEdit(flagId: AdminFeatureFlagId) {
+    if (editing === flagId) focusEditor();
     setEditing(flagId);
     setTargetType('global');
     setTargetId('');
@@ -218,7 +229,7 @@ export function AdminFeatureFlagsPage({ flags }: { flags: AdminFeatureFlagRespon
 
       {editing && selectedFlag && (
         <section className={styles.editor} aria-label="Change feature flag">
-          <h2>Change {selectedFlag.label}</h2>
+          <h2 ref={editorHeading} tabIndex={-1}>Change {selectedFlag.label}</h2>
           {stage === 'review' ? (
             <>
               <label>

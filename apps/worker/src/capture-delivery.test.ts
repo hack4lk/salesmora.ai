@@ -4,9 +4,23 @@ import { captureSchedulerConfiguration, workerCaptureDelivery } from './capture-
 const workspaceId = '00000000-0000-4000-8000-000000000001', other = '00000000-0000-4000-8000-000000000002';
 const env = { NODE_ENV: 'production', WORKER_TASKS: 'retention', CAPTURE_SCHEDULER_ENABLED: 'true', CAPTURE_PUBLICATION_WORKSPACE_IDS: workspaceId, CAPTURE_PUBLIC_ORIGIN: 'https://forms-staging.salesmora.ai', CAPTURE_READINESS_URL: 'http://web.railway.internal:3000/api/internal/lead-capture/readiness', CAPTURE_READINESS_SECRET: Buffer.alloc(32, 4).toString('base64') };
 const trx = { schema: { hasTable: vi.fn().mockResolvedValue(true) } } as unknown as Knex.Transaction;
-it('requires explicit scheduler scope, private URL, origin and dedicated token without changing retention mode', () => {
+it('requires valid scheduler scope, private URL, origin and dedicated token without changing retention mode', () => {
   expect(captureSchedulerConfiguration({})).toBeNull(); expect(captureSchedulerConfiguration(env)?.workspaces).toEqual([workspaceId]); expect(env.WORKER_TASKS).toBe('retention');
-  for (const override of [{ CAPTURE_PUBLICATION_WORKSPACE_IDS: '*' }, { CAPTURE_PUBLICATION_WORKSPACE_IDS: '' }, { CAPTURE_READINESS_SECRET: '' }, { CAPTURE_READINESS_URL: 'https://evil.test/api/internal/lead-capture/readiness' }, { CAPTURE_READINESS_URL: 'http://web.railway.internal:3000/api/internal/lead-capture/readiness?extra=true' }, { CAPTURE_READINESS_URL: 'http://secret@web.railway.internal:3000/api/internal/lead-capture/readiness' }, { CAPTURE_PUBLIC_ORIGIN: 'http://localhost' }]) expect(() => captureSchedulerConfiguration({ ...env, ...override })).toThrow('Invalid capture scheduler configuration.');
+  for (const override of [{ CAPTURE_PUBLICATION_WORKSPACE_IDS: '*' }, { CAPTURE_READINESS_SECRET: '' }, { CAPTURE_READINESS_URL: 'https://evil.test/api/internal/lead-capture/readiness' }, { CAPTURE_READINESS_URL: 'http://web.railway.internal:3000/api/internal/lead-capture/readiness?extra=true' }, { CAPTURE_READINESS_URL: 'http://secret@web.railway.internal:3000/api/internal/lead-capture/readiness' }, { CAPTURE_PUBLIC_ORIGIN: 'http://localhost' }]) expect(() => captureSchedulerConfiguration({ ...env, ...override })).toThrow('Invalid capture scheduler configuration.');
+});
+it('checks fresh web readiness for any workspace when the enabled scheduler has no pilot list', async () => {
+  for (const value of [undefined, '']) {
+    const config = captureSchedulerConfiguration({ ...env, CAPTURE_PUBLICATION_WORKSPACE_IDS: value })!;
+    const request = vi.fn(async (_url: Parameters<typeof fetch>[0], init?: RequestInit) => Response.json({ ...JSON.parse(String(init?.body)), origin: env.CAPTURE_PUBLIC_ORIGIN, websiteReady: true }));
+    const authority = workerCaptureDelivery(config, request);
+    expect(await authority.websiteReady(trx, workspaceId)).toBe(true);
+    expect(await authority.websiteReady(trx, other)).toBe(true);
+    expect(request).toHaveBeenCalledTimes(2);
+    request.mockClear();
+    expect(await authority.websiteReady(trx, 'invalid')).toBe(false);
+    expect(request).not.toHaveBeenCalled();
+    expect(captureSchedulerConfiguration({ ...env, CAPTURE_PUBLICATION_WORKSPACE_IDS: value, CAPTURE_SCHEDULER_ENABLED: 'false' })).toBeNull();
+  }
 });
 it('requires a fresh request/workspace/origin-bound response and never grants Gmail or out-of-scope readiness', async () => {
   let override: Record<string, unknown> = {};

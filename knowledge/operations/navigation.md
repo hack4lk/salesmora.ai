@@ -6,8 +6,8 @@ Home and the assistant launcher are available to all four roles by default. Indi
 
 ## Available menu items
 
-The left menu follows your current role permissions. Some permitted future features are labelled Coming soon and cannot be opened yet. Settings opens the default settings page; Permissions appears beneath it when allowed. A missing menu item cannot be unlocked by changing a URL.
+The left menu follows your current role permissions and enabled modules. Use the available entries for Leads, Customers, Estimates, Invoices, Calendar, Work Orders, Materials, Workflows, Reports, Lead Capture, Integrations and Settings. A missing menu item cannot be unlocked by changing a URL. Settings and its permission controls remain protected by their own grants.
 
 ## Open the assistant
 
-Use the floating assistant callout at the bottom right to open the dark-blue chat modal. Closing the modal hides it; Stop is the separate control for ending a running response. When live chat is enabled, the assistant explains current product help and reads your permitted Home pipeline counts. Chat sending can be disabled by server configuration. On Home and Create lead, authorized teammates can also prepare a lead draft and create it using the separate Confirm and create lead button. Other record changes remain unavailable.
+Use the SalesMora assistant callout to open chat. Closing chat hides it; Stop is the separate control for ending a running response. When enabled and supplied with published help, the assistant explains current product guidance. It can read authorized records and prepare supported changes on the current screen. Available tools depend on the screen and your permissions. Proposed changes require review and explicit confirmation in the app; a chat yes cannot save them. Chat sending can also be disabled by server configuration.

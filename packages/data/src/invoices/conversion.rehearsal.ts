@@ -426,12 +426,26 @@ export async function checkInvoiceConversionService(db: Knex) {
     reviewHash: purgeReview.reviewHash, submissionId: randomUUID() });
   await db("accounts").insert({ id: randomUUID(), userId: ownerId, accountId: ownerId, providerId: "credential",
     password: "fixture", createdAt: new Date(), updatedAt: new Date() });
+  await db("workspaceSubscriptions").insert({ workspaceId, catalogVersion: "test" });
+  const processedWebhook = {
+    id: `evt_${randomUUID()}`, type: "invoice.paid", objectId: "in_fixture",
+    workspaceId, processedAt: new Date("2026-12-08T00:00:00Z"),
+  };
+  const pendingWebhook = { ...processedWebhook, id: `evt_${randomUUID()}`, processedAt: null };
+  await db("billingWebhookEvents").insert([processedWebhook, pendingWebhook]);
   await requestAccountDeletion(db, ownerId, workspaceId, "Conversion fixture", async () => true);
   await db.transaction(async trx => {
     await trx.raw("SET LOCAL ROLE ??", ["salesmora_worker"]);
     await processAccountDeletions(trx);
   });
   assert.equal((await db("accountDeletionRequests").where({ userId: ownerId }).first()).state, "completed");
+  assert.equal(await db("workspaceSubscriptions").where({ workspaceId }).first(), undefined);
+  for (const webhook of [processedWebhook, pendingWebhook]) {
+    assert.deepEqual(
+      await db("billingWebhookEvents").where({ id: webhook.id }).first("id", "type", "objectId", "workspaceId", "processedAt"),
+      { ...webhook, workspaceId: null },
+    );
+  }
   assert.equal(await db("invoiceEstimateConversions").where({ workspaceId }).first(), undefined);
   assert.equal(await db("invoiceConversionReceipts").where({ workspaceId }).first(), undefined);
   assert.equal(await db("invoiceIssuances").where({ workspaceId }).first(), undefined);

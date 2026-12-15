@@ -35,6 +35,15 @@ Keep the app on `127.0.0.1`, matching its auth origin.
 
 All verification, invitation and reset emails share `apps/web/src/server/email/transport.ts`. Local loopback origins default to Mailpit; remote origins refuse Mailpit. Set `EMAIL_PROVIDER=resend`, `EMAIL_FROM=SalesMora Staging <no-reply@staging.mail.salesmora.ai>` and the domain-restricted `RESEND_API_KEY` on the Railway staging web service. Resend requires an HTTPS app origin; local origins cannot opt into live sends. Secrets are server-only and never bundled into the browser. No database migration is required.
 
+For production, use `EMAIL_FROM=SalesMora.ai <no-reply@mail.salesmora.ai>` and
+the production domain-restricted key on each service that sends email.
+The display name and angle brackets are required by the shared transport's
+validation; a bare email address is rejected before contacting Resend.
+After a configuration rollout, explicitly resend verification for an account
+whose automatic signup email failed; successful signup does not prove delivery.
+A sending-restricted key may reject read-only domain-list requests with
+`restricted_api_key`; that alone is not evidence that the key cannot send.
+
 The transport calls the fixed Resend HTTPS `/emails` endpoint with a 10-second timeout, existing HTML/plain-text templates and base64 CID logo attachments. Provider errors are reduced to generic errors; recipient addresses, API keys, message contents and auth links are not logged. It does not automatically retry ambiguous sends. Reset preflight checks the same configuration for existing and unknown accounts without contacting the provider; it cannot prove provider credentials are valid. A successful API response means accepted, not delivered to the inbox. Confirm delivery in Resend and exercise the actual inbox links after deployment.
 
 Provider reference: [Resend send API](https://resend.com/docs/api-reference/emails/send-email), [CID attachments](https://resend.com/changelog/embed-images-using-cid). Keep open/click tracking disabled for auth emails in Resend.

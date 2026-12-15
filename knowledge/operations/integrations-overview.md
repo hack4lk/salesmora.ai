@@ -2,7 +2,7 @@
 
 ## Find Integrations and check eligibility
 
-Open **Integrations** in the main workspace menu. Select a card to see setup steps. SalesMora offers help for Mailchimp, Constant Contact, QuickBooks Online, Google Calendar, Slack, and Square Sandbox. Which connectors are available depends on the environment and rollout.
+Open **Integrations** in the main workspace menu. Select a card to see setup steps. SalesMora offers help for Mailchimp, Constant Contact, QuickBooks Online, Google Calendar, Slack, and Square. Which connectors are available depends on the environment and rollout.
 
 Standard and Premium workspaces can enable available integrations. On Free, open a card and choose **Upgrade to enable integrations**. Workspace members with integration management access can change settings. If you can view a card but cannot change it, ask a workspace member with that access.
 

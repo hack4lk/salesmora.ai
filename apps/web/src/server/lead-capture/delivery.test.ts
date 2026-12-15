@@ -17,13 +17,28 @@ it('shares explicit scoped readiness with installation and retains schema/Gmail 
 });
 it('defaults off and rejects malformed scope, incomplete policy and production test configuration', () => {
   expect(captureWebsiteReady(workspaceId, {})).toBe(false);
-  for (const override of [{ CAPTURE_WEBSITE_PUBLICATION_ENABLED: 'false' }, { CAPTURE_SUBMISSIONS_ENABLED: 'false' }, { CAPTURE_PUBLICATION_WORKSPACE_IDS: '*' }, { CAPTURE_PUBLICATION_WORKSPACE_IDS: '' }, { CAPTURE_PUBLICATION_WORKSPACE_IDS: workspaceId + ',' }, { TURNSTILE_SECRET_KEY: '' }, { CAPTURE_CONTEXT_SECRET: '' }, { CAPTURE_CLIENT_IP_MODE: 'loopback' }, { CAPTURE_MAX_PENDING_ITEMS: '' }, { SALESMORA_TEST_SERVER: '1' }, { TEST_DATABASE_URL: 'local-fixture' }]) {
+  for (const override of [{ CAPTURE_WEBSITE_PUBLICATION_ENABLED: 'false' }, { CAPTURE_SUBMISSIONS_ENABLED: 'false' }, { CAPTURE_PUBLICATION_WORKSPACE_IDS: '*' }, { CAPTURE_PUBLICATION_WORKSPACE_IDS: workspaceId + ',' }, { TURNSTILE_SECRET_KEY: '' }, { CAPTURE_CONTEXT_SECRET: '' }, { CAPTURE_CLIENT_IP_MODE: 'loopback' }, { CAPTURE_MAX_PENDING_ITEMS: '' }, { SALESMORA_TEST_SERVER: '1' }, { TEST_DATABASE_URL: 'local-fixture' }]) {
     expect(captureWebsiteReady(workspaceId, { ...env, ...override })).toBe(false); expect(captureInstallationOrigin({ ...env, ...override }, workspaceId)).toBeUndefined();
   }
 });
 function request(body: unknown = { workspaceId, requestId: other }, token = key(4), method = 'POST') {
   return new Request('http://web.railway.internal:3000/api/internal/lead-capture/readiness', { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, ...(method === 'POST' ? { body: JSON.stringify(body) } : {}) });
 }
+it('allows every workspace without a pilot list only when the complete website policy is enabled', async () => {
+  for (const value of [undefined, '']) {
+    const global = { ...env, CAPTURE_PUBLICATION_WORKSPACE_IDS: value };
+    for (const id of [workspaceId, other]) {
+      expect(captureWebsiteReady(id, global)).toBe(true);
+      expect(captureInstallationOrigin(global, id)).toBe(env.CAPTURE_PUBLIC_ORIGIN);
+      expect(await captureDeliveryAuthority(global).websiteReady(trx, id)).toBe(true);
+    }
+    const response = await captureReadiness(request({ workspaceId: other, requestId: workspaceId }), global);
+    expect(await response.json()).toEqual({ workspaceId: other, requestId: workspaceId, origin: env.CAPTURE_PUBLIC_ORIGIN, websiteReady: true });
+    expect(captureWebsiteReady('invalid', global)).toBe(false);
+    expect(captureWebsiteReady(other, { ...global, CAPTURE_WEBSITE_PUBLICATION_ENABLED: 'false' })).toBe(false);
+    expect(captureInstallationOrigin({ ...global, TURNSTILE_SECRET_KEY: '' }, other)).toBeUndefined();
+  }
+});
 it('authenticates before parsing and returns only fresh bound environment metadata, with no database or session', async () => {
   const response = await captureReadiness(request(), env); expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ workspaceId, requestId: other, origin: env.CAPTURE_PUBLIC_ORIGIN, websiteReady: true });

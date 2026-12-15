@@ -3,7 +3,6 @@ const smtp = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock("nodemailer", () => ({ default: { createTransport: () => smtp } }));
 import { invoiceEmailDeliveryAvailable, sendInvoiceEmail } from "./transport";
 
-const origin = "https://staging.example.test";
 const mail = {
   to: "fixture@example.test",
   subject: "Fixture invoice",
@@ -41,7 +40,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("staging invoice delivery", () => {
+describe.each(["staging", "production"])("%s invoice delivery", environment => {
+  const origin = environment === "production" ? "https://salesmora.example.test" : "https://staging.example.test";
+  beforeEach(() => vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", environment));
   it("uses the configured HTTPS transport, stable key, reply-to and inline logo", async () => {
     expect(invoiceEmailDeliveryAvailable(origin)).toBe(true);
     expect(await sendInvoiceEmail(mail, origin, new Date())).toEqual({
@@ -62,8 +63,8 @@ describe("staging invoice delivery", () => {
     expect(smtp.sendMail).not.toHaveBeenCalled();
   });
 
-  it.each(["production", "development", ""])(
-    "refuses external delivery outside staging (%s)",
+  it.each(["preview", "development", ""])(
+    "refuses external delivery outside supported deployments (%s)",
     async environment => {
       vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", environment);
       expect(invoiceEmailDeliveryAvailable(origin)).toBe(false);
