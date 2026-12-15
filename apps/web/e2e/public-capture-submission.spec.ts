@@ -10,6 +10,43 @@ const enabled: PermissionId[] = ['leadCapture.read', 'leadCapture.create', 'lead
 const delivery = { websiteReady: async () => true, gmailReady: async () => false };
 test.afterAll(async () => { await web.destroy(); await db.destroy(); });
 async function fill(page: Page, index: number) { await page.getByRole('textbox', { name: /^Visitor name/ }).fill(`Visitor ${index}`); await page.getByRole('textbox', { name: /^Visitor email/ }).fill(`visitor-${index}@example.test`); await page.getByRole('textbox', { name: /^Service requested/ }).fill('Repair'); await page.getByRole('checkbox', { name: 'I agree to be contacted.', exact: true }).check(); }
+async function checkDelayedHydration(page: Page, url: string) {
+  let releaseScripts: () => void = () => {};
+  const scriptsReady = new Promise<void>(resolve => { releaseScripts = resolve; });
+  const scripts = '**/_next/**/*.js*';
+  const submitted: string[] = [];
+  await page.route(scripts, async route => { await scriptsReady; await route.continue(); });
+  // This UI-only check must not consume attempts needed by the durable submission checks below.
+  await page.route('**/api/public/capture/**', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    const body = route.request().postDataJSON(); submitted.push(body.requestId);
+    await route.fulfill({ json: { state: 'accepted', requestId: body.requestId } });
+  });
+  try {
+    await page.goto(url, { waitUntil: 'commit' });
+    await expect(page.getByText('Loading form. Please wait.')).toBeVisible();
+    await expect(page.getByRole('textbox', { name: /^Visitor name/ })).toBeDisabled();
+    await expect(page.getByRole('checkbox', { name: 'I agree to be contacted.', exact: true })).toBeDisabled();
+    const submit = page.getByRole('button', { name: 'Send request', exact: true });
+    await expect(submit).toBeDisabled();
+    await submit.click({ force: true });
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(url);
+    expect(submitted).toHaveLength(0);
+    releaseScripts();
+    await expect(submit).toBeEnabled();
+    await expect(page.getByText('Loading form. Please wait.')).toHaveCount(0);
+    await fill(page, 0);
+    await submit.click();
+    await expect(page.getByRole('heading', { name: 'Request received', exact: true })).toBeVisible();
+    expect(submitted).toHaveLength(1);
+    await expect(page).toHaveURL(url);
+  } finally {
+    releaseScripts();
+    await page.unroute(scripts);
+    await page.unroute('**/api/public/capture/**');
+  }
+}
 test('loader is a standalone cross-origin classic script', async ({ context, page }) => {
   test.setTimeout(120000);
   const response = await context.request.get(`${publicOrigin}/embed.js`); expect(response.status()).toBe(200); expect(response.headers()['content-type']).toContain('application/javascript');
@@ -18,7 +55,7 @@ test('loader is a standalone cross-origin classic script', async ({ context, pag
   await page.evaluate(({ publicOrigin }) => { const script = document.createElement('script'); script.src = `${publicOrigin}/embed.js`; script.setAttribute('data-public-key', 'a'.repeat(64)); document.body.append(script); }, { publicOrigin });
   await expect(page.locator('iframe')).toHaveCount(1).catch(error => { throw Error(`${error.message} Browser errors: ${JSON.stringify(errors)}`); }); expect(errors.filter(error => !error.includes('status of 404'))).toEqual([]);
 });
-test('real public writes, challenge verification, lost acknowledgements, stale forms and rate recovery are durable', async ({ context, page }) => {
+test('real public writes, challenge verification, lost acknowledgements, stale forms and rate recovery are durable', async ({ browser, context, page }) => {
   test.setTimeout(480000); context.setDefaultTimeout(40000); const headers = { Origin: origin }, publicHeaders = { Origin: publicOrigin };
   expect((await context.request.post(`${origin}/api/auth/sign-up/email`, { headers, data: { name: 'Capture owner', email: `submit-${randomUUID()}@example.test`, password: 'Fictional-submit-password-42!', termsAccepted: true, plan: 'free' } })).ok()).toBe(true);
   const created = await context.request.post(`${origin}/api/workspaces`, { headers, data: { business: { businessName: 'Fixture business', businessType: 'plumbing' }, services: { services: ['drain-cleaning'], postalCode: '10013', serviceRange: '25-miles' }, team: { invitations: [] } } }); expect(created.status()).toBe(201); const { workspaceId } = await created.json(); const workspace = await db('workspaces').where({ id: workspaceId }).first(); const identity = { workspaceId, userId: workspace.ownerId };
@@ -30,6 +67,26 @@ test('real public writes, challenge verification, lost acknowledgements, stale f
   const errors: string[] = []; page.on('pageerror', error => errors.push(error.message)); page.on('console', message => { if (message.type() === 'error' && /Content Security Policy|violates.*directive/.test(message.text())) errors.push(message.text()); });
   await context.route('https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit', route => route.fulfill({ contentType: 'application/javascript', body: `window.turnstile={render:(el,opts)=>{const button=document.createElement('button');button.type='button';button.textContent='Complete test security check';button.onclick=()=>opts.callback('fixture-turnstile:'+opts.cData);el.append(button);return 'fixture';},remove:()=>{}};` }));
   await context.clearCookies();
+  const noJavaScript = await browser.newContext({ javaScriptEnabled: false });
+  try {
+    for (const path of ['f', 'embed']) {
+      const target = `${publicOrigin}/${path}/${publication.publicKey}`;
+      const staticPage = await noJavaScript.newPage();
+      await staticPage.goto(target);
+      await expect(staticPage.getByRole('textbox', { name: /^Visitor name/ })).toBeDisabled({ timeout: 5000 });
+      await expect(staticPage.getByRole('checkbox', { name: 'I agree to be contacted.', exact: true })).toBeDisabled();
+      await expect(staticPage.locator('noscript p')).toBeVisible();
+      await expect(staticPage.locator('noscript p')).toHaveText('This form requires JavaScript. Enable it and reload the page.');
+      const submit = staticPage.getByRole('button', { name: 'Send request', exact: true });
+      await expect(submit).toBeDisabled();
+      await submit.click({ force: true });
+      await staticPage.keyboard.press('Enter');
+      await expect(staticPage).toHaveURL(target);
+      await staticPage.close();
+      await checkDelayedHydration(page, target);
+    }
+  } finally { await noJavaScript.close(); }
+  expect((await db('captureReceipts').where({ sourceId: publication.sourceId })).length).toBe(0);
   let lost = false; const retries: string[] = [];
   await page.route('**/api/public/capture/**', async route => { if (route.request().method() !== 'POST') return route.continue(); retries.push(route.request().postDataJSON().requestId); if (!lost) { lost = true; await route.fetch(); return route.abort('failed'); } return route.continue(); });
   await page.goto(url); await fill(page, 1); await page.getByRole('button', { name: 'Send request', exact: true }).click(); await expect(page.getByRole('button', { name: 'Retry same request', exact: true })).toBeVisible(); await expect(page.getByRole('textbox', { name: /^Visitor name/ })).toBeDisabled(); await page.getByRole('button', { name: 'Retry same request', exact: true }).click(); await expect(page.getByRole('heading', { name: 'Request received', exact: true })).toBeVisible(); expect(retries[0]).toBe(retries[1]); expect((await db('captureReceipts').where({ sourceId: publication.sourceId })).length).toBe(1); await page.unroute('**/api/public/capture/**');

@@ -12,6 +12,7 @@ import { AuthorizationAccessError, initializeWorkspacePolicy } from '../authoriz
 import { ADMIN_APP_ROLE, RUNTIME_LOGIN_ROLES, applyRuntimeGrants } from '../runtime-roles';
 import { createCaptureGmailCipher } from './gmail-credentials';
 import { listCaptureGmailAccounts } from './gmail-accounts';
+import { discoverGmailWorkerScopes, gmailDeliveryAuthority, recordGmailWorkerReadiness } from './gmail-delivery';
 
 const env = fileURLToPath(new URL('../../../../.env.local', import.meta.url));
 if (existsSync(env)) process.loadEnvFile(env);
@@ -27,7 +28,8 @@ function runtime(role: string) {
 const web = runtime(RUNTIME_LOGIN_ROLES.web), worker = runtime(RUNTIME_LOGIN_ROLES.worker), admin = runtime(ADMIN_APP_ROLE);
 const identity = { workspaceId: randomUUID(), userId: `gmail-owner-${randomUUID()}` }, other = { workspaceId: randomUUID(), userId: `gmail-other-${randomUUID()}` };
 const sourceId = randomUUID(), websiteId = randomUUID(), accountId = randomUUID(), otherAccountId = randomUUID();
-const cipher = createCaptureGmailCipher({ CAPTURE_GMAIL_ACTIVE_KEY_ID: 'test', CAPTURE_GMAIL_CREDENTIAL_KEYS: JSON.stringify({ test: randomBytes(32).toString('base64') }) });
+const credentialEnv = { CAPTURE_GMAIL_ACTIVE_KEY_ID: 'test', CAPTURE_GMAIL_CREDENTIAL_KEYS: JSON.stringify({ test: randomBytes(32).toString('base64') }) };
+const cipher = createCaptureGmailCipher(credentialEnv);
 const binding = { environment: 'local' as const, workspaceId: identity.workspaceId, recordId: accountId };
 const envelope = cipher.sealTokens(binding, { refreshToken: 'fictional-refresh', accessToken: null, expiresAt: null, tokenType: 'Bearer', scopes: ['https://www.googleapis.com/auth/gmail.readonly'] });
 let created = false, checks = 0;
@@ -78,6 +80,77 @@ try {
     await assert.rejects(listCaptureGmailAccounts(web, identity, [], { workspaceId: identity.workspaceId }), AuthorizationAccessError);
     await db('workspaces').where({ id: identity.workspaceId }).update({ planOverride: 'standard', planOverrideEndsAt: new Date(Date.now() + 86400000), planOverrideReason: 'Fictional test', planOverrideId: randomUUID() });
     assert.equal((await listCaptureGmailAccounts(web, identity, permissionIds, { workspaceId: identity.workspaceId })).capabilities.canConnect, true);
+  });
+  await check('global discovery includes drafts, groups all sources and requires current connected credentials', async () => {
+    const extraSource = randomUUID(), foreignSource = randomUUID();
+    await web('captureSources').insert([
+      { id: extraSource, workspaceId: identity.workspaceId, name: 'Another Gmail draft', type: 'gmail', status: 'draft', version: 1 },
+      { id: foreignSource, workspaceId: other.workspaceId, name: 'Other Gmail draft', type: 'gmail', status: 'draft', version: 1 },
+    ]);
+    assert.deepEqual(await discoverGmailWorkerScopes(worker), [{ workspaceId: identity.workspaceId, sourceIds: [sourceId, extraSource].sort() }]);
+    const otherEnvelope = cipher.sealTokens({ ...binding, workspaceId: other.workspaceId, recordId: otherAccountId },
+      { refreshToken: 'fictional-other', accessToken: null, expiresAt: null, tokenType: 'Bearer', scopes: ['https://www.googleapis.com/auth/gmail.readonly'] });
+    await web('captureGmailCredentials').insert({ id: randomUUID(), workspaceId: other.workspaceId, accountId: otherAccountId, generation: 1, envelope: JSON.stringify(otherEnvelope) });
+    const all = await discoverGmailWorkerScopes(worker);
+    assert.deepEqual(all.map(scope => scope.workspaceId), [identity.workspaceId, other.workspaceId].sort());
+    assert.deepEqual(await discoverGmailWorkerScopes(worker, all[0].workspaceId), [all[1]]);
+    assert.deepEqual(await discoverGmailWorkerScopes(worker, all[1].workspaceId), []);
+    await db('captureGmailAccounts').where({ id: otherAccountId }).update({ status: 'reconnect-required' });
+    assert.equal((await discoverGmailWorkerScopes(worker)).length, 1);
+    await db('workspaces').where({ id: identity.workspaceId }).update({ suspendedAt: new Date(), suspendedReason: 'Fictional discovery test' });
+    assert.deepEqual(await discoverGmailWorkerScopes(worker), []);
+    await db('workspaces').where({ id: identity.workspaceId }).update({ suspendedAt: null, suspendedReason: null });
+    await web('captureSources').where({ id: extraSource }).update({ status: 'archived' });
+    assert.deepEqual(await discoverGmailWorkerScopes(worker), [{ workspaceId: identity.workspaceId, sourceIds: [sourceId] }]);
+  });
+  await check('global activation still requires a fresh worker and the exact workspace/account binding', async () => {
+    const authority = gmailDeliveryAuthority({
+      ...credentialEnv, CAPTURE_GMAIL_SCOPE: 'global', CAPTURE_GMAIL_CONNECTIONS_ENABLED: 'true',
+      CAPTURE_GMAIL_DELIVERY_ENABLED: 'true', CAPTURE_GMAIL_ENVIRONMENT: 'local',
+      BETTER_AUTH_URL: 'http://localhost:3000', CAPTURE_GMAIL_REDIRECT_URI: 'http://localhost:3000/api/lead-capture/gmail/oauth/callback',
+      CAPTURE_GMAIL_CLIENT_ID: 'fictional.apps.googleusercontent.com', CAPTURE_GMAIL_CLIENT_SECRET: 'fictional',
+    });
+    const configuration = { schemaVersion: 1 as const, type: 'gmail' as const, connectionId: accountId, accountEmail: account.email };
+    const ready = (workspaceId = identity.workspaceId, selected = configuration) =>
+      worker.transaction(trx => authority.gmailReady(trx, workspaceId, sourceId, selected));
+    assert.equal(await ready(), false);
+    await recordGmailWorkerReadiness(worker, [{ workspaceId: identity.workspaceId, sourceIds: [sourceId] }]);
+    assert.equal(await ready(), true);
+    assert.equal(await ready(other.workspaceId), false);
+    assert.equal(await ready(identity.workspaceId, { ...configuration, connectionId: otherAccountId }), false);
+    await db('captureGmailWorkerReadiness').where({ sourceId }).update({ checkedAt: new Date(0) });
+    assert.equal(await ready(), false);
+  });
+  await check('global discovery pages beyond 100 workspaces without truncating the rollout', async () => {
+    const fixtures = Array.from({ length: 100 }, () => ({ workspaceId: randomUUID(), sourceId: randomUUID(), accountId: randomUUID(), userId: `gmail-page-${randomUUID()}` }));
+    await db.transaction(async trx => {
+      await trx('users').insert(fixtures.map(({ userId }) => ({
+        id: userId, name: 'Fictional pagination owner', email: `${userId}@example.test`,
+        createdAt: now, updatedAt: now, termsVersion: 'test', termsAcceptedAt: now,
+      })));
+      await trx('workspaces').insert(fixtures.map(({ workspaceId, userId }) => ({
+        id: workspaceId, ownerId: userId, businessName: 'Fictional discovery pagination', businessType: 'test', postalCode: '', serviceRange: '',
+      })));
+      await trx('workspaceMemberships').insert(fixtures.map(({ workspaceId, userId }) => ({ workspaceId, userId, role: 'owner' })));
+      for (const { workspaceId, userId } of fixtures) await initializeWorkspacePolicy(trx, { workspaceId, userId });
+      await trx('captureSources').insert(fixtures.map(({ workspaceId, sourceId }) => ({
+        id: sourceId, workspaceId, name: 'Fictional Gmail draft', type: 'gmail', status: 'draft', version: 1,
+      })));
+      await trx('captureGmailAccounts').insert(fixtures.map(({ workspaceId, accountId }) => ({
+        id: accountId, workspaceId, providerSubject: accountId, email: 'fictional@example.test', status: 'connected',
+      })));
+      await trx('captureGmailCredentials').insert(fixtures.map(({ workspaceId, accountId }) => ({
+        id: randomUUID(), workspaceId, accountId, generation: 1,
+        envelope: JSON.stringify(cipher.sealTokens({ ...binding, workspaceId, recordId: accountId },
+          { refreshToken: 'fictional-page', accessToken: null, expiresAt: null, tokenType: 'Bearer', scopes: ['https://www.googleapis.com/auth/gmail.readonly'] })),
+      })));
+    });
+    const first = await discoverGmailWorkerScopes(worker);
+    assert.equal(first.length, 100);
+    const second = await discoverGmailWorkerScopes(worker, first.at(-1)!.workspaceId);
+    assert.equal(second.length, 1);
+    assert.equal(new Set([...first, ...second].map(scope => scope.workspaceId)).size, 101);
+    assert.deepEqual(await discoverGmailWorkerScopes(worker, second[0].workspaceId), []);
   });
   const attemptId = randomUUID(), attemptBinding = { ...binding, recordId: attemptId };
   const attempt = { id: attemptId, workspaceId: identity.workspaceId, sourceId, userId: identity.userId, requestId: randomUUID(), stateHash: 'a'.repeat(64), sessionHash: 'b'.repeat(64), envelope: JSON.stringify(cipher.sealOAuth(attemptBinding, { pkceVerifier: 'a'.repeat(43) })), expectedSourceVersion: 1, expectedDraftVersion: 1, createdAt: now, expiresAt: new Date(now.getTime() + 600000) };

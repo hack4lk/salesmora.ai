@@ -6,7 +6,8 @@ import { CaptureSetupHeader, type CaptureSetupDestination } from '../capture-set
 import { CaptureSourceSelection } from '../capture-source-selection/capture-source-selection';
 import { GmailCaptureScope, type GmailCaptureScopeProps } from '../gmail-capture-scope/gmail-capture-scope';
 import { GmailCaptureRules } from '../gmail-capture-rules/gmail-capture-rules';
-import { GmailEmailExample, type GmailEmailExampleProps } from '../gmail-email-example/gmail-email-example';
+import { GmailEmailExample } from '../gmail-email-example/gmail-email-example';
+import { GmailExtractionError } from '../gmail-email-example/gmail-email-example.validation';
 import { GmailFieldMapping } from '../gmail-field-mapping/gmail-field-mapping';
 import { findingsIssues, type GmailFindingsMessage, type GmailFindingsValue } from '../gmail-field-mapping/gmail-field-mapping.findings';
 import { checkGmailSample } from '../gmail-sample-check/gmail-sample-check.validation';
@@ -14,15 +15,14 @@ import { CaptureLeadWorkflow } from '../capture-lead-workflow/capture-lead-workf
 import type { CaptureWorkflowTeammate } from '../capture-lead-workflow/capture-lead-workflow.validation';
 import { gmailSetupPageData as copy } from './gmail-setup-page.data';
 import { gmailSetupApprovalKey, gmailSetupInputKey, gmailSetupIssue, gmailSetupSave, gmailExtractionBound, type GmailExtractionResult, type GmailSetupDraft, type GmailSetupPanel, type GmailSetupSave, type GmailSetupSaved } from './gmail-setup-page.validation';
-export type GmailSetupExtractionRequest = { draftId: string; draftVersion: number; accountId: string; inputKey: string; example: GmailSetupDraft['example']; rules: GmailSetupDraft['rules']; targets: GmailSetupDraft['targets'] };
+export type GmailSetupExtractionRequest = { draftId: string; draftVersion: number; accountId: string | null; inputKey: string; example: GmailSetupDraft['example']; rules: GmailSetupDraft['rules']; targets: GmailSetupDraft['targets'] };
 export type GmailSetupAssistantResult = { value: GmailFindingsValue; targets: GmailSetupDraft['targets']; reply: string; suggestions?: readonly string[] };
 export type GmailSetupPageProps = {
   draftId: string; version: number; draft: GmailSetupDraft; dirty: boolean; step: 'source' | 'intake'; panel: GmailSetupPanel; screen: 'example' | 'findings';
-  onRequestExtract?: () => void;
   onRequestAssistant?: (message: string) => void;
   onApproveSample?: (draft: GmailSetupDraft) => Promise<void>;
   connectionAvailable?: boolean; sampleSetupAvailable?: boolean;
-  mailbox?: GmailEmailExampleProps['mailbox']; mailboxNotice?: string; extractionAvailable?: boolean;
+  extractionAvailable?: boolean;
   canRead: boolean; canEdit: boolean; pending?: boolean; revision?: boolean;
   accounts: GmailCaptureScopeProps['accounts']; accountsStatus: NonNullable<GmailCaptureScopeProps['accountsStatus']>; gmailAccess: GmailCaptureScopeProps['gmailAccess']; connectionError?: string;
   teammates: readonly CaptureWorkflowTeammate[]; messages: readonly GmailFindingsMessage[]; suggestions?: readonly string[];
@@ -90,12 +90,12 @@ export function GmailSetupPage(props: GmailSetupPageProps) {
         {panel === 'account' && <GmailCaptureScope {...props.accountCapabilities} onDisconnect={props.onDisconnect} connectionAvailable={props.connectionAvailable} value={draft.account} accounts={props.accounts} accountsStatus={props.accountsStatus} gmailAccess={props.gmailAccess} canRead canEdit={canEdit} pending={busy} showErrors={attempted} connectionError={props.connectionError} onChange={account => { if (account.accountId && props.onSelectAccount) props.onSelectAccount(account.accountId); else update({ account }); }} onConnect={props.onConnect} onReconnect={props.onReconnect} onRetryAccounts={props.onRetryAccounts} onReviewPlans={props.onReviewPlans} />}
         {panel === 'rules' && <GmailCaptureRules value={draft.rules} canRead canEdit={canEdit} pending={busy} showErrors={attempted} onChange={rules => update({ rules })} />}
         {panel === 'fields' && props.sampleSetupAvailable === false && <p role="status" className="m-0 rounded-xl border border-line bg-paper p-5 text-sm text-muted">{copy.sampleUnavailable}</p>}
-        {panel === 'fields' && props.mailboxNotice && <p role="status" className="m-0 text-sm text-muted">{props.mailboxNotice}</p>}
-        {panel === 'fields' && props.sampleSetupAvailable !== false && (screen === 'example' || !draft.sample ? <GmailEmailExample canExtract={props.extractionAvailable} mailbox={props.mailbox} value={draft.example} canRead canEdit={canEdit} pending={busy} onReviewFindings={canReviewFindings ? () => props.onScreen('findings') : undefined} onChange={example => update({ example, exampleOrigin: undefined, sample: null, findings: { sampleId: '', sampleVersion: 0, findings: [] }, approvedSampleId: undefined })} onExtract={async example => { if (props.onRequestExtract) { props.onRequestExtract(); return; } await run(async () => {
-          if (gmailSetupIssue(draft, 'rules', props.accounts, props.teammates, access)) throw new Error(copy.issues.account);
-          const result = await props.onExtract(structuredClone({ draftId: props.draftId, draftVersion: props.version, accountId: draft.account.accountId!, inputKey, example, rules: draft.rules, targets: draft.targets }));
-          if (!current() || !gmailExtractionBound(result, example)) throw new Error(copy.issues.fields);
-          props.onDraft({ ...draft, example, sample: result.sample, findings: result.value, approvedKey: null }); props.onScreen('findings');
+        {panel === 'fields' && props.sampleSetupAvailable !== false && (screen === 'example' || !draft.sample ? <GmailEmailExample canExtract={props.extractionAvailable} value={draft.example} canRead canEdit={canEdit} pending={busy} onReviewFindings={canReviewFindings ? () => props.onScreen('findings') : undefined} onChange={example => update({ example, exampleOrigin: undefined, sample: null, findings: { sampleId: '', sampleVersion: 0, findings: [] }, approvedSampleId: undefined })} onExtract={async example => { await run(async () => {
+          const result = await props.onExtract(structuredClone({ draftId: props.draftId, draftVersion: props.version, accountId: draft.account.accountId, inputKey, example, rules: draft.rules, targets: draft.targets }));
+          if (session.current.id !== props.draftId || session.current.key !== inputKey || !session.current.canRead || !session.current.canEdit) throw new GmailExtractionError('The capture setup changed during extraction. Review your changes and try again.');
+          if (!gmailExtractionBound(result, example)) throw new GmailExtractionError('The extracted fields did not match the pasted example. No sample was approved; try again.');
+          const config = result.configuration;
+          props.onDraft({ ...draft, ...(config ? { contactRequired: config.contactRequired ?? true, configurationFields: config.fields, targets: (config.fields ?? []).map(field => ({ ...field })), rules: { location: config.rules?.location ?? 'both', mode: config.rules?.mode ?? 'all', phrases: (config.rules?.phrases ?? []).map((text, index) => ({ id: `phrase-${index}`, text })) }, approvedSampleId: config.sampleId } : {}), example, sample: result.sample, findings: result.value, approvedKey: null }); props.onScreen('findings');
         }); }} /> : <GmailFieldMapping approvalConfirmed={draft.approvedKey === gmailSetupApprovalKey(draft)} value={draft.findings} targets={draft.targets} sample={draft.sample} rules={draft.rules} messages={props.messages} suggestions={props.suggestions} canRead canEdit={canEdit} pending={busy}
           onChange={findings => update({ findings })} onBack={() => { if (!busy) props.onScreen('example'); }}
           onSend={async (message, value) => { if (props.onRequestAssistant) { props.onRequestAssistant(message); return; } await run(async () => { const result = await props.onAssistant(message, structuredClone(value)); if (!current() || session.current.reviewKey !== reviewKey || result.value.sampleId !== draft.sample!.id || result.value.sampleVersion !== draft.sample!.version) throw new Error(copy.issues.fields); props.onDraft({ ...draft, findings: result.value, targets: result.targets, approvedKey: null }); props.onMessages([...props.messages, { id: crypto.randomUUID(), role: 'user', text: message }, { id: crypto.randomUUID(), role: 'assistant', text: result.reply }]); props.onSuggestions(result.suggestions ?? []); }); }}

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
 import { billingPaymentMethodPreparationSchema } from '@salesmora/contracts';
 import { lockWorkspaceBilling, ownerBilling } from './checkout';
-import { stripeSandbox, type Stripe } from './stripe';
+import { stripeBilling, stripeObjectMatchesEnvironment, type Stripe } from './stripe';
 const id = (v: string | { id: string } | null | undefined) => typeof v === 'string' ? v : v?.id ?? null;
 
 async function mapping(trx: Knex.Transaction, stripe: Stripe, userId: string, workspaceId: string) {
@@ -13,22 +13,22 @@ async function mapping(trx: Knex.Transaction, stripe: Stripe, userId: string, wo
   if (await trx('billingPlanChanges').where({ workspaceId }).whereIn('state', ['applying','payment']).first()) throw Error('Resolve plan payment first');
   const customer = await stripe.customers.retrieve(row.customerId);
   const sub = await stripe.subscriptions.retrieve(row.subscriptionId);
-  if (customer.deleted || customer.livemode || customer.metadata.workspaceId !== workspaceId || sub.livemode || id(sub.customer) !== customer.id || sub.metadata.workspaceId !== workspaceId || !['active','past_due','unpaid'].includes(sub.status)) throw Error('Billing mapping changed');
+  if (customer.deleted || !stripeObjectMatchesEnvironment(customer) || customer.metadata.workspaceId !== workspaceId || !stripeObjectMatchesEnvironment(sub) || id(sub.customer) !== customer.id || sub.metadata.workspaceId !== workspaceId || !['active','past_due','unpaid'].includes(sub.status)) throw Error('Billing mapping changed');
   return { customer, sub };
 }
 async function verifiedCard(stripe: Stripe, setupId: string, row: { id: string; workspaceId: string; customerId: string }) {
   const setup = await stripe.setupIntents.retrieve(setupId);
-  if (setup.livemode || id(setup.customer) !== row.customerId || setup.metadata?.workspaceId !== row.workspaceId || setup.metadata?.attemptId !== row.id || setup.usage !== 'off_session') throw Error('Setup scope mismatch');
+  if (!stripeObjectMatchesEnvironment(setup) || id(setup.customer) !== row.customerId || setup.metadata?.workspaceId !== row.workspaceId || setup.metadata?.attemptId !== row.id || setup.usage !== 'off_session') throw Error('Setup scope mismatch');
   if (setup.status !== 'succeeded') return { setup, method: null };
   const methodId = id(setup.payment_method);
   if (!methodId) throw Error('Missing verified card');
   const method = await stripe.paymentMethods.retrieve(methodId);
-  if (method.livemode || id(method.customer) !== row.customerId || method.type !== 'card' || !method.card) throw Error('Card scope mismatch');
+  if (!stripeObjectMatchesEnvironment(method) || id(method.customer) !== row.customerId || method.type !== 'card' || !method.card) throw Error('Card scope mismatch');
   return { setup, method };
 }
 /** Commit the intent before Stripe creation. Client secrets are returned only to the authorized Owner. */
 export async function prepareWorkspaceCard(db: Knex, userId: string, workspaceId: string) {
-  const stripe = stripeSandbox();
+  const stripe = stripeBilling();
   const attemptId = await db.transaction(async trx => {
     await lockWorkspaceBilling(trx, workspaceId);
     const { customer, sub } = await mapping(trx, stripe, userId, workspaceId);
@@ -54,7 +54,7 @@ export async function prepareWorkspaceCard(db: Knex, userId: string, workspaceId
     if (!row.setupIntentId) {
       if (Date.now() - new Date(row.createdAt).getTime() > 23 * 3600000) throw Error('Setup creation requires reconciliation');
       const setup = await stripe.setupIntents.create({ customer: row.customerId, allowed_payment_method_types: ['card'], usage: 'off_session', metadata: { workspaceId, attemptId } }, { idempotencyKey: `salesmora-card-setup-${attemptId}` });
-      if (setup.livemode) throw Error('Unexpected provider mode');
+      if (!stripeObjectMatchesEnvironment(setup)) throw Error('Unexpected provider mode');
       row.setupIntentId = setup.id;
       await trx('billingPaymentMethods').where({ id: attemptId }).update({ setupIntentId: setup.id, state: 'ready' });
     }
@@ -68,7 +68,7 @@ export async function prepareWorkspaceCard(db: Knex, userId: string, workspaceId
 }
 /** Consent and verified ownership commit before any default changes; retries cannot create charges. */
 export async function saveWorkspaceCard(db: Knex, userId: string, workspaceId: string, attemptId: string) {
-  const stripe = stripeSandbox();
+  const stripe = stripeBilling();
   await db.transaction(async trx => {
     await lockWorkspaceBilling(trx, workspaceId);
     const { customer, sub } = await mapping(trx, stripe, userId, workspaceId);
@@ -84,7 +84,7 @@ export async function saveWorkspaceCard(db: Knex, userId: string, workspaceId: s
   return { saved: true as const };
 }
 async function applyWorkspaceCard(db: Knex, userId: string, workspaceId: string, attemptId: string) {
-  const stripe = stripeSandbox();
+  const stripe = stripeBilling();
   await db.transaction(async trx => {
     await lockWorkspaceBilling(trx, workspaceId);
     const { customer, sub } = await mapping(trx, stripe, userId, workspaceId);

@@ -7,14 +7,14 @@ import { workspaceEntitlements } from '../billing/entitlements';
 import { CaptureDraftConflictError, CaptureDraftEntitlementError, CaptureDraftValidationError, captureDraftFingerprint } from './store';
 import { captureGmailCapabilities } from './gmail-accounts';
 import { restorePublicationDraft } from './restore-publication-draft';
-import { CaptureGmailProviderError, type CaptureGmailConfiguration, type CaptureGmailProvider } from './gmail-provider';
+import { CaptureGmailProviderError, captureGmailWorkspaceAllowed, type CaptureGmailConfiguration, type CaptureGmailProvider } from './gmail-provider';
 
 export const gmailHash = (value: string) => createHash('sha256').update(value).digest('hex');
 type Config = CaptureGmailConfiguration;
 type Source = { id: string; workspaceId: string; version: number; draftId: string | null; approvedVersion: number | null; status: string; type: string; name: string };
 type Draft = { id: string; workspaceId: string; sourceId: string; version: number; configuration: import('@salesmora/contracts').CaptureDraftConfiguration };
 export async function gmailClock(trx: Knex) { return new Date((await trx.raw('SELECT clock_timestamp() AS now')).rows[0].now); }
-export function gmailScope(config: Config, workspaceId: string) { if (!config.workspaces.includes(workspaceId)) throw new AuthorizationAccessError(); }
+export function gmailScope(config: Config, workspaceId: string) { if (!captureGmailWorkspaceAllowed(config, workspaceId)) throw new AuthorizationAccessError(); }
 async function access(trx: Knex.Transaction, context: AuthorizationContext, operation: 'canConnect' | 'canSelect' | 'canDisconnect') {
   const eligible = (await workspaceEntitlements(trx, context.workspaceId)).plan.id !== 'free';
   const capabilities = captureGmailCapabilities(context, eligible);

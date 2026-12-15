@@ -8,13 +8,13 @@ import { effectiveWorkspacePlan, workspaceUsagePeriod } from '@salesmora/domain'
 import { AuthorizationAccessError, withWorkspaceAuthorization } from '../authorization/store';
 import { workspaceAIAllowance } from '../ai-usage';
 import { readStorageUsage } from '../files/store';
-import { sandboxBillingEnabled, stripeSandbox, type Stripe } from './stripe';
+import { workspaceBillingEnabled, stripeBilling, stripeObjectMatchesEnvironment, type Stripe } from './stripe';
 
 const id = (value: string | {id:string} | null | undefined) => typeof value === 'string' ? value : value?.id;
 /** Keep the authorization lock until data/provider reads finish, including a revoked Admin grant. */
 export async function readWorkspaceBilling(db:Knex,userId:string,workspaceId:string,enabledPermissions:Parameters<typeof withWorkspaceAuthorization>[2]) {
   return withWorkspaceAuthorization(db,{userId,workspaceId},enabledPermissions,false,async(trx,context)=>{
-    if (!sandboxBillingEnabled() || !billingReadAllowed(context)) throw new AuthorizationAccessError();
+    if (!workspaceBillingEnabled() || !billingReadAllowed(context)) throw new AuthorizationAccessError();
     const row = await trx('workspaceSubscriptions').where({workspaceId}).first();
     if (!row) throw Error('Missing workspace billing record.');
     const {rows} = await trx.raw('SELECT clock_timestamp() AS now');
@@ -38,24 +38,24 @@ export async function readWorkspaceBilling(db:Knex,userId:string,workspaceId:str
     let hasMoreInvoices = false;
     if (row.customerId) {
       try {
-        const stripe = stripeSandbox();
+        const stripe = stripeBilling();
         const customer = await stripe.customers.retrieve(row.customerId);
-        if (customer.deleted || customer.livemode || customer.metadata.workspaceId !== workspaceId) throw Error('Customer scope mismatch.');
+        if (customer.deleted || !stripeObjectMatchesEnvironment(customer) || customer.metadata.workspaceId !== workspaceId) throw Error('Customer scope mismatch.');
         let methodId = id(customer.invoice_settings.default_payment_method);
         if (row.subscriptionId) {
           const sub = await stripe.subscriptions.retrieve(row.subscriptionId);
-          if (sub.livemode || id(sub.customer)!==row.customerId || sub.metadata.workspaceId!==workspaceId) throw Error('Subscription scope mismatch.');
+          if (!stripeObjectMatchesEnvironment(sub) || id(sub.customer)!==row.customerId || sub.metadata.workspaceId!==workspaceId) throw Error('Subscription scope mismatch.');
           if(activeChange?.state==='scheduled' && (activeChange.kind==='free' ? !sub.cancel_at_period_end : id(sub.schedule)!==activeChange.scheduleId))activeChange=null;
           methodId = id(sub.default_payment_method) ?? methodId;
         }
         let card = null;
         if (methodId) {
           const method = await stripe.paymentMethods.retrieve(methodId);
-          if (method.livemode || id(method.customer)!==row.customerId) throw Error('Payment method scope mismatch.');
+          if (!stripeObjectMatchesEnvironment(method) || id(method.customer)!==row.customerId) throw Error('Payment method scope mismatch.');
           card = method.card ?? null;
         }
         const history = await stripe.invoices.list({customer:row.customerId,limit:12});
-        if (history.data.some(invoice=>invoice.livemode || id(invoice.customer)!==row.customerId || invoice.currency!=='usd')) throw Error('Invoice scope mismatch.');
+        if (history.data.some(invoice=>!stripeObjectMatchesEnvironment(invoice) || id(invoice.customer)!==row.customerId || invoice.currency!=='usd')) throw Error('Invoice scope mismatch.');
         invoices = history.data.map(invoiceSummary);
         hasMoreInvoices = history.has_more;
         billingEmail = customer.email;

@@ -13,7 +13,7 @@ export const estimateTotalsData = {
   taxRate: "Tax rate (%)",
   taxHint: "0-100%, up to 3 decimal places.",
   allocation: "The discount is split proportionally between taxable and non-taxable amounts before tax. The taxable share rounds half up to cents; the other share receives the remainder.",
-  depositHint: "Deposit is based on the total after discount and tax. No payment is collected.",
+  depositHint: "Deposit is based on the total after discount and tax. This calculation does not show payment status.",
   subtotal: "Items subtotal",
   discount: "Discount",
   taxableBase: "Taxable after discount",

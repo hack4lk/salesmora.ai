@@ -1,23 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { accountDeletionRequestSchema } from '@salesmora/contracts';
 import type { Stripe } from './billing/stripe';
 import { cancelDeletedWorkspaceBilling } from './account-deletion';
 
-function provider({ mismatch = false, schedule = false } = {}) {
-  const sub = { id: 'sub_fixture', livemode: false, customer: 'cus_fixture', metadata: { workspaceId: mismatch ? 'another' : 'workspace' }, status: 'active', schedule: schedule ? 'sched_fixture' : null };
+function provider({ mismatch = false, schedule = false, livemode = process.env.STRIPE_ENVIRONMENT === 'production' } = {}) {
+  const sub = { id: 'sub_fixture', livemode, customer: 'cus_fixture', metadata: { workspaceId: mismatch ? 'another' : 'workspace' }, status: 'active', schedule: schedule ? 'sched_fixture' : null };
   const expire = vi.fn(async () => ({}));
   const cancel = vi.fn(async () => ({ ...sub, status: 'canceled' }));
   let scheduledCanceled = false;
   const scheduleCancel = vi.fn(async () => { scheduledCanceled = true; });
   const stripe = {
-    customers: { retrieve: vi.fn(async () => ({ id: 'cus_fixture', livemode: false, metadata: { workspaceId: 'workspace' } })) },
-    checkout: { sessions: { list: () => (async function* () { yield { id: 'cs_fixture', livemode: false, metadata: { workspaceId: 'workspace' }, client_reference_id: 'workspace', status: 'open' }; })(), expire } },
+    customers: { retrieve: vi.fn(async () => ({     id: 'cus_fixture', livemode, metadata: { workspaceId: 'workspace' } })) },
+    checkout: { sessions: { list: () => (async function* () { yield {     id: 'cs_fixture', livemode, metadata: { workspaceId: 'workspace' }, client_reference_id: 'workspace', status: 'open' }; })(), expire } },
     subscriptions: { list: () => (async function* () { yield sub; })(), cancel, retrieve: vi.fn(async () => ({ ...sub, status: scheduledCanceled || cancel.mock.calls.length ? 'canceled' : 'active' })) },
-    subscriptionSchedules: { retrieve: vi.fn(async () => ({ livemode: false, customer: 'cus_fixture', subscription: sub.id, status: 'active' })), cancel: scheduleCancel },
+    subscriptionSchedules: { retrieve: vi.fn(async () =>     ({ livemode, customer: 'cus_fixture', subscription: sub.id, status: 'active' })), cancel: scheduleCancel },
   } as unknown as Stripe;
   return { stripe, cancel, expire, scheduleCancel };
 }
-describe('account deletion provider boundary', () => {
+afterEach(() => vi.unstubAllEnvs());
+describe.each(['sandbox', 'production'])('%s account deletion provider boundary', environment => {
+  beforeEach(() => vi.stubEnv('STRIPE_ENVIRONMENT', environment));
   it('expires checkout and immediately cancels with no final invoice or refund proration', async () => {
     const p = provider();
     await cancelDeletedWorkspaceBilling(p.stripe, { customerId: 'cus_fixture', subscriptionId: 'sub_fixture' }, 'workspace');
@@ -33,6 +35,12 @@ describe('account deletion provider boundary', () => {
   it('fails closed on another workspace subscription', async () => {
     const p = provider({ mismatch: true });
     await expect(cancelDeletedWorkspaceBilling(p.stripe, { customerId: 'cus_fixture', subscriptionId: null }, 'workspace')).rejects.toThrow('mapping');
+    expect(p.cancel).not.toHaveBeenCalled();
+  });
+  it('refuses cancellation across billing environments', async () => {
+    const p = provider({ livemode:environment !== 'production' });
+    await expect(cancelDeletedWorkspaceBilling(p.stripe, { customerId:'cus_fixture', subscriptionId:'sub_fixture' }, 'workspace')).rejects.toThrow('mapping');
+    expect(p.expire).not.toHaveBeenCalled();
     expect(p.cancel).not.toHaveBeenCalled();
   });
   it('rejects unverified cancellation instead of allowing purge', async () => {

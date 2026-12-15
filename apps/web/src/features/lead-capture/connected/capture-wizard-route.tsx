@@ -5,8 +5,6 @@ import { captureSetupSampleSchema, captureSetupFindingSchema, captureSetupContex
 import { useWorkspaceAssistant } from '../../assistant/workspace-assistant/workspace-assistant';
 import { gmailSetupApprovalKey, gmailSetupSave } from '../gmail-setup-page/gmail-setup-page.validation';
 import { useCaptureGmailConnection } from './capture-gmail-connection';
-import { captureGmailSampleCandidatesSchema, captureGmailSelectedExampleSchema } from '@salesmora/contracts';
-import type { GmailSamplePickerProps } from '../gmail-sample-picker/gmail-sample-picker';
 import { ConfirmDialog, FormFeedback } from '@salesmora/ui';
 import { WebsiteSetupPage } from '../website-setup-page/website-setup-page';
 import type { WebsiteSetupPanel, WebsiteSetupSave } from '../website-setup-page/website-setup-page.validation';
@@ -16,11 +14,13 @@ import { CaptureReviewPage } from '../capture-review-page/capture-review-page';
 import type { CaptureSetupDestination } from '../capture-setup-header/capture-setup-header';
 import type { CaptureReviewLaunchRequest } from '../capture-review-page/capture-review-page.validation';
 import type { CaptureLaunchValue } from '../capture-setup-review/capture-setup-review.validation';
-import { captureInitialConfiguration, websiteDraftFrom, websiteConfiguration, gmailDraftFrom, gmailConfiguration, gmailDraftDirty, gmailDraftConfigurationDirty } from './capture-adapters';
+import { captureInitialConfiguration, websiteDraftFrom, websiteConfiguration, gmailDraftFrom, gmailConfiguration, gmailDraftDirty } from './capture-adapters';
 import { captureReviewFrom } from './capture-review-adapter';
 import { capturePublicationWrite, captureWrite, captureHref, CaptureRequestError } from './capture-api';
 import { useCaptureLeaveGuard } from './use-capture-leave-guard';
 import { captureConnectedData as copy } from './capture-connected.data';
+import { extractGmailExample } from './gmail-extraction';
+import { GmailExtractionError } from '../gmail-email-example/gmail-email-example.validation';
 const unavailable = async (): Promise<never> => { throw new Error(copy.unavailable); };
 export function CaptureWizardRoute({ initial }: { initial: CaptureDetailView }) {
   const assistant = useWorkspaceAssistant();
@@ -50,31 +50,11 @@ export function CaptureWizardRoute({ initial }: { initial: CaptureDetailView }) 
   const canEdit = view.canEdit && initial.canEdit && !conflict;
   const type = source.type, active = type === 'website' ? website : gmail;
   const dirty = type === 'website' ? captureSetupCanonical(website) !== captureSetupCanonical(websiteDraftFrom(view)) : gmailDraftDirty(gmail, gmailDraftFrom(view), draft?.configuration ?? captureInitialConfiguration('gmail', view.business));
-  const mailboxDirty = type === 'gmail' && gmailDraftConfigurationDirty(gmail, gmailDraftFrom(view), draft?.configuration ?? captureInitialConfiguration('gmail', view.business));
   const gmailConnection = useCaptureGmailConnection({ enabled: type === 'gmail', view, canEdit, dirty, save: async () => {
     if (!draft) throw Error(copy.unavailable);
     const request = gmailSetupSave(draft.id, draft.version, gmail); if (!request) throw Error(copy.unavailable);
     const result = await save(request); return { sourceVersion: result.sourceVersion, draftVersion: result.version };
   }, onChanged: async () => { await reloadDraft(); } });
-  const selectedAccount = gmailConnection.accounts.find(account => account.id === gmail.account.accountId);
-  async function sampleRequest(kind: 'search' | 'preview', value: Record<string, string>) {
-    if (!draft || !canEdit || mailboxDirty || pending || gmailConnection.pending) throw Error(copy.unavailable);
-    const response = await fetch(`/api/lead-capture/gmail/samples/${kind}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, cache: 'no-store',
-      body: JSON.stringify({ workspaceId: source.workspaceId, sourceId: source.id, expectedVersion: source.version, expectedDraftVersion: draft.version, ...value }) });
-    if (!response.ok) {
-      if (mounted.current) { if ([401, 404, 423].includes(response.status)) setDenied(true); if (response.status === 409) setConflict(true); if (response.status === 503) gmailConnection.reload(); }
-      throw Error(copy.unavailable);
-    }
-    return response.json();
-  }
-  const mailbox: Omit<GmailSamplePickerProps, 'canRead' | 'canEdit' | 'pending'> | undefined = draft && !mailboxDirty && gmailConnection.available && selectedAccount ? {
-    bindingKey: `${source.id}:${source.version}:${draft.version}:${selectedAccount.id}:${selectedAccount.version}`,
-    accountEmail: selectedAccount.email, connected: selectedAccount.status === 'connected',
-    onSearch: async subjectPhrase => captureGmailSampleCandidatesSchema.parse(await sampleRequest('search', { subjectPhrase })).candidates,
-    onPreview: async reference => captureGmailSelectedExampleSchema.parse(await sampleRequest('preview', { reference })),
-    // This stage copies editable text to the existing extraction path. It grants no publication authority.
-    onUse: async sample => { if (!mounted.current || !canEdit || pending || mailboxDirty) throw Error(copy.unavailable); extractionOrigin.current = undefined; setGmail(current => ({ ...current, example: { subject: sample.subject, body: sample.body }, exampleOrigin: { retrievalId: sample.retrievalId, reference: sample.id, accountId: selectedAccount!.id, accountVersion: selectedAccount!.version, sourceVersion: source.version, draftVersion: draft!.version, subject: sample.subject, body: sample.body }, sample: null, findings: { sampleId: '', sampleVersion: 0, findings: [] }, approvedKey: null, approvedSampleId: undefined })); },
-  } : undefined;
   const step = params.get('step') === 'source' ? 'source' : params.get('step') === 'review' && !dirty ? 'review' : 'intake';
   const selectedPanel = params.get('panel');
   const websitePanel: WebsiteSetupPanel = ['brief', 'fields', 'preview', 'workflow'].includes(selectedPanel ?? '') ? selectedPanel as WebsiteSetupPanel : 'brief';
@@ -139,6 +119,17 @@ export function CaptureWizardRoute({ initial }: { initial: CaptureDetailView }) 
     if (!setupSnapshot()) { setError('This setup is too large or changed. Shorten the pasted sample or save other draft changes before asking.'); return; }
     assistant?.prepare(prompt, document.activeElement instanceof HTMLElement ? document.activeElement : null);
   };
+  async function extractExample(request: import('../gmail-setup-page/gmail-setup-page').GmailSetupExtractionRequest) {
+    const setup = setupSnapshot();
+    if (!setup || !setup.sample) throw new GmailExtractionError('The example and setup are too large or incomplete to process together. Shorten the example or save your draft, then try again.');
+    if (!draft || request.draftId !== draft.id || request.draftVersion !== draft.version || captureSetupCanonical(request.example) !== captureSetupCanonical({ subject: setup.sample.subject, body: setup.sample.body })) {
+      throw new GmailExtractionError('The capture setup changed before extraction started. Review your changes and try again.');
+    }
+    const result = await extractGmailExample(source.workspaceId, setup, () => mounted.current && captureSetupCanonical(host.current.read()) === captureSetupCanonical(setup));
+    if (result.receipt?.kind !== 'suggestions' || !result.receipt.sample || result.receipt.configuration.type !== 'gmail') throw new GmailExtractionError('The extraction result was incomplete. No sample was approved; try again.');
+    extractionOrigin.current = result.ticket.proposalId;
+    return { sample: result.receipt.sample, value: { sampleId: result.receipt.sample.id, sampleVersion: result.receipt.sample.version, findings: result.receipt.findings }, configuration: result.receipt.configuration };
+  }
   async function approveSample(snapshot: typeof gmail) {
     const setup = setupSnapshot();
     if (!setup || !extractionOrigin.current || captureSetupCanonical(snapshot) !== captureSetupCanonical(gmail)) throw Error(copy.unavailable);
@@ -175,7 +166,7 @@ export function CaptureWizardRoute({ initial }: { initial: CaptureDetailView }) 
     {step !== 'review' && <button type="button" className="min-h-11 justify-self-start rounded-xl border border-line px-4 py-2 text-sm text-primary" disabled={!canEdit || pending || gmailConnection.pending || assistant?.status !== 'ready'} onClick={() => askSetup('Suggest an assignment, stage, tags and notification workflow for this unsaved capture setup. Prepare a review before applying.')}>Suggest workflow with assistant</button>}
     {step === 'review' ? <CaptureReviewPage draft={review} value={timing} canRead canEdit={canEdit} canLaunch={!!canLaunch} pending={pending} revision={source.approvedVersion !== null} onChange={setTiming} onEdit={section => route(section === 'source' ? 'source' : 'intake', section === 'fields' ? 'fields' : 'workflow')} onNavigate={navigate} onApprove={approve} onLaunch={unavailable} onOpenSource={() => router.push(captureHref(source.workspaceId, source.id))} onOpenIntake={() => {}} /> : type === 'website' ? <>
       <p className="text-sm text-muted">Use the assistant to review suggested fields and workflow. Apply suggestions here, then save the draft.</p><WebsiteSetupPage draftId={draft.id} version={draft.version} draft={website} dirty={dirty} step={step} panel={websitePanel} canRead canEdit={canEdit} pending={pending} revision={source.approvedVersion !== null} gmailAccess={view.business.gmailAccess} teammates={view.business.teammates} context={view.business} previewIdentity={view.business} previewContent={draft.configuration.type === 'website' ? { privacy: draft.configuration.content?.privacy ?? undefined, consent: draft.configuration.content?.consent ?? undefined, submitLabel: draft.configuration.content?.submitLabel, thankYou: draft.configuration.content?.thankYou } : undefined} canSuggest={assistant?.status === 'ready'} onDraft={setWebsite} onStep={next => route(next)} onPanel={panel => route('intake', panel)} onNavigate={navigate} onSave={save} onReview={() => route('review')} onGmailSetup={() => route('intake', 'account')} onSuggest={() => askSetup('Suggest website fields for my current brief. Prepare a review to apply to this unsaved draft.')} onUseFields={() => {}} />
-    </> : <><p className="text-sm text-muted">Connect a Gmail account, then review matching rules and a representative sample. Publication requires separate checks.</p><GmailSetupPage draftId={draft.id} version={draft.version} draft={gmail} dirty={dirty} step={step} panel={gmailPanel} screen={gmailScreen} canRead canEdit={canEdit} pending={pending || gmailConnection.pending} revision={source.approvedVersion !== null} gmailAccess={view.business.gmailAccess} accounts={gmailConnection.accounts} accountsStatus={gmailConnection.status} teammates={view.business.teammates} messages={[]} connectionAvailable={gmailConnection.available} connectionError={gmailConnection.error} accountCapabilities={gmailConnection.capabilities} onSelectAccount={gmailConnection.select} onDisconnect={gmailConnection.disconnect} mailbox={mailbox} mailboxNotice={mailboxDirty && gmailConnection.available ? 'Save your draft before searching Gmail examples. Your current example is preserved.' : undefined} extractionAvailable={assistant?.status === 'ready'} sampleSetupAvailable={gmailConnection.available || assistant?.status === 'ready'} onDraft={setGmail} onStep={next => route(next)} onPanel={panel => route('intake', panel)} onScreen={setGmailScreen} onNavigate={navigate} onSave={save} onReview={() => route('review')} onWebsiteSetup={() => route('intake', 'brief')} onRequestExtract={() => askSetup('Extract and map the current email example. Prepare an extraction review with exact supporting quotes; do not connect Gmail.')} onRequestAssistant={message => askSetup(`Refine the current email example mapping: ${message}`)} onApproveSample={approveSample} onExtract={unavailable} onAssistant={unavailable} onMessages={() => {}} onSuggestions={() => {}} onConnect={gmailConnection.connect} onReconnect={gmailConnection.reconnect} onRetryAccounts={gmailConnection.reload} /></>}
+    </> : <><p className="text-sm text-muted">Connect a Gmail account, then review matching rules and a representative sample. Publication requires separate checks.</p><GmailSetupPage draftId={draft.id} version={draft.version} draft={gmail} dirty={dirty} step={step} panel={gmailPanel} screen={gmailScreen} canRead canEdit={canEdit} pending={pending || gmailConnection.pending} revision={source.approvedVersion !== null} gmailAccess={view.business.gmailAccess} accounts={gmailConnection.accounts} accountsStatus={gmailConnection.status} teammates={view.business.teammates} messages={[]} connectionAvailable={gmailConnection.available} connectionError={gmailConnection.error} accountCapabilities={gmailConnection.capabilities} onSelectAccount={gmailConnection.select} onDisconnect={gmailConnection.disconnect} onDraft={setGmail} onStep={next => route(next)} onPanel={panel => route('intake', panel)} onScreen={setGmailScreen} onNavigate={navigate} onSave={save} onReview={() => route('review')} onWebsiteSetup={() => route('intake', 'brief')} onRequestAssistant={message => askSetup(`Refine the current email example mapping: ${message}`)} onApproveSample={approveSample} onExtract={extractExample} onAssistant={unavailable} onMessages={() => {}} onSuggestions={() => {}} onConnect={gmailConnection.connect} onReconnect={gmailConnection.reconnect} onRetryAccounts={gmailConnection.reload} /></>}
     <ConfirmDialog open={reload} title={copy.reloadTitle} description={copy.reloadDescription} confirmLabel={copy.reload} pending={pending} onClose={() => setReload(false)} onConfirm={reloadDraft} />
     <ConfirmDialog open={leave !== null} title={copy.discardTitle} description={copy.discardDescription} confirmLabel={copy.discard} cancelLabel={copy.keep} onClose={() => setLeave(null)} onConfirm={() => { if (leave) { setWebsite(websiteDraftFrom(view)); setGmail(gmailDraftFrom(view)); router.push(leave); setLeave(null); } }} />
   </div>;

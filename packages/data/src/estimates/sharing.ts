@@ -7,7 +7,7 @@ import {
   estimateIdSchema,
   estimateShareTokenSchema,
   permissionIds,
-  shareEstimateSchema, squareSandboxPaymentUrl,
+  shareEstimateSchema, squarePaymentUrl,
   type EstimateFrozenSnapshot,
   type EstimateStatus,
   type PermissionId,
@@ -276,7 +276,7 @@ export async function shareEstimateInTransaction(
     const revision = input.mode === "resend" ? null : await loadEstimateRevisionSharingReview(trx, context, estimate.id);
     if (input.mode !== "resend") validateEstimateRevisionConfirmation(revision, input.revisionReview);
     if (revision && await squareEstimateDepositUnresolved(trx, identity.workspaceId, revision.sourceEstimateId)) {
-      throw new EstimateDraftValidationError("Resolve the prior estimate’s Square deposit before sharing this revision.");
+      throw new EstimateDraftValidationError("This revision cannot be shared while the prior estimate's Square deposit checkout is queued or publication has started.");
     }
     if (input.mode !== "publish") validateEmailRequest(input, snapshot);
     const depositRevision = input.mode !== "resend" ? estimate.values.squareDepositRevision : undefined;
@@ -476,7 +476,7 @@ export async function readPublicEstimate(
         .first<{ status: "queued" | "ready"; paymentUrl: string | null }>("status", "paymentUrl");
       if (checkout?.status === "queued") squareDeposit = { status: checkout.status };
       else if (checkout?.status === "ready") {
-        const url = squareSandboxPaymentUrl.safeParse(checkout.paymentUrl);
+        const url = squarePaymentUrl.safeParse(checkout.paymentUrl);
         if (url.success) squareDeposit = { status: checkout.status, paymentUrl: url.data };
       }
     }

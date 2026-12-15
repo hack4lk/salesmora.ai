@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { authorize } from '@salesmora/domain';
-import { sandboxBillingEnabled } from '@salesmora/data';
+import { workspaceBillingEnabled } from '@salesmora/data';
 import { readLegalGateStatus } from '@salesmora/data/legal-gate';
 import { LegalAcceptanceRoute } from '../../../features/auth/legal-acceptance-page/legal-acceptance-route';
 import { getSession } from '../../../server/auth/session';
@@ -32,7 +32,7 @@ export default async function LegalAcceptancePage() {
   return <LegalAcceptanceRoute
     terms={{ id: terms.id, version: terms.version, href: `/legal-documents/${terms.id}` }}
     privacy={{ id: privacy.id, version: privacy.version, href: `/legal-documents/${privacy.id}` }}
-    cancellationHref={owner && sandboxBillingEnabled() ? `/settings/billing${workspaceQuery}` : undefined}
+    cancellationHref={owner && workspaceBillingEnabled() ? `/settings/billing${workspaceQuery}` : undefined}
     deletionHref={canDelete ? `/settings/account${workspaceQuery}` : undefined}
     deletionSupportHref={!workspace ? 'mailto:info@karpukcreative.com?subject=Account%20deletion%20request' : undefined}
     exportHref={owner && session.user.emailVerified ? 'mailto:info@karpukcreative.com?subject=Workspace%20export%20request' : undefined}

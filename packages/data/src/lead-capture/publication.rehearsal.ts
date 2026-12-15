@@ -141,11 +141,11 @@ try {
    process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID='price_adminstandard';process.env.STRIPE_PREMIUM_MONTHLY_PRICE_ID='price_adminpremium';
    await db('workspaceSubscriptions').where({workspaceId:identity.workspaceId}).update({plan:'standard',intendedPlan:'standard',status:'active',paidThrough:new Date(periodEnd*1000),customerId:'cus_adminplan',subscriptionId:`sub_${identity.workspaceId}`});
    const standardPrice={id:process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID, currency:'usd', unit_amount:getWorkspacePlan('standard').monthlyPriceCents, recurring:{interval:'month',interval_count:1,usage_type:'licensed'}};
-   const subscription={id:`sub_${identity.workspaceId}`,customer:'cus_adminplan',metadata:{workspaceId:identity.workspaceId},livemode:false,status:'active',items:{data:[{id:'si_adminplan',quantity:1,price:standardPrice,current_period_start:periodEnd-86_400,current_period_end:periodEnd}]},latest_invoice:null,schedule:null,cancel_at_period_end:false,pending_update:null};
+   const subscription={id:`sub_${identity.workspaceId}`,customer:'cus_adminplan',metadata:{workspaceId:identity.workspaceId},livemode:false,status:'active',items:{data:[{id:'si_adminplan',quantity:1,price:standardPrice,current_period_start:periodEnd-86_400,current_period_end:periodEnd}]},latest_invoice:null,schedule:null,cancel_at_period_end:false,pending_update:null,automatic_tax:{enabled:true}};
    let mutations=0;
    const provider={
-     prices:{retrieve:async (id:string)=>({id,livemode:false,active:true,currency:'usd',unit_amount:id===process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID?getWorkspacePlan('standard').monthlyPriceCents:getWorkspacePlan('premium').monthlyPriceCents,recurring:{interval:'month',interval_count:1,usage_type:'licensed'}})},
-     invoices:{createPreview:async()=>({currency:'usd',amount_due:1200})},
+     prices:{retrieve:async (id:string)=>({id,livemode:false,active:true,currency:'usd',tax_behavior:'exclusive',unit_amount:id===process.env.STRIPE_STANDARD_MONTHLY_PRICE_ID?getWorkspacePlan('standard').monthlyPriceCents:getWorkspacePlan('premium').monthlyPriceCents,recurring:{interval:'month',interval_count:1,usage_type:'licensed'}})},
+     invoices:{createPreview:async()=>({currency:'usd',amount_due:1200,automatic_tax:{enabled:true,status:'complete'}})},
      subscriptions:{
        retrieve:async()=>subscription,
        update:async (_id:string, input:{items?:unknown[]})=>{

@@ -190,7 +190,7 @@
   },
   {
     "slug": "square-sandbox-setup",
-    "title": "Connect a Square Sandbox location",
+    "title": "Connect Square",
     "roles": ["owner", "admin", "office", "field"],
     "capabilities": ["integrations.read"],
     "plans": ["free"],

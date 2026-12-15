@@ -6,7 +6,7 @@ import { siteFooterData as copy } from './site-footer.data';
 const links = {
   terms: '/terms',
   privacy: '/privacy',
-  support: 'mailto:info@salesmora.ai',
+  support: 'mailto:info@karpukcreative.com',
   howItWorks: '/#how-it-works',
   faq: '/#faq',
   createAccount: '/register',

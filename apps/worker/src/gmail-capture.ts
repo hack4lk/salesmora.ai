@@ -61,14 +61,20 @@ export async function processGmailCapture(db: Knex, scope: GmailWorkerScope, dep
   }
 }
 /** Dedicated loop selected only by the Gmail worker task. */
-export function startGmailCapture(db: Knex, scopes: readonly GmailWorkerScope[], dependencies: GmailCaptureDependencies) {
-  if (!scopes.length || scopes.length > 100 || new Set(scopes.map(scope => scope.workspaceId)).size !== scopes.length || scopes.some(scope => !captureIdSchema.safeParse(scope.workspaceId).success || !scope.sourceIds.length || scope.sourceIds.length > 1000 || new Set(scope.sourceIds).size !== scope.sourceIds.length || scope.sourceIds.some(id => !captureIdSchema.safeParse(id).success))) throw Error('Explicit Gmail workspace/source scope required.');
+export function startGmailCapture(db: Knex, scopes: readonly GmailWorkerScope[] | (() => Promise<readonly GmailWorkerScope[]>), dependencies: GmailCaptureDependencies) {
+  const validate = (values: readonly GmailWorkerScope[], dynamic = false) => {
+    if ((!dynamic && !values.length) || values.length > 100 || new Set(values.map(scope => scope.workspaceId)).size !== values.length || values.some(scope => !captureIdSchema.safeParse(scope.workspaceId).success || !scope.sourceIds.length || (!dynamic && scope.sourceIds.length > 1000) || new Set(scope.sourceIds).size !== scope.sourceIds.length || scope.sourceIds.some(id => !captureIdSchema.safeParse(id).success))) throw Error('Explicit Gmail workspace/source scope required.');
+  };
+  if (typeof scopes !== 'function') validate(scopes);
   let stopped = false, running: Promise<void> | undefined;
   const tick = () => {
     if (stopped || running) return;
     running = (async () => {
+      const current = typeof scopes === 'function' ? await scopes() : scopes;
+      validate(current, typeof scopes === 'function');
+      if (stopped) return;
       await dependencies.beforeTick?.();
-      for (const scope of scopes) {
+      for (const scope of current) {
         if (stopped) break;
         try { await dependencies.beforeScope?.(scope); }
         catch { console.error(JSON.stringify({ event: 'worker.gmail_activation_retry' })); }

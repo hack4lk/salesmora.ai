@@ -97,6 +97,26 @@ export const CatalogAndOverrides: Story = {
   },
 };
 
+export const EditorReceivesFocus: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const label of ['Invoice sharing', 'AI chat', 'AI chat']) {
+      await userEvent.click(canvas.getByRole('button', { name: `Change ${label}` }));
+      const heading = canvas.getByRole('heading', { name: `Change ${label}` });
+      await expect(heading).toHaveFocus();
+      const bounds = heading.getBoundingClientRect();
+      await expect(bounds.top).toBeGreaterThanOrEqual(0);
+      await expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
+    }
+    await userEvent.click(canvas.getByRole('button', { name: 'Cancel' }));
+    await userEvent.click(canvas.getByRole('button', { name: 'Change Invoice sharing' }));
+    await expect(canvas.getByRole('heading', { name: 'Change Invoice sharing' })).toHaveFocus();
+    const reason = canvas.getByRole('textbox', { name: 'Reason (10–500 characters)' });
+    await userEvent.type(reason, 'Controlled invoice sharing acceptance');
+    await expect(reason).toHaveFocus();
+  },
+};
+
 export const ChangePlanOverrideWithStepUp: Story = {
   beforeEach: mock,
   play: async ({ canvasElement }) => {
@@ -114,7 +134,7 @@ export const ChangePlanOverrideWithStepUp: Story = {
       target: { value: '123456' },
     });
     await userEvent.click(canvas.getByRole('button', { name: 'Verify and save' }));
-    await waitFor(() => expect(canvas.getByRole('status')).toHaveTextContent('Estimate sharing: disabled.'));
+    await waitFor(() => expect(canvas.getByText('Estimate sharing: disabled.')).toHaveAttribute('role', 'status'));
     expect(startBody).toMatchObject({
       operation: 'start',
       flagId: 'estimate.sharing.enabled',

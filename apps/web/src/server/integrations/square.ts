@@ -52,7 +52,7 @@ export async function completeSquareConnection(userId: string, attempt: SquareAt
     if (attempt.checkout !== squareCheckoutAllowedForWorkspace(process.env, workspaceId)) throw new AuthorizationAccessError();
     const credential = await exchangeSquareCode(config, code);
     if (attempt.checkout) await verifySquareCheckoutScopes(config, credential);
-    const merchantName = await readSquareMerchant(credential);
+    const merchantName = await readSquareMerchant(config, credential);
     const sameMerchant = current?.merchantId === credential.merchantId;
     if (current && !sameMerchant && await outstandingCheckout(trx, workspaceId)) {
       throw new AuthorizationAccessError();
@@ -101,7 +101,7 @@ export async function squareSetupState(config: SquareConfig, identity: Workspace
   if (canList && !needsCheckoutConsent) {
     try {
       const { credential } = await access(identity, config, row.revision);
-      destinations = await listSquareLocations(credential);
+      destinations = await listSquareLocations(config, credential);
       if (row.locationId && !destinations.some(location => location.id === row.locationId)) status = 'incomplete';
     } catch (error) {
       destinations = [];
@@ -133,7 +133,7 @@ export async function updateSquareSettings(identity: WorkspaceIdentity, input: u
   }
   const { credential, revision } = await access(identity, config);
   const locationId = action.values.destinationId;
-  const locationName = await readSquareLocation(credential, locationId);
+  const locationName = await readSquareLocation(config, credential, locationId);
   await authorizedSettings(identity, true, async trx => {
     const row = await squareConnection(trx, workspaceId);
     if (row?.revision !== revision) throw new AuthorizationAccessError();

@@ -1,6 +1,6 @@
 import type {Knex} from 'knex';
 import {effectiveWorkspacePlan,getWorkspacePlan,workspaceUsagePeriod} from '@salesmora/domain';
-import {sandboxBillingEnabled} from './stripe';
+import {workspaceBillingEnabled} from './stripe';
 
 export class PlanCapacityError extends Error {
   constructor(public readonly resource:'leads'|'teammates',public readonly limit:number,public readonly resetAt:string|null=null){
@@ -19,7 +19,7 @@ export async function workspaceEntitlements(db:Knex,workspaceId:string){
   const effective=effectiveWorkspacePlan(row,workspace,now);
   const plan=getWorkspacePlan(effective.plan);
   const transition=!!row?.transitionUntil&&new Date(row.transitionUntil)>now;
-  return{plan,billedPlan:effective.billedPlan,override:effective.override,now,transition,enforced:sandboxBillingEnabled()&&!transition,period:workspaceUsagePeriod(now)};
+  return{plan,billedPlan:effective.billedPlan,override:effective.override,now,transition,enforced:workspaceBillingEnabled()&&!transition,period:workspaceUsagePeriod(now)};
 }
 /** Call inside the authorized workspace write transaction, before inserting a new lead. */
 export async function assertLeadCapacity(trx:Knex.Transaction,workspaceId:string,options:{enforce?:boolean}={}){

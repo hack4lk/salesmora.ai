@@ -94,21 +94,21 @@ async function processCheckout(db: Knex, config: SquareConfig, request: typeof f
         createHash('sha256').update(JSON.stringify(kind === 'invoice' ? [workspaceId, documentId, row.snapshotHash, step] : [kind, workspaceId, documentId, row.snapshotHash, step])).digest('hex').slice(0, 40);
       const { locationId, customerId, orderId, squareInvoiceId, squareVersion } = row;
       if (!customerId) {
-        await readSquareLocation(credential, locationId, request);
-        await update({ customerId: await createSquareInvoiceRecipient(credential, idempotencyKey('customer'),
+        await readSquareLocation(config, credential, locationId, request);
+        await update({ customerId: await createSquareInvoiceRecipient(config, credential, idempotencyKey('customer'),
           { name: recipientName, email: recipientEmail }, request), attempts: 0 });
       } else if (!orderId) {
-        await update({ orderId: await createSquareInvoiceOrder(credential, idempotencyKey('order'),
+        await update({ orderId: await createSquareInvoiceOrder(config, credential, idempotencyKey('order'),
           { locationId, customerId, number, amount, title }, request), attempts: 0 });
       } else if (!squareInvoiceId || squareVersion === null) {
-        const draft = await createSquareInvoiceDraft(credential, idempotencyKey('invoice'),
+        const draft = await createSquareInvoiceDraft(config, credential, idempotencyKey('invoice'),
           { locationId, customerId, orderId, number, dueDate, title }, request);
         await update({ squareInvoiceId: draft.id, squareVersion: draft.version, attempts: 0 });
       } else if (!row.publishStarted) {
         // A subsequent transaction may publish, even if it loses the HTTP response.
         await update({ publishStarted: true, attempts: 0 });
       } else {
-        const paymentUrl = await publishSquareInvoice(credential, idempotencyKey('publish'),
+        const paymentUrl = await publishSquareInvoice(config, credential, idempotencyKey('publish'),
           { id: squareInvoiceId, version: squareVersion, locationId, orderId, amount }, request);
         await update({ status: 'ready', paymentUrl, attempts: 0 });
       }

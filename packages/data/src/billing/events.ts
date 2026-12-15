@@ -7,15 +7,17 @@ import type { Knex } from 'knex';
 import { loadWorkspaceAuthorization } from '../authorization/store';
 import { authorize } from '@salesmora/domain';
 import { getWorkspacePlan } from '@salesmora/domain';
-import { paidPlanForStripePrice, stripeSandbox, type Stripe } from './stripe';
+import { paidPlanForStripePrice, stripeBilling, stripeLiveMode, stripeObjectMatchesEnvironment, type Stripe } from './stripe';
 import { lockWorkspaceBilling } from './checkout';
 import { initialRecoveryGraceUntil, maximumRecoveryGraceUntil } from './recovery-grace';
 const supported = new Set(['checkout.session.completed','checkout.session.async_payment_succeeded','checkout.session.expired','customer.subscription.created','customer.subscription.updated','customer.subscription.deleted','customer.subscription.pending_update_applied','customer.subscription.pending_update_expired','invoice.paid','invoice.payment_failed','invoice.payment_action_required']);
 export async function recordBillingEvent(db: Knex, event: Stripe.Event) {
-  if (event.livemode || event.account) throw Error('Unexpected event scope.');
+  if (!stripeObjectMatchesEnvironment(event) || event.account) throw Error('Unexpected event scope.');
   if (!supported.has(event.type)) return;
   const objectId = 'id' in event.data.object ? event.data.object.id : undefined;
-  if (!objectId || !/^(cs_test_|sub_|in_)/.test(objectId)) throw Error('Invalid event object.');
+  const prefix = event.type.startsWith('checkout.') ? (stripeLiveMode() ? 'cs_live_' : 'cs_test_') :
+    event.type.startsWith('customer.subscription.') ? 'sub_' : 'in_';
+  if (!objectId || !objectId.startsWith(prefix)) throw Error('Invalid event object.');
   await db('billingWebhookEvents').insert({id:event.id,type:event.type,objectId}).onConflict('id').ignore();
 }
 const objectId = (value: string | {id:string} | null | undefined) => typeof value === 'string' ? value : value?.id;
@@ -41,7 +43,7 @@ export async function associateBillingEvent(db: Knex, eventId: string, workspace
 
 /** Lock before fetching provider state: delayed events cannot apply an older snapshot. */
 export async function reconcileWorkspaceSubscription(db: Knex, workspaceId: string, provider?: Stripe) {
-  const stripe = provider ?? stripeSandbox();
+  const stripe = provider ?? stripeBilling();
   const reconcile = async (trx: Knex.Transaction) => {
     await lockWorkspaceBilling(trx,workspaceId);
     if (!await trx('workspaces').where({id:workspaceId}).whereNull('deletionRequestedAt').forUpdate().first('id')) return;
@@ -53,7 +55,7 @@ export async function reconcileWorkspaceSubscription(db: Knex, workspaceId: stri
       const attempt = await trx('billingCheckoutAttempts').where({workspaceId}).whereNotNull('sessionId').whereIn('status',['open','complete']).orderBy('createdAt','desc').first();
       if (!attempt) { await trx('workspaceSubscriptions').where({workspaceId}).update({updatedAt:trx.fn.now()}); return; }
       const session = await stripe.checkout.sessions.retrieve(attempt.sessionId);
-      if (session.livemode || session.mode !== 'subscription' || objectId(session.customer) !== row.customerId || session.client_reference_id !== workspaceId || session.metadata?.workspaceId !== workspaceId) throw Error('Checkout mapping mismatch.');
+      if (!stripeObjectMatchesEnvironment(session) || session.mode !== 'subscription' || objectId(session.customer) !== row.customerId || session.client_reference_id !== workspaceId || session.metadata?.workspaceId !== workspaceId) throw Error('Checkout mapping mismatch.');
       if (session.status === 'expired') { await trx('billingCheckoutAttempts').where({id:attempt.id}).update({status:'expired'}); return; }
       if (session.status !== 'complete' || session.payment_status !== 'paid') { await trx('workspaceSubscriptions').where({workspaceId}).update({updatedAt:trx.fn.now()}); return; }
       subscriptionId = objectId(session.subscription) ?? null;
@@ -62,12 +64,13 @@ export async function reconcileWorkspaceSubscription(db: Knex, workspaceId: stri
     }
     if (!subscriptionId) return;
     const sub = await stripe.subscriptions.retrieve(subscriptionId,{expand:['latest_invoice']});
-    if (sub.livemode || objectId(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId || sub.items.data.length !== 1 || sub.items.data[0].quantity !== 1) throw Error('Subscription scope mismatch.');
+    if (!stripeObjectMatchesEnvironment(sub) || objectId(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId || sub.items.data.length !== 1 || sub.items.data[0].quantity !== 1) throw Error('Subscription scope mismatch.');
     const item = sub.items.data[0];
     const plan = paidPlanForStripePrice(item.price.id);
     if (!plan || item.price.currency !== 'usd' || item.price.unit_amount !== getWorkspacePlan(plan).monthlyPriceCents || item.price.recurring?.interval !== 'month' || item.price.recurring.interval_count !== 1) throw Error('Unrecognized subscription price.');
     if (confirmedAttempt && (confirmedAttempt.plan !== plan || confirmedAttempt.priceId !== item.price.id)) throw Error('Paid intent mismatch.');
     const invoice = typeof sub.latest_invoice === 'object' && sub.latest_invoice ? sub.latest_invoice : null;
+    if (invoice && !stripeObjectMatchesEnvironment(invoice)) throw Error('Invoice scope mismatch.');
     const paid = sub.status === 'active' && invoice?.status === 'paid';
     // Grace starts from the authoritative failed-renewal invoice, never from event delivery time.
     let recoveryUntil = sub.status === 'past_due' && invoice
@@ -139,7 +142,7 @@ export async function reconcileWorkspaceSubscription(db: Knex, workspaceId: stri
 
 /** Durable DB inbox; retries retain only identifiers, never provider/customer payloads. */
 export async function processBillingEvents(db: Knex, provider?: Stripe) {
-  const stripe = provider ?? stripeSandbox();
+  const stripe = provider ?? stripeBilling();
   const events = await db('billingWebhookEvents').whereNull('processedAt').where('retryAt','<=',new Date()).orderBy('receivedAt').limit(10);
   for (const event of events) {
     try {
@@ -150,19 +153,21 @@ export async function processBillingEvents(db: Knex, provider?: Stripe) {
         let subId = event.objectId;
         if (event.type.startsWith('invoice.')) {
           const invoice = await stripe.invoices.retrieve(event.objectId);
+          if (!stripeObjectMatchesEnvironment(invoice)) throw Error('Invoice scope mismatch.');
           subId = objectId(invoice.parent?.subscription_details?.subscription);
         }
         providerSubscriptionId = subId;
         if (subId) workspaceId = (await db('workspaceSubscriptions').where({subscriptionId:subId}).first('workspaceId'))?.workspaceId;
       }
       if (!workspaceId) {
-        // Same sandbox can also contain other projects or the isolated test database.
+        // The same Stripe account can also contain other projects.
         // Use provider metadata only to locate an existing local mapping, never to grant access.
         const source = event.type.startsWith('checkout.')
           ? await stripe.checkout.sessions.retrieve(event.objectId)
           : providerSubscriptionId ? await stripe.subscriptions.retrieve(providerSubscriptionId) : null;
         const candidate = billingCheckoutRequestSchema.safeParse({workspaceId:source?.metadata?.workspaceId,action:'refresh'});
         const local = candidate.success ? await db('workspaceSubscriptions').where({workspaceId:candidate.data.workspaceId}).first() : null;
+        if (source && !stripeObjectMatchesEnvironment(source)) throw Error('Event object scope mismatch.');
         if (!local || !source || objectId(source.customer) !== local.customerId) {
           await db('billingWebhookEvents').where({id:event.id}).whereNull('processedAt').update({processedAt:db.fn.now()});
           continue;

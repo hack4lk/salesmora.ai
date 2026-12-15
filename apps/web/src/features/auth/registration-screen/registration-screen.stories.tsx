@@ -37,6 +37,14 @@ export const Default: Story = {
   },
 };
 export const Mobile: Story = { globals: { viewport: { value: 'phone', isRotated: false } } };
+export const AccountRegistration: Story = {
+  args: { notice: copy.accountNotice },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByText(copy.accountNotice)).toBeVisible();
+    await expect(canvas.queryByText(copy.previewNotice)).not.toBeInTheDocument();
+  },
+};
 export const CurrentArchivedDocuments: Story = {
   args: { documents: { termsDocumentId: '00000000-0000-4000-8000-000000000001', privacyDocumentId: '00000000-0000-4000-8000-000000000002' } },
   play: async ({ canvasElement, args }) => {

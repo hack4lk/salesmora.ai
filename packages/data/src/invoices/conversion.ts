@@ -108,7 +108,7 @@ async function loadReview(trx: Knex.Transaction, context: AuthorizationContext, 
     throw new InvoiceDraftValidationError("Only an active Accepted estimate can be converted.");
   }
   if (await squareEstimateDepositUnresolved(trx, context.workspaceId, estimateId)) {
-    throw new InvoiceDraftValidationError("This estimate has a Square deposit awaiting reconciliation.");
+    throw new InvoiceDraftValidationError("This estimate cannot be converted while its Square deposit checkout is queued or publication has started.");
   }
   const frozen = await trx("estimate_snapshots").where({ workspaceId: context.workspaceId, estimateId: row.id })
     .first<{ id: string; content: unknown; contentHash: string }>("id", "content", "contentHash");

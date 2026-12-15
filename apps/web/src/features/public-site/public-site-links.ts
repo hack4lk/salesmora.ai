@@ -6,7 +6,7 @@ export const publicSiteLinks = {
   howItWorks: '/#how-it-works',
   terms: '/terms',
   privacy: '/privacy',
-  support: 'mailto:info@salesmora.ai',
+  support: 'mailto:info@karpukcreative.com',
   createAccount: '/register',
   signIn: '/login',
 } as const;

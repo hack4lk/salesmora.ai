@@ -4,6 +4,37 @@ Date: November 3, 2026. Status: plan and checkpoint one approved in chat; [check
 
 ## Current implementation
 
+### December 14 global-rollout update
+
+The user approved replacing production pilot-only availability with an explicit
+global mode while preserving consent, paid entitlements, authorization, AI
+budgets and supervised Intake Review. The implementation adds
+`CAPTURE_GMAIL_SCOPE=global` on web and the dedicated Gmail worker; both old
+rollout lists must be empty. Omitted scope retains the existing scoped behavior,
+and malformed/conflicting configuration fails closed.
+
+The worker discovers non-archived Gmail sources in workspaces with current
+connected credentials, including drafts needed for first publication. Bounded
+workspace pages wrap without a fixed rollout cap; complete source groups retain
+shared-mailbox cursor safety. Account connection still does not launch capture,
+and only explicitly published eligibility windows admit new mail. Existing
+canonical wizard components are reused unchanged.
+
+Node 22 validation passed 54 focused unit tests, data/worker/web typechecks,
+targeted lint and 40 disposable-database rehearsal groups, including discovery
+across 101 workspaces, fresh readiness/account binding, tenant/OAuth isolation,
+new-mail boundaries, retries, revocation and budgets. No real mailbox or model
+was accessed by these tests. After separate approval, dedicated worker
+`4f5250ae-b6a9-4f60-9a5b-5e8bf7add66c` and web
+`3ababebc-efcc-40e1-86b9-e6bdc708563c` deployed successfully with global mode.
+The dedicated service uses the existing worker-role database connection,
+approved AI key and disabled tracing. Runtime configuration, matching private
+settings, complete source manifests and idle startup were verified; the regular
+Slack/Square worker was unchanged. Provider-backed normal-user consent, sample
+approval and a fictional new-message Intake Review test remain pending.
+Earlier checkpoint statements below describe their original implementation
+state, not the current global rollout target.
+
 - Approved canonical Gmail account, rules, sample, mapping, workflow and final-review components already exist. Reuse them and their colocated stories.
 - The connected wizard currently supplies an empty account list, `connectionAvailable=false` and inactive connect/reconnect callbacks in `apps/web/src/features/lead-capture/connected/capture-wizard-route.tsx`.
 - No Gmail OAuth client, token lifecycle or message ingestion worker was found. The auth account token columns belong to application identity and are not a Gmail integration store.

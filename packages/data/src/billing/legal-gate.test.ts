@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 
 const mocks = vi.hoisted(() => ({ quote: { kind: 'upgrade', targetPlan: 'premium', state: 'scheduled' }, owner: vi.fn(), lock: vi.fn() }));
 vi.mock('./checkout', () => ({ lockWorkspaceBilling: mocks.lock, ownerBilling: mocks.owner, createWorkspaceCheckout: vi.fn() }));
-vi.mock('./stripe', () => ({ stripeSandbox: () => ({}), stripePlanPrice: vi.fn(), verifyPlanPrice: vi.fn() }));
+vi.mock('./stripe', () => ({ stripeBilling: () => ({}), stripePlanPrice: vi.fn(), verifyPlanPrice: vi.fn() }));
 vi.mock('./events', () => ({ reconcileWorkspaceSubscription: vi.fn() }));
 
 import { confirmPlanChange } from './plan-changes';

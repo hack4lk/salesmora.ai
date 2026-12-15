@@ -163,13 +163,22 @@ test('Gmail wizard reviews and retains a pasted sample without a mailbox connect
   const input = { ...setupInput, operation: 'extract_sample', fields, contactRequired: true, rules: { phrases: ['Repair request'], location: 'subject', mode: 'all' }, mappings: findings.map(row => ({ fieldId: row.fieldId, instruction: row.instruction })), findings };
   const context = await browser.newContext({ storageState: await clients.owner.storageState(), viewport: { width: 390, height: 1000 } }), page = await context.newPage();
   try {
+    page.on('console', message => { if (message.type() === 'error' && message.text().startsWith('Gmail extraction')) console.error(message.text()); });
+    if (process.env.SALESMORA_LIVE_EVAL !== '1') await page.route('**/api/chat/turns', async route => {
+      const request = route.request().postDataJSON();
+      await route.continue({ postData: JSON.stringify({ ...request, message: `fixture:capture-setup:${JSON.stringify(input)}` }) });
+    });
     await page.goto(`/lead-capture/${saved.sourceId}/setup?workspace=${workspaceId}&step=intake&panel=fields`);
-    await page.getByRole('textbox', { name: /^Subject/ }).fill('Repair request'); await page.getByRole('textbox', { name: 'Email body' }).fill(body);
+    await page.getByRole('textbox', { name: 'Email body' }).fill(body);
+    await page.getByRole('button', { name: 'Extract fields', exact: true }).click();
+    await expect(page.getByText('Paste the email subject.')).toBeVisible();
+    await page.getByRole('textbox', { name: /^Subject/ }).fill('Repair request');
     await expect(page.getByRole('button', { name: 'Extract fields', exact: true })).toBeEnabled({ timeout: 60000 }); await page.getByRole('button', { name: 'Extract fields', exact: true }).click();
-    await page.getByRole('textbox', { name: 'Ask the SalesMora assistant' }).fill(`fixture:capture-setup:${JSON.stringify(input)}`); await page.getByRole('button', { name: 'Ask assistant', exact: true }).click();
-    const log = page.getByRole('log', { name: 'Conversation with the SalesMora assistant' }); await log.getByRole('button', { name: 'Review proposed change' }).last().click({ timeout: 60000 });
-    await log.getByRole('button', { name: 'Review extracted sample', exact: true }).click(); await expect(log.getByText('Suggestions applied to the unsaved setup. Save separately to keep them.')).toBeVisible({ timeout: 60000 }); await page.keyboard.press('Escape');
-    await expect(page.getByRole('textbox', { name: 'Example value', exact: true }).nth(1)).toHaveValue('jordan@example.test');
+    const values = page.getByRole('textbox', { name: 'Example value', exact: true });
+    await expect.poll(async () => Promise.all((await values.all()).map(value => value.inputValue())), { timeout: 90000 }).toContain('jordan@example.test');
+    await expect(page.getByRole('textbox', { name: 'Ask the SalesMora assistant' })).not.toBeVisible();
+    expect(Number((await db('captureSetupSamples').where({ sourceId: saved.sourceId }).count('* as n').first())!.n)).toBe(0);
+    if (process.env.SALESMORA_LIVE_EVAL === '1') return;
     const approval = page.getByRole('checkbox', { name: 'I reviewed the included fields, example corrections and future extraction settings.' }); await approval.check();
     // Canonical findings review owns the explicit approval checkbox and action.
     await page.getByRole('button', { name: /approve.*fields|approve.*mapping|approve.*sample|use these fields/i }).click();

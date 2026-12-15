@@ -2,12 +2,12 @@ import { isWorkspaceSuspended, workspaceSuspendedResponse } from '../../../../se
 import {randomUUID} from 'node:crypto';
 import {NextResponse} from 'next/server';
 import {paymentRecoveryRequestSchema} from '@salesmora/contracts';
-import {previewRenewalRecovery,confirmRenewalRecovery,renewalRecoveryStatus,sandboxBillingEnabled,BillingAccessError,AuthorizationAccessError} from '@salesmora/data';
+import {previewRenewalRecovery,confirmRenewalRecovery,renewalRecoveryStatus,workspaceBillingEnabled,BillingAccessError,AuthorizationAccessError} from '@salesmora/data';
 import {getSession} from '../../../../server/auth/session';
 import {database} from '../../../../server/workspaces/store';
 const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
 export async function POST(request:Request){
-  if(!sandboxBillingEnabled())return reply({error:'Billing is unavailable.'},503);
+  if(!workspaceBillingEnabled())return reply({error:'Billing is unavailable.'},503);
   if(!process.env.BETTER_AUTH_URL||request.headers.get('origin')!==new URL(process.env.BETTER_AUTH_URL).origin)return reply({error:'Invalid origin.'},403);
   const session=await getSession();if(!session)return reply({error:'Sign in to continue.'},401);
   const text=await request.text();if(text.length>2000)return reply({error:'Request too large.'},413);

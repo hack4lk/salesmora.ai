@@ -12,12 +12,12 @@ export type GmailExampleOrigin = { retrievalId?: string; reference: string; acco
 export type GmailSetupDraft = { exampleOrigin?: GmailExampleOrigin; contactRequired?: boolean; configurationFields?: readonly import('@salesmora/contracts').CaptureField[]; approvedSampleId?: string; selection: CaptureSourceSelectionValue; account: GmailCaptureScopeValue; rules: GmailCaptureRulesValue; example: GmailEmailExampleValue; sample: GmailMappingSample | null; targets: readonly GmailMappingTarget[]; findings: GmailFindingsValue; approvedKey: string | null; workflow: CaptureLeadWorkflowValue };
 export type GmailSetupSave = { draftId: string; expectedVersion: number; selection: CaptureSourceSelectionValue; gmail?: Omit<GmailSetupDraft, 'selection'> };
 export type GmailSetupSaved = { draftId: string; version: number };
-export type GmailExtractionResult = { sample: GmailMappingSample; value: GmailFindingsValue };
+export type GmailExtractionResult = { sample: GmailMappingSample; value: GmailFindingsValue; configuration?: Extract<import('@salesmora/contracts').CaptureDraftConfiguration, { type: 'gmail' }> };
 export function gmailSetupInputKey(draft: GmailSetupDraft): string { return JSON.stringify([draft.account.accountId, draft.rules, draft.example, draft.targets]); }
 /** UI freshness marker only; the server must independently bind/revalidate the reviewed snapshot. */
 export function gmailSetupApprovalKey(draft: GmailSetupDraft): string { return JSON.stringify([gmailSetupInputKey(draft), draft.sample, draft.findings]); }
 export function gmailExtractionBound(result: GmailExtractionResult, example: GmailEmailExampleValue): boolean {
-  return !Object.keys(validateGmailEmailExample(example)).length && !!result.sample.id && Number.isSafeInteger(result.sample.version) && result.sample.version > 0 && result.sample.subject === example.subject && result.sample.body === example.body && result.value.sampleId === result.sample.id && result.value.sampleVersion === result.sample.version;
+  return !Object.keys(validateGmailEmailExample(example, { requireSubject: false })).length && !!result.sample.id && Number.isSafeInteger(result.sample.version) && result.sample.version > 0 && result.sample.subject === example.subject && result.sample.body === example.body && result.value.sampleId === result.sample.id && result.value.sampleVersion === result.sample.version;
 }
 export function gmailSetupIssue(draft: GmailSetupDraft, panel: 'source' | GmailSetupPanel | 'all', accounts: readonly GmailCaptureAccount[], teammates: readonly CaptureWorkflowTeammate[], access = true): 'source' | 'account' | 'access' | 'rules' | 'fields' | 'workflow' | null {
   if (!draft.selection.name.trim() || draft.selection.name.length > 80 || !['gmail', 'website'].includes(draft.selection.source ?? '')) return 'source';

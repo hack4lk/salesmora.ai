@@ -16,3 +16,12 @@ it('does no database work while disabled, and enabled retention scope waits for 
   let stopped = false; const closing = stop().then(() => { stopped = true; }); await Promise.resolve(); expect(stopped).toBe(false);
   finish(0); await closing; expect(stopped).toBe(true); await vi.advanceTimersByTimeAsync(90000); expect(mocks.process).toHaveBeenCalledTimes(1);
 });
+it('processes globally without passing an empty workspace filter to the publication queue', async () => {
+  vi.useFakeTimers(); vi.spyOn(console, 'log').mockImplementation(() => {});
+  const db = { schema: { hasTable: vi.fn().mockResolvedValue(true) } } as unknown as Knex;
+  mocks.process.mockResolvedValue(0); mocks.purge.mockResolvedValue(0);
+  const stop = await startCapturePublications(db, { ...env, CAPTURE_PUBLICATION_WORKSPACE_IDS: '' });
+  try {
+    expect(mocks.process).toHaveBeenCalledWith(db, ['leadCapture.read', 'leadCapture.activate'], expect.objectContaining({ websiteReady: expect.any(Function) }), 100, undefined);
+  } finally { await stop(); }
+});

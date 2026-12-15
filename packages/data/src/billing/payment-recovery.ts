@@ -7,7 +7,7 @@ import {
   type PaymentRecoveryResult,
 } from '@salesmora/contracts';
 import {lockWorkspaceBilling,ownerBilling} from './checkout';
-import {paidPlanForStripePrice,stripeSandbox,type Stripe} from './stripe';
+import {paidPlanForStripePrice,stripeBilling,stripeObjectMatchesEnvironment,type Stripe} from './stripe';
 import {reconcileWorkspaceSubscription} from './events';
 import {initialRecoveryGraceUntil,maximumRecoveryGraceUntil,nextRecoveryGraceUntil} from './recovery-grace';
 const id=(value:string|{id:string}|null|undefined)=>typeof value==='string'?value:value?.id??null;
@@ -43,14 +43,14 @@ async function mapping(
   if(!row?.customerId||!row.subscriptionId)throw Error('Missing subscription');
   const customer=await stripe.customers.retrieve(row.customerId);
   const sub=await stripe.subscriptions.retrieve(row.subscriptionId);
-  if(customer.deleted||customer.livemode||customer.metadata.workspaceId!==workspaceId||sub.livemode||id(sub.customer)!==customer.id||sub.metadata.workspaceId!==workspaceId||!['active','past_due','unpaid'].includes(sub.status)||sub.pending_update||sub.items.data.length!==1||!paidPlanForStripePrice(sub.items.data[0].price.id))throw Error('Billing scope changed');
+  if(customer.deleted||!stripeObjectMatchesEnvironment(customer)||customer.metadata.workspaceId!==workspaceId||!stripeObjectMatchesEnvironment(sub)||id(sub.customer)!==customer.id||sub.metadata.workspaceId!==workspaceId||!['active','past_due','unpaid'].includes(sub.status)||sub.pending_update||sub.items.data.length!==1||!paidPlanForStripePrice(sub.items.data[0].price.id))throw Error('Billing scope changed');
   if(await trx('billingPlanChanges').where({workspaceId}).whereIn('state',['applying','payment']).first())throw Error('Resolve plan payment first');
   const target=invoiceId??id(sub.latest_invoice);if(!target)throw Error('No renewal invoice');
   const invoice=await stripe.invoices.retrieve(target);
-  if(invoice.livemode||id(invoice.customer)!==customer.id||id(invoice.parent?.subscription_details?.subscription)!==sub.id||invoice.billing_reason!=='subscription_cycle'||invoice.currency!=='usd'||invoice.collection_method!=='charge_automatically')throw Error('Unsupported renewal invoice');
+  if(!stripeObjectMatchesEnvironment(invoice)||id(invoice.customer)!==customer.id||id(invoice.parent?.subscription_details?.subscription)!==sub.id||invoice.billing_reason!=='subscription_cycle'||invoice.currency!=='usd'||invoice.collection_method!=='charge_automatically')throw Error('Unsupported renewal invoice');
   const methodId=id(sub.default_payment_method)??id(customer.invoice_settings.default_payment_method);
   const method=methodId?await stripe.paymentMethods.retrieve(methodId):null;
-  if(method&&(method.livemode||id(method.customer)!==customer.id||method.type!=='card'||!method.card))throw Error('Card scope changed');
+  if(method&&(!stripeObjectMatchesEnvironment(method)||id(method.customer)!==customer.id||method.type!=='card'||!method.card))throw Error('Card scope changed');
   return{customer,sub,invoice,method,card:method?.card?{brand:method.card.brand,last4:method.card.last4,expMonth:method.card.exp_month,expYear:method.card.exp_year}:null};
 }
 function invoiceView(invoice:Stripe.Invoice){return{number:invoice.number??invoice.id,description:invoice.lines.data[0]?.description??'',periodStart:new Date((invoice.lines.data[0]?.period.start??invoice.period_start)*1000).toISOString(),periodEnd:new Date((invoice.lines.data[0]?.period.end??invoice.period_end)*1000).toISOString(),total:invoice.total,amountPaid:invoice.amount_paid,amountDue:invoice.amount_remaining};}
@@ -62,10 +62,10 @@ async function intent(stripe:Stripe,current:Awaited<ReturnType<typeof mapping>>)
   const payments=await stripe.invoicePayments.list({invoice:current.invoice.id,status:'open',limit:100,expand:['data.payment.payment_intent']});
   if(payments.has_more)throw Error('Ambiguous invoice payments');
   const defaults=payments.data.filter(p=>p.is_default&&p.payment.type==='payment_intent');
-  if(defaults.length>1||payments.data.some(p=>p.livemode||id(p.invoice)!==current.invoice.id||p.currency!=='usd'))throw Error('Payment scope mismatch');
+  if(defaults.length>1||payments.data.some(p=>!stripeObjectMatchesEnvironment(p)||id(p.invoice)!==current.invoice.id||p.currency!=='usd'))throw Error('Payment scope mismatch');
   const raw=defaults[0]?.payment.payment_intent;
   const payment=typeof raw==='string'?await stripe.paymentIntents.retrieve(raw):raw;
-  if(payment&&(payment.livemode||id(payment.customer)!==current.customer.id||payment.currency!=='usd'))throw Error('Intent scope mismatch');
+  if(payment&&(!stripeObjectMatchesEnvironment(payment)||id(payment.customer)!==current.customer.id||payment.currency!=='usd'))throw Error('Intent scope mismatch');
   return payment??null;
 }
 async function observe(trx:Knex.Transaction,stripe:Stripe,row:RecoveryQuote,current:Awaited<ReturnType<typeof mapping>>,declined=false){
@@ -102,7 +102,7 @@ async function reconcilePaid(db:Knex,workspaceId:string,value:PaymentRecoveryRes
 }
 /** Read/quote only: opening, refreshing and changing cards cannot call invoices.pay. */
 export async function previewRenewalRecovery(db:Knex,userId:string,workspaceId:string,provider?:Stripe):Promise<PaymentRecoveryResult>{
-  const stripe=provider??stripeSandbox();
+  const stripe=provider??stripeBilling();
   const value=await db.transaction(async trx=>{
     await lockWorkspaceBilling(trx,workspaceId);
     await ownerBilling(trx,userId,workspaceId);
@@ -122,7 +122,7 @@ export async function previewRenewalRecovery(db:Knex,userId:string,workspaceId:s
 }
 /** Consent commits before payment, and the provider request reuses this quote's idempotency key. */
 export async function confirmRenewalRecovery(db:Knex,userId:string,workspaceId:string,quoteId:string){
-  const stripe=stripeSandbox();
+  const stripe=stripeBilling();
   const initial=await db.transaction(async trx=>{
     await lockWorkspaceBilling(trx,workspaceId);
     const current=await mapping(trx,stripe,userId,workspaceId,(await trx('billingRenewalRecoveries').where({id:quoteId,workspaceId,actorId:userId}).first())?.invoiceId);
@@ -152,7 +152,7 @@ async function executeRenewalRecovery(
   automatic=false,
   adminAction=false,
 ){
-  const stripe=provider??stripeSandbox();
+  const stripe=provider??stripeBilling();
   const value=await db.transaction(async trx=>{
     await lockWorkspaceBilling(trx,workspaceId);
     const row=await trx('billingRenewalRecoveries').where({id:quoteId,workspaceId,actorId:userId}).forUpdate().first();
@@ -185,7 +185,7 @@ async function executeRenewalRecovery(
 }
 /** Status requests never submit a payment. Unknown results remain non-payable until verified. */
 export async function renewalRecoveryStatus(db:Knex,userId:string,workspaceId:string,quoteId:string){
-  const stripe=stripeSandbox();
+  const stripe=stripeBilling();
   const value=await db.transaction(async trx=>{
     await lockWorkspaceBilling(trx,workspaceId);
     const row=await trx('billingRenewalRecoveries').where({id:quoteId,workspaceId,actorId:userId}).first();if(!row)throw Error('Unknown recovery');
@@ -203,7 +203,7 @@ export async function renewalRecoveryStatus(db:Knex,userId:string,workspaceId:st
   return reconcilePaid(db,workspaceId,value);
 }
 export async function reconcileRenewalRecoveries(db:Knex,provider?:Stripe){
-  const stripe=provider??stripeSandbox();
+  const stripe=provider??stripeBilling();
   const rows=await db('billingRenewalRecoveries').whereNull('retryCancelledAt')
     .where(q=>q.whereIn('state',active).orWhere(s=>s.where({state:'paid'}).whereNull('reconciledAt')))
     .where('retryAt','<=',db.fn.now()).orderBy('retryAt').limit(10);
@@ -228,7 +228,7 @@ export async function previewAdminRenewalRecovery(trx:Knex.Transaction,workspace
       grace:{currentUntil:null,maximumUntil:null,additionalDaysAvailable:0},
     });
   }
-  const stripe=provider??stripeSandbox();
+  const stripe=provider??stripeBilling();
   const current=await mapping(trx,stripe,workspace.ownerId,workspaceId,undefined,{authorizeOwner:false});
   const payment=await intent(stripe,current);
   const createdAt=new Date(current.invoice.created*1000);
@@ -312,7 +312,7 @@ export async function extendAdminRecoveryGrace(
   provider?:Stripe,
 ){
   if(!Number.isSafeInteger(additionalDays)||additionalDays<1||additionalDays>7)throw Error('Grace extension must be between one and seven days.');
-  const stripe=provider??stripeSandbox();
+  const stripe=provider??stripeBilling();
   const extend=async(trx:Knex.Transaction)=>{
     await lockWorkspaceBilling(trx,workspaceId);
     const workspace=await trx('workspaces').where({id:workspaceId}).whereNull('deletionRequestedAt').first('ownerId');
@@ -343,7 +343,7 @@ export async function cancelAdminRenewalRecovery(
   recoveryId:string,
   provider?:Stripe,
 ){
-  const stripe=provider??stripeSandbox();
+  const stripe=provider??stripeBilling();
   return db.transaction(async trx=>{
     await lockWorkspaceBilling(trx,workspaceId);
     const row=await trx('billingRenewalRecoveries').where({id:recoveryId,workspaceId}).forUpdate().first();

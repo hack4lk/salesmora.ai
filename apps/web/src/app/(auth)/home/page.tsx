@@ -1,5 +1,5 @@
 import { workspaceChatAvailable } from "../../../server/chat/config";
-import { AuthorizationAccessError, billingOnboarding, sandboxBillingEnabled } from "@salesmora/data";
+import { AuthorizationAccessError, billingOnboarding, workspaceBillingEnabled } from "@salesmora/data";
 import {
   workspaceAuthorization,
   workspaceCapabilities,
@@ -53,7 +53,7 @@ export default async function HomePage({
   const workspace = await findWorkspace(session.user.id, workspaceId);
   if (!workspace) redirect(workspaceId ? "/home" : "/setup");
   const isOwner = workspace.ownerId === session.user.id;
-  if (isOwner && sandboxBillingEnabled()) {
+  if (isOwner && workspaceBillingEnabled()) {
     const billing = await billingOnboarding(database(), session.user.id, workspace.id);
     if (billing?.plan === "free" && billing.status === "free" && billing.intendedPlan !== "free") {
       redirect(`/setup/payment?workspace=${workspace.id}`);

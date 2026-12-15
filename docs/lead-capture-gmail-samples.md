@@ -1,5 +1,32 @@
 # Gmail sample selection — checkpoint 3
 
+## Current Gmail example flow
+
+The Gmail setup example screen now accepts manually pasted subject and body only;
+both are required. The subject limit is 500 characters and the body limit is
+6,000 characters. The combined unsaved setup also has a 10 KB UTF-8 limit, so
+some examples may need to be shorter. Extract fields runs the existing
+authorized, budgeted extraction workflow directly without opening the assistant.
+On success it displays the findings for review; on failure it preserves the
+example and provides a safe, actionable error. Extraction does not approve the
+sample, save the draft, connect Gmail, publish the source, or create a lead.
+Explicit sample approval and draft saving remain separate actions.
+
+For local delivery testing, global mode requires `CAPTURE_GMAIL_SCOPE=global`
+with both legacy workspace and source lists empty. Enable delivery explicitly
+and run a separate Gmail worker under Node 22:
+
+```sh
+WORKER_TASKS=gmail pnpm --filter @salesmora/worker start
+```
+
+The regular local worker does not run Gmail polling. Review also requires a
+connected account and a recent Gmail-worker readiness heartbeat; a global
+rollout setting alone does not satisfy those checks.
+
+The mailbox-picker implementation and earlier checks described below are
+historical; the picker is no longer shown in this wizard.
+
 Updated November 4, 2026. Status: picker UI approved by the user; authorized retrieval and the connected wizard are implemented and passed the first real marked-message search/preview/use check. Durable sample approval and publication binding are now complete locally; see [approval checkpoint](lead-capture-gmail-sample-approval.md). The real local OAuth connection passed separately. Capture remains off.
 
 ## Reviewed design to implement

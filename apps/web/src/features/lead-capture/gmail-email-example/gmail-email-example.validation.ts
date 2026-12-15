@@ -1,8 +1,9 @@
 import { gmailEmailExampleData as copy } from './gmail-email-example.data';
 export type GmailEmailExampleValue = { subject: string; body: string };
-export function validateGmailEmailExample(value: GmailEmailExampleValue): Partial<Record<keyof GmailEmailExampleValue, string>> {
+export class GmailExtractionError extends Error {}
+export function validateGmailEmailExample(value: GmailEmailExampleValue, { requireSubject = true }: { requireSubject?: boolean } = {}): Partial<Record<keyof GmailEmailExampleValue, string>> {
   return {
-    ...(value.subject.length > 500 ? { subject: copy.errors.subject } : {}),
-    ...(!value.body.trim() ? { body: copy.errors.body } : value.body.length > 20000 ? { body: copy.errors.length } : {}),
+    ...(requireSubject && !value.subject.trim() ? { subject: copy.errors.subjectRequired } : value.subject.length > 500 ? { subject: copy.errors.subject } : {}),
+    ...(!value.body.trim() ? { body: copy.errors.body } : value.body.length > 6000 ? { body: copy.errors.length } : {}),
   };
 }

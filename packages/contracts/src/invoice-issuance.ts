@@ -2,7 +2,7 @@ import { z } from "zod";
 import { estimatePaperAmountsSchema, estimatePaperContentSchema } from "./estimate-sharing";
 import { publicLinkTokenSchema } from "./public-sharing";
 import { estimatePaymentLinkSchema } from "./estimate";
-import { squareSandboxPaymentUrl } from "./square-integration";
+import { squarePaymentUrl } from "./square-integration";
 import { invoiceCustomerResponseSchema } from "./invoice-customer-response";
 
 /** The reviewed paper omits the invoice number, which is allocated only at issuance. */
@@ -131,7 +131,7 @@ export const publicInvoiceReadSchema = z.discriminatedUnion("state", [
   z.object({
     state: z.literal("ready"),
     paymentStatus: z.enum(["unpaid", "overdue", "paid", "no-payment-required"]),
-    squarePaymentUrl: squareSandboxPaymentUrl.optional(),
+    squarePaymentUrl: squarePaymentUrl.optional(),
     squarePaymentPending: z.literal(true).optional(),
     invoiceId: z.uuid(),
     snapshotHash: z.string().regex(/^[0-9a-f]{64}$/),

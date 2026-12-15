@@ -17,6 +17,7 @@ for (const width of [320, 1440]) {
       expect(response?.status()).toBe(200);
       if (noReferrer) expect(response?.headers()['referrer-policy']).toBe('no-referrer');
       await expect(page.getByRole('heading', { name: title, level: 1 })).toBeVisible();
+      if (width < 1000) await page.getByRole('button', { name: 'Open menu' }).click();
       await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
       await expect(page.locator('header img')).toHaveAttribute('src', '/branding/salesmora-logo.svg');
       await expect(page.getByRole('main')).toHaveAttribute('id', 'main');
@@ -24,6 +25,8 @@ for (const width of [320, 1440]) {
       await expect(footer.getByText('SalesMora is a product of Karpuk Creative, LLC.')).toBeVisible();
       await expect(footer.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
       await expect(footer.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
+      await expect(footer.getByRole('link', { name: 'Contact & support' })).toHaveAttribute('href', 'mailto:info@karpukcreative.com');
+      await expect(page.getByText(/Local development:|Storybook preview:/i)).toHaveCount(0);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     }
   });

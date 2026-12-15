@@ -45,7 +45,7 @@ export function ConnectedPaymentMethodDialog({ workspaceId, snapshot, publishabl
   const preparing=useRef<Promise<Preparation>|null>(null);
   const [preparation, setPreparation] = useState<Preparation>();
   const [error, setError] = useState(false);
-  const stripe = useMemo(()=>publishableKey?.startsWith('pk_test_') ? loadStripe(publishableKey).catch(()=>null) : null,[publishableKey]);
+  const stripe = useMemo(()=>publishableKey && /^pk_(test|live)_/.test(publishableKey) ? loadStripe(publishableKey).catch(()=>null) : null,[publishableKey]);
   useEffect(()=>{
     let active=true;
     if (stripe) void stripe.then(value=>{if(active&&!value)setError(true);});

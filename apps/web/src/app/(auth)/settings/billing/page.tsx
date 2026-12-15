@@ -2,7 +2,8 @@ import { workspaceChatAvailable } from "../../../../server/chat/config";
 import {
   AuthorizationAccessError,
   readWorkspaceBilling,
-  sandboxBillingEnabled,
+  workspaceBillingEnabled,
+  stripePublishableKey,
 } from "@salesmora/data";
 import { redirect, notFound } from "next/navigation";
 import { headers } from "next/headers";
@@ -33,7 +34,7 @@ export default async function BillingSettingsPage({
 }: {
   searchParams: Promise<{ workspace?: string }>;
 }) {
-  if (!sandboxBillingEnabled()) notFound();
+  if (!workspaceBillingEnabled()) notFound();
   const session = await getSession({ allowPendingLegal: true });
   if (!session) redirect("/login");
   const legal = await readLegalGateStatus(database(), session.user.id);
@@ -83,11 +84,7 @@ export default async function BillingSettingsPage({
     >
       <BillingRoute
         key={`billing:${workspace.id}`}
-        publishableKey={
-          process.env.STRIPE_PUBLISHABLE_KEY?.startsWith("pk_test_")
-            ? process.env.STRIPE_PUBLISHABLE_KEY
-            : undefined
-        }
+        publishableKey={stripePublishableKey()}
         workspaceId={workspace.id}
         viewerRole={context.membership.role}
         initialSnapshot={snapshot}

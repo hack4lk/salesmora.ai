@@ -22,7 +22,7 @@ export function ConnectedPlanChange({workspaceId,snapshot,publishableKey,onClose
  const [paying,setPaying]=useState(false);
  useEffect(()=>{onBusyChange?.(pending||paying);},[pending,paying,onBusyChange]);
  useEffect(()=>{onPaymentChange?.(result?.status==='payment');},[result?.status,onPaymentChange]);
- const stripe=useMemo(()=>publishableKey?.startsWith('pk_test_')?loadStripe(publishableKey).catch(()=>null):null,[publishableKey]);
+ const stripe=useMemo(()=>publishableKey && /^pk_(test|live)_/.test(publishableKey)?loadStripe(publishableKey).catch(()=>null):null,[publishableKey]);
  async function request(action:'preview'|'confirm'|'refresh'|'undo',plan?:WorkspacePlanId){
   if(running.current)return;running.current=true;setPending(true);setError(undefined);
   try{

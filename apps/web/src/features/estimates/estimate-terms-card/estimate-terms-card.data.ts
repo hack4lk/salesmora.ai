@@ -17,7 +17,7 @@ export const estimateTermsCardData = {
   types: { none: "None", percent: "Percentage", amount: "Fixed amount" },
   depositPercent: "Deposit (%)",
   depositAmount: "Deposit (USD)",
-  depositHint: "Based on the final total after discount and tax. No payment is collected.",
+  depositHint: "Based on the final total after discount and tax. This calculation does not show payment status.",
   depositValueHint: "0-100% with up to 3 decimals, or a nonnegative USD amount with up to 2 decimals, no greater than the final total.",
   noDeposit: "No deposit",
   percentSetting: (value: string) => `${value}% of the final total`,

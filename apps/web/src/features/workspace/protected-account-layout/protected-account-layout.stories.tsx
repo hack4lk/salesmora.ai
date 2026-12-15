@@ -22,7 +22,7 @@ export const Default: Story = {
     await expect(footer.getByText(/SalesMora is a product of Karpuk Creative, LLC/)).toBeVisible();
     await expect(footer.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', '/terms');
     await expect(footer.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy');
-    await expect(footer.getByRole('link', { name: 'Contact & support' })).toHaveAttribute('href', 'mailto:info@salesmora.ai');
+    await expect(footer.getByRole('link', { name: 'Contact & support' })).toHaveAttribute('href', 'mailto:info@karpukcreative.com');
   },
 };
 

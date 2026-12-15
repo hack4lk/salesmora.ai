@@ -21,6 +21,10 @@ if (!databaseURL || databaseURL === process.env.DATABASE_URL || !new URL(databas
 }
 
 const db = createDatabase(databaseURL);
+const production = process.argv.includes('--production');
+process.env.STRIPE_ENVIRONMENT = production ? 'production' : 'sandbox';
+process.env.BILLING_SANDBOX_ENABLED = production ? 'false' : 'true';
+process.env.BILLING_ENABLED = production ? 'true' : 'false';
 const suffix = randomUUID();
 const userId = `admin-billing-read-${suffix}`;
 const workspaceId = randomUUID();
@@ -221,7 +225,7 @@ try {
     invoices: {
       retrieve: async () => {
         invoiceRetrievals++;
-        return { parent: { subscription_details: { subscription: subscriptionId } } };
+        return { livemode: production, parent: { subscription_details: { subscription: subscriptionId } } };
       },
     },
     subscriptions: {
@@ -229,7 +233,7 @@ try {
         subscriptionRetrievals++;
         return {
           id: subscriptionId,
-          livemode: false,
+          livemode: production,
           customer: customerId,
           metadata: { workspaceId },
           status: 'active',
@@ -245,7 +249,7 @@ try {
               },
             }],
           },
-          latest_invoice: { id: invoiceId, status: 'paid', created: Math.floor(now.getTime() / 1000) },
+          latest_invoice: { id: invoiceId, livemode: production, status: 'paid', created: Math.floor(now.getTime() / 1000) },
           schedule: null,
           cancel_at_period_end: false,
         };
@@ -334,7 +338,7 @@ try {
     await db('workspaceSubscriptions').where({ workspaceId }).update({ customerId: null });
   }
 
-  console.log('Admin billing rehearsal passed: scoped reads, concurrent/repeated webhook scheduling, existing worker reconciliation, eligibility/scope/deletion guards and provider availability.');
+  console.log(`${production ? 'Production-mode mocked' : 'Sandbox-mode mocked'} admin billing rehearsal passed: scoped reads, concurrent/repeated webhook scheduling, existing worker reconciliation, eligibility/scope/deletion guards and provider availability.`);
 } finally {
   await cleanup().catch(error => console.error('Admin billing read rehearsal cleanup failed:', error.message));
   await db.destroy();

@@ -28,7 +28,12 @@ const meta = {
 } satisfies Meta<typeof VisitorCaptureForm>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-export const Default: Story = {};
+export const Default: Story = { play: async ({ canvasElement }) => {
+  const c = within(canvasElement);
+  await expect(c.getByRole('button', { name: copy.submit })).toBeEnabled();
+  for (const field of c.getAllByRole('textbox')) await expect(field).toBeEnabled();
+  await expect(c.queryByText(copy.initializing)).not.toBeInTheDocument();
+} };
 export const DeliveryUnavailable: Story = { args: { submissionAvailable: false, value: filled }, play: async ({ canvasElement, args }) => { const c = within(canvasElement); await expect(c.getByText(copy.deliveryUnavailable)).toBeVisible(); fireEvent.submit(c.getByRole('button', { name: copy.submit }).closest('form')!); await expect(args.onSubmit).not.toHaveBeenCalled(); await expect(c.getByRole('button', { name: copy.submit })).toBeDisabled(); } };
 export const PhoneOnly: Story = { args: { value: { ...filled, answers: { name: copy.stories.name, phone: copy.stories.phone, service: copy.stories.service } } }, play: async ({ canvasElement, args }) => {
   await userEvent.click(within(canvasElement).getByRole('button', { name: copy.submit }));

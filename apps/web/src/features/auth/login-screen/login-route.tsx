@@ -36,5 +36,5 @@ export function LoginRoute({
   returnTo?: string;
 }) {
   return <LoginScreen layoutVariant="public" accountDeletionRequested={accountDeletionRequested}
-    onSubmit={values => signIn(values, returnTo)} notice={copy.localNotice} />;
+    onSubmit={values => signIn(values, returnTo)} notice={copy.accountNotice} />;
 }

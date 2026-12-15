@@ -1,6 +1,6 @@
 # Database roles
 
-Staging web/worker cutover and strict enforcement were completed November 1, 2026. See the [live verification and recovery record](lead-capture-runtime-cutover-20261101.md). Production remains empty; separate admin/audit hosting was not activated.
+Staging web/worker cutover and strict enforcement were completed November 1, 2026. See the [live verification and recovery record](lead-capture-runtime-cutover-20261101.md). Production's initial migrations, backup role, and web, worker, and Admin roles are in place. For current deployment status, see the [production launch record](production-launch-plan.md#3-railway-resources-to-create).
 
 Least-privilege PostgreSQL roles for the app and the admin console ([admin console plan §5.2](admin-console-plan.md), [step 0a](admin-console-step-0-plan.md)). Before this change every service connected as the database owner. The owner role is now used only for migrations and role provisioning.
 
@@ -49,7 +49,51 @@ Verify with `pnpm test:grants:db`. It proves that DML is allowed and that DDL, `
 
 ## Railway rollout (staging, then production)
 
-Do this once per environment. The order keeps the running app working at every step.
+**Staging procedure only:** The legacy provisioner used in the sequence below can alter existing role
+passwords, falls back to `DATABASE_URL`, and applies role changes and grants
+on separate connections without a single transaction. Its password-bearing
+DDL also requires a review of database-side statement and error logging.
+
+The separate [guarded provisioner](../packages/data/src/db-role-provision.ts)
+is intended for initial creation only. It requires a dedicated connection,
+three distinct passwords and explicit target confirmation, rejects existing
+application or audit roles, and applies role creation and grants in one
+transaction. It suppresses PostgreSQL statement and error-statement logging
+locally during that transaction. Production targeting is restricted to the
+designated project, environment, private database and `roles-provision`
+service. Review
+the actual grants, server logging and deployment plan before use. After an
+ambiguous failure, inspect the target state before retrying.
+
+Run `pnpm --filter @salesmora/data test:roles:guarded` under Node 22 to rehearse
+against an isolated disposable Docker PostgreSQL cluster using the locally
+available `salesmora-postgres:17-pgvector-0.8.7` image. It migrates a fresh test
+database, verifies role logins and selected privilege boundaries, and exercises
+duplicate rejection, grant-failure rollback and PostgreSQL log suppression.
+It does not verify production grants or perform a production deployment.
+
+On December 11, 2026, a read-only production check found none of the proposed
+application or audit roles. PostgreSQL reported `log_statement=none`,
+`log_duration=off`, `log_min_duration_statement=-1`, and
+`log_min_error_statement=error`; neither `pgaudit` nor `pg_stat_statements` nor
+`pg_stat_monitor` was installed, and shared and session preload lists were empty.
+These are point-in-time checks, not a guarantee about all logging or privileged
+observers. `PUBLIC` can connect to `postgres`, `template1`, and
+`salesmora_production`. New application roles would inherit that connection
+access. The user confirmed that the existing connection access is accepted
+for application roles as well as the backup role. No `PUBLIC` grants have
+been changed; any future restriction requires review because it can affect
+other services.
+
+On December 11, 2026, the guarded one-shot job created the runtime group and
+the three application logins in production. It verified private connections
+and effective privilege boundaries for all three roles without modifying
+application data during verification. Each target service holds its own private
+runtime URL. The temporary `roles-provision` service and its owner reference
+were removed. Railway confirmed web, worker, Admin, Gmail worker, and forms
+gateway still had no production deployments. `PUBLIC CONNECT` was preserved.
+
+Use this sequence for the staging cutover. The order keeps the running app working at every step.
 
 1. Generate three random passwords (for example `openssl rand -hex 24`) in a secret manager. Never paste them into chat or logs.
 2. On the **web** service, add `MIGRATION_DATABASE_URL` set to the current owner reference URL, plus the three `DB_*_PASSWORD` variables. Keep `DATABASE_URL` unchanged and deploy. The pre-deploy migration runs `202610280001_runtime_grants` as a no-op.

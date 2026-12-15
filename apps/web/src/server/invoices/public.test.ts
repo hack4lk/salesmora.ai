@@ -68,7 +68,7 @@ describe("public invoice boundary", () => {
     });
   });
 
-  it("keeps nonlocal links disabled except on explicitly enabled HTTPS staging", async () => {
+  it.each(["staging", "production"])("keeps nonlocal links disabled unless explicitly enabled in %s", async environment => {
     vi.stubEnv("BETTER_AUTH_URL", "https://staging.example.test");
     mocks.read.mockResolvedValue({ state: "not-found" });
     expect(await publicInvoiceSource("fictional-token")).toEqual({
@@ -77,7 +77,7 @@ describe("public invoice boundary", () => {
     });
     expect(mocks.read).not.toHaveBeenCalled();
 
-    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", "staging");
+    vi.stubEnv("RAILWAY_ENVIRONMENT_NAME", environment);
     vi.stubEnv("INVOICE_SHARING_ENABLED", "true");
     expect(await publicInvoiceSource("fictional-token")).toEqual({
       source: { state: "unavailable" },

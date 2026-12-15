@@ -1,5 +1,7 @@
 export const visitorCaptureFormData = {
   submit: 'Send request', pending: 'Sending request…',
+  initializing: 'Loading form. Please wait.',
+  javascriptRequired: 'This form requires JavaScript. Enable it and reload the page.',
   thanks: 'Thanks for your request. Our team will be in touch.',
   received: 'Request received',
   deliveryUnavailable: 'Online requests are not available yet. Please contact the business directly.',

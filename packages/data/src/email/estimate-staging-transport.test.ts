@@ -3,7 +3,6 @@ const smtp = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock('nodemailer', () => ({ default: { createTransport: () => smtp } }));
 import { estimateEmailDeliveryAvailable, sendEstimateEmail } from './transport';
 
-const origin = 'https://staging.example.test';
 const mail = {
   to: 'fixture@example.test', subject: 'Fixture estimate', text: 'Fictional estimate', html: '<p>Fixture</p>',
   replyTo: 'business@example.test', idempotencyKey: 'estimate-delivery-12345678-1234-1234-1234-123456789abc',
@@ -20,7 +19,9 @@ beforeEach(() => {
 });
 afterEach(() => { vi.useRealTimers(); vi.clearAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-describe('staging Estimate delivery', () => {
+describe.each(['staging', 'production'])('%s Estimate delivery', environment => {
+  const origin = environment === 'production' ? 'https://salesmora.example.test' : 'https://staging.example.test';
+  beforeEach(() => vi.stubEnv('RAILWAY_ENVIRONMENT_NAME', environment));
   it('uses the shared HTTPS transport, stable key, reply-to and inline logo without Mailpit IO', async () => {
     expect(estimateEmailDeliveryAvailable(origin)).toBe(true);
     expect(await sendEstimateEmail(mail, origin, new Date())).toEqual({ providerMessageId: 'fictional-receipt' });
@@ -32,7 +33,7 @@ describe('staging Estimate delivery', () => {
     expect(JSON.parse(options.body)).not.toHaveProperty('queuedAt');
     expect(smtp.sendMail).not.toHaveBeenCalled();
   });
-  it.each(['production', 'development', ''])('refuses non-staging external delivery in %s even with the flag on', async environment => {
+  it.each(['preview', 'development', ''])('refuses unsupported external delivery in %s even with the flag on', async environment => {
     vi.stubEnv('RAILWAY_ENVIRONMENT_NAME', environment);
     expect(estimateEmailDeliveryAvailable(origin)).toBe(false);
     await expect(sendEstimateEmail(mail, origin, new Date())).rejects.toThrow('not configured');

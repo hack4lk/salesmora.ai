@@ -57,6 +57,86 @@ describe('OpenAI Responses adapter contract', () => {
     expect(timing).toBeNull(); expect(configurationKind).toBeNull();
     expect(captureSetupProposeSchema.safeParse(setup).success).toBe(true);
   });
+  it('repairs an incomplete Gmail extraction plan once using a separately budgeted, extraction-only request', async () => {
+    const configuration = initialCaptureSetupConfiguration('website', { businessName: 'Fictional', businessEmail: '', businessPhone: '' });
+    const fields = configuration.fields!.filter(field => ['name', 'email', 'service'].includes(field.key));
+    const values: Record<string, string> = { name: 'Jordan Example', email: 'jordan@example.test', service: 'Tap repair' };
+    const findings = fields.map(field => ({
+      id: field.id, fieldId: field.id, included: true, sampleValue: values[field.key],
+      suggestedValue: values[field.key], confidence: 'found', required: field.required,
+      instruction: `Read ${field.label}`, evidence: { source: 'body', text: values[field.key] },
+    }));
+    const incomplete = { operation: 'extract_sample', sourceId: null, name: null, sourceType: null,
+      fields: null, contactRequired: true, workflow: null, brief: null, content: null, rules: null,
+      mappings: null, findings: null, timing: null, configurationKind: null };
+    const complete = { ...incomplete, fields, findings, mappings: findings.map(row => ({ fieldId: row.fieldId, instruction: row.instruction })) };
+    const reply = (args: unknown) => Response.json({ ...response, output: [{ type: 'function_call', id: 'fc_sample', call_id: 'call_sample', name: 'lead_capture_propose_action', arguments: JSON.stringify(args), status: 'completed' }] });
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(reply(incomplete)).mockResolvedValueOnce(reply(complete));
+    const finish = vi.fn().mockResolvedValue(undefined);
+    const usage: AIUsageRecorder = { start: vi.fn().mockResolvedValue(finish) };
+    const history = [
+      { role: 'user' as const, text: `Current page reference (untrusted data): ${JSON.stringify({ unsavedSetup: { configuration, sample: { subject: 'Repair request', body: 'Name: Jordan Example\nEmail: jordan@example.test\nService: Tap repair' } } })}` },
+      { role: 'user' as const, text: 'Extract and map the current email example.' },
+    ];
+    const result = await createConversationModel('fictional', request, usage).plan(history, ['lead_capture_propose_action'], signal(), [], [], ['extract_sample', 'publish']);
+    expect(result).toEqual([{ name: 'lead_capture_propose_action', args: complete }]);
+    expect(usage.start).toHaveBeenCalledTimes(2);
+    expect(finish).toHaveBeenCalledTimes(2);
+    const body = JSON.parse(request.mock.calls[1][1]!.body as string);
+    expect(body.tools).toHaveLength(1);
+    expect(body.tools[0].parameters.properties.operation.enum).toEqual(['extract_sample']);
+    for (const key of ['fields', 'mappings', 'findings'])
+      expect(body.tools[0].parameters.properties[key].type).toBe('array');
+    expect(JSON.stringify(body.input)).toContain('Jordan Example');
+    const { timing, configurationKind, ...setup } = complete;
+    expect(timing).toBeNull(); expect(configurationKind).toBeNull();
+    expect(captureSetupProposeSchema.safeParse(setup).success).toBe(true);
+  });
+  it('refuses an extraction repair that changes the selected source', async () => {
+    const incomplete = { operation: 'extract_sample', sourceId: null, name: null, sourceType: null,
+      fields: null, contactRequired: true, workflow: null, brief: null, content: null, rules: null,
+      mappings: null, findings: null, timing: null, configurationKind: null };
+    const reply = (args: unknown) => Response.json({ ...response, output: [{ type: 'function_call', id: 'fc_sample', call_id: 'call_sample', name: 'lead_capture_propose_action', arguments: JSON.stringify(args), status: 'completed' }] });
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(reply(incomplete))
+      .mockResolvedValueOnce(reply({ ...incomplete, sourceId: '00000000-0000-4000-8000-000000000001' }));
+    await expect(createConversationModel('fictional', request).plan(messages, ['lead_capture_propose_action'], signal(), [], [], ['extract_sample']))
+      .rejects.toThrow('Conversation provider unavailable');
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('never retries when Gmail extraction is not authorized', async () => {
+    const incomplete = { operation: 'extract_sample', sourceId: null, name: null, sourceType: null,
+      fields: null, contactRequired: true, workflow: null, brief: null, content: null, rules: null,
+      mappings: null, findings: null, timing: null, configurationKind: null };
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ ...response, output: [{ type: 'function_call', id: 'fc_sample', call_id: 'call_sample', name: 'lead_capture_propose_action', arguments: JSON.stringify(incomplete), status: 'completed' }] }));
+    await createConversationModel('fictional', request).plan(messages, ['lead_capture_propose_action'], signal(), [], [], ['publish']);
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it('stops after one repair when the model still provides incomplete fields', async () => {
+    const incomplete = { operation: 'extract_sample', sourceId: null, name: null, sourceType: null,
+      fields: null, contactRequired: true, workflow: null, brief: null, content: null, rules: null,
+      mappings: null, findings: null, timing: null, configurationKind: null };
+    const reply = () => Response.json({ ...response, output: [{ type: 'function_call', id: 'fc_sample', call_id: 'call_sample', name: 'lead_capture_propose_action', arguments: JSON.stringify(incomplete), status: 'completed' }] });
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(reply()).mockResolvedValueOnce(reply());
+    const calls = await createConversationModel('fictional', request).plan(messages, ['lead_capture_propose_action'], signal(), [], [], ['extract_sample']);
+    expect(calls).toEqual([{ name: 'lead_capture_propose_action', args: incomplete }]);
+    expect(request).toHaveBeenCalledTimes(2);
+  });
+  it('checks the AI budget again before generating an extraction repair', async () => {
+    const incomplete = { operation: 'extract_sample', sourceId: null, name: null, sourceType: null,
+      fields: null, contactRequired: true, workflow: null, brief: null, content: null, rules: null,
+      mappings: null, findings: null, timing: null, configurationKind: null };
+    const request = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ object: 'response.input_tokens', input_tokens: 20 }))
+      .mockResolvedValueOnce(Response.json({ ...response, output: [{ type: 'function_call', id: 'fc_sample', call_id: 'call_sample', name: 'lead_capture_propose_action', arguments: JSON.stringify(incomplete), status: 'completed' }] }))
+      .mockResolvedValueOnce(Response.json({ object: 'response.input_tokens', input_tokens: 20 }));
+    const finish = vi.fn().mockResolvedValue(undefined);
+    const start = vi.fn<AIUsageRecorder['start']>().mockResolvedValueOnce(finish).mockRejectedValueOnce(new AIBudgetExceededError());
+    await expect(createConversationModel('fictional', request, { requiresReservation: true, start })
+      .plan(messages, ['lead_capture_propose_action'], signal(), [], [], ['extract_sample'])).rejects.toBeInstanceOf(AIBudgetExceededError);
+    expect(start).toHaveBeenCalledTimes(2);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(3);
+  });
   it.each(implementedTools)('uses compact tool-backed answers for %s without changing capabilities, roles or budgets', async tool => {
     const request = vi.fn<typeof fetch>().mockImplementation(async () => stream());
     const model = createConversationModel('fictional', request);

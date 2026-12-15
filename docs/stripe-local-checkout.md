@@ -1,6 +1,68 @@
-# Local sandbox registration and Checkout
+# Stripe billing: local Sandbox and production setup
 
-Status: initial purchase section, local only. No live payments or staging release enabled.
+The initial-purchase checkpoint below records the original local rollout.
+The runtime now supports explicitly configured Sandbox and production modes.
+Production billing remains disabled pending live provider setup and acceptance.
+
+## Production configuration
+
+The existing checkout, plan-change, card, renewal/recovery, cancellation,
+webhook, billing-limit and Admin workflows use the configured environment.
+`STRIPE_ENVIRONMENT` defaults to `sandbox`; production requires all of:
+
+- `STRIPE_ENVIRONMENT=production`.
+- `BILLING_ENABLED=true` only after release approval; leave it false during setup.
+- `BILLING_SANDBOX_ENABLED=false` or unset. The legacy flag cannot activate live billing.
+- `NODE_ENV=production`, `RAILWAY_ENVIRONMENT_NAME=production` and a configured
+  non-loopback HTTPS `BETTER_AUTH_URL` without credentials, path, query or fragment.
+- A production `STRIPE_SECRET_KEY` (`sk_live_` or an appropriately scoped
+  `rk_live_` key). Sandbox keys are rejected in production mode and vice versa.
+
+Configure the mode, flags, secret key and three live monthly price IDs on
+Railway production **web, worker and admin**. Web additionally needs the matching
+`STRIPE_PUBLISHABLE_KEY=pk_live_…` and endpoint-specific `STRIPE_WEBHOOK_SECRET`.
+Worker and Admin do not need the publishable key or webhook signing secret.
+Keep existing Sandbox settings unchanged on staging. Never switch modes on a
+database containing another mode's billing mappings; this rollout assumes
+separate staging/production databases and no existing production subscriptions.
+
+Create and review live Starter ($4.99), Standard ($29) and Premium ($49) USD
+monthly, licensed, tax-exclusive prices. Configure
+`STRIPE_STARTER_MONTHLY_PRICE_ID`, `STRIPE_STANDARD_MONTHLY_PRICE_ID` and
+`STRIPE_PREMIUM_MONTHLY_PRICE_ID` from the live catalog. Review live merchant
+onboarding, product tax classification and actual registration effective dates;
+Sandbox tax settings do not transfer. The app preserves automatic-tax and
+billing-address requirements and rejects mismatched provider object modes.
+
+Register the production account's signed endpoint at
+`https://salesmora.ai/api/stripe/webhook` for:
+
+- `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+  `checkout.session.expired`.
+- `customer.subscription.created`, `customer.subscription.updated`,
+  `customer.subscription.deleted`, `customer.subscription.pending_update_applied`,
+  `customer.subscription.pending_update_expired`.
+- `invoice.paid`, `invoice.payment_failed`, `invoice.payment_action_required`.
+
+Connect/account-scoped events and events from the wrong mode are rejected.
+Durable event deduplication, ownership checks and retry idempotency remain in
+place. The webhook intentionally returns 503 while billing is disabled; do not
+treat a disabled endpoint as a successful provider delivery test.
+
+Deploy matching web, worker and Admin code before enabling billing. Verify
+actual deployed webhook delivery, worker progress, checkout, tax, plan changes,
+renewal failures and cancellation with approved controlled accounts before
+public launch. Mocked live-mode tests are not evidence of live Stripe acceptance.
+Do not use test cards with live keys or submit a real charge without approval.
+
+For code validation, the existing isolated DB rehearsals accept `--production`
+to exercise production-mode **mocked** provider responses; they refuse non-local
+test databases and do not contact Stripe:
+
+```sh
+pnpm --filter @salesmora/data exec tsx src/admin-billing-management.rehearsal.ts --production
+pnpm --filter @salesmora/data exec tsx src/billing/admin-recovery.rehearsal.ts --production
+```
 
 ## What is connected
 
@@ -12,7 +74,7 @@ Only the current Owner with locked `billing.manage` can create or refresh initia
 
 Checkout uses a durable attempt and provider idempotency keys. Concurrent requests reuse one session. Expired sessions allow a new attempt. Unknown creation results older than 23 hours require explicit reconciliation to avoid creating a duplicate customer or subscription.
 
-`/api/stripe/webhook` verifies the raw request bytes with the SDK, rejects live/Connect scope, bounds payloads and durably stores only event/object identifiers. The worker drains the DB inbox every five seconds and periodically repairs missed events, including initial purchases. Workspace serialization precedes retrieval of authoritative Stripe state. Matching customer, workspace, subscription, single monthly price/quantity, paid Checkout and a paid invoice are required for initial activation. Duplicate or delayed events do not reset usage or trust stale payload claims.
+`/api/stripe/webhook` verifies the raw request bytes with the SDK, rejects wrong-mode/Connect scope, bounds payloads and durably stores only event/object identifiers. The worker drains the DB inbox every five seconds and periodically repairs missed events, including initial purchases. Workspace serialization precedes retrieval of authoritative Stripe state. Matching customer, workspace, subscription, single monthly price/quantity, paid Checkout and a paid invoice are required for initial activation. Duplicate or delayed events do not reset usage or trust stale payload claims.
 
 After verification, the projection supplies the new AI allowance to the existing reservation ledger. Paid invitation drafts are released only if current permissions and seat capacity still allow them; changed invitation policy does not undo a verified subscription. Existing support budget overrides remain explicit and take precedence. Existing workspaces retain their former default allowance during the recorded 30-day transition; switching off the sandbox flag restores the prior allowance behavior.
 
@@ -44,7 +106,7 @@ STRIPE_PREMIUM_MONTHLY_PRICE_ID=
 STRIPE_WEBHOOK_SECRET=
 ```
 
-Use only sandbox keys. Restart the local app/worker after changing root environment values. The application refuses live credentials in this section. The matching STRIPE_PUBLISHABLE_KEY is passed to Stripe.js; the secret API key remains server-only.
+Use only sandbox keys. Restart the local app/worker after changing root environment values. Sandbox mode refuses live credentials. The matching STRIPE_PUBLISHABLE_KEY is passed to Stripe.js; the secret API key remains server-only.
 
 - Apply additive migrations with `pnpm db:migrate` against the standard local Docker database.
 - Provision/reuse the sandbox catalog with `node --import ./packages/data/node_modules/tsx/dist/loader.mjs scripts/setup-stripe-sandbox.mts --apply`. Without `--apply`, it is an offline preview.
@@ -54,6 +116,44 @@ Use only sandbox keys. Restart the local app/worker after changing root environm
 - Read verification emails in local Mailpit at `http://127.0.0.1:18025`.
 
 Use fictional details and Stripe's sandbox card `4242 4242 4242 4242`, a future expiry and any valid test CVC. These are test-mode subscriptions, not live charges.
+
+## Stripe Tax sandbox setup
+
+The configured Starter, Standard and Premium test products use Stripe's
+business-use SaaS tax code (`txcd_10103001`), and their USD monthly prices are
+explicitly tax-exclusive. The test environment has an active Maryland test
+registration. This does not constitute a real registration; live tax
+classification and registrations require separate review. New embedded
+subscription Checkout sessions request automatic tax, require a billing
+address, and save that address to the existing customer. Prices must be
+explicitly tax-exclusive. Existing open sessions without these Checkout
+settings are expired and replaced; completed sessions remain subject to normal
+payment reconciliation.
+
+Stripe prioritizes an existing shipping address over the collected billing
+address. Checkout blocks customers with a saved shipping address for manual
+review rather than calculating tax for an unexpected location. A price mismatch
+or an idempotency conflict on an interrupted attempt also requires support
+reconciliation; do not blindly create a replacement subscription. Paid plan
+changes require automatic tax to be enabled and upgrade invoice previews must
+have a complete tax calculation. Scheduled downgrades explicitly retain
+automatic tax. Cancellation remains available if automatic tax is disabled.
+Application Checkout payment, paid upgrades, downgrade scheduling and declined
+upgrade recovery passed sandbox end-to-end checks. Additional tests use Stripe
+test clocks and locally signed synthetic events to verify interrupted Checkout,
+duplicate and retried webhooks, and renewals after Maryland/Delaware address
+changes. Actual provider webhook delivery and deployed worker operation remain
+to be verified. The catalog provisioning script currently omits Starter and
+should not be relied on to recreate this tax configuration.
+
+Separate sandbox Tax Calculation API checks returned tax of $0.15, $0.87 and
+$1.47 for the respective Starter, Standard and Premium prices at a fictional
+Maryland address; Delaware returned zero. A separate embedded Stripe test
+Checkout completed a fictional card payment, saving the Maryland address.
+Provider-level subscription tests verified a taxed upgrade, renewal and
+scheduled downgrade renewal using test clocks. Temporary subscriptions,
+customers, schedules and clocks were cleaned up. These checks do not prove
+application webhook reconciliation or future tax rates.
 
 ## Validation recorded October 13, 2026
 

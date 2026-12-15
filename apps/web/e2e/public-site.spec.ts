@@ -20,6 +20,7 @@ test('public pages expose page-specific search and sharing metadata', async ({ p
     await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', title);
     await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', `https://salesmora.ai${path}`);
     await expect(page.locator('meta[name="twitter:card"]')).toHaveAttribute('content', 'summary_large_image');
+    await expect(page.getByRole('contentinfo').getByRole('link', { name: 'Contact & support' })).toHaveAttribute('href', 'mailto:info@karpukcreative.com');
     if (robots) await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', robots);
   }
 });

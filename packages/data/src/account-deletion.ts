@@ -3,7 +3,7 @@ import type { Knex } from 'knex';
 import { authorize } from '@salesmora/domain';
 import { loadWorkspaceAuthorization, AuthorizationAccessError } from './authorization/store';
 import { lockWorkspaceBilling } from './billing/checkout';
-import { stripeSandbox, type Stripe } from './billing/stripe';
+import { stripeBilling, stripeObjectMatchesEnvironment, type Stripe } from './billing/stripe';
 
 export class AccountDeletionError extends Error {}
 const providerId = (value: string | { id: string } | null) => typeof value === 'string' ? value : value?.id;
@@ -45,18 +45,18 @@ export async function requestAccountDeletion(db: Knex, userId: string, workspace
 export async function cancelDeletedWorkspaceBilling(stripe: Stripe, row: { customerId: string | null; subscriptionId: string | null }, workspaceId: string) {
   if (!row.customerId) { if (row.subscriptionId) throw Error('Missing customer mapping'); return; }
   const customer = await stripe.customers.retrieve(row.customerId);
-  if (customer.deleted || customer.livemode || customer.metadata.workspaceId !== workspaceId) throw Error('Customer mapping mismatch');
+  if (customer.deleted || !stripeObjectMatchesEnvironment(customer) || customer.metadata.workspaceId !== workspaceId) throw Error('Customer mapping mismatch');
   for await (const session of stripe.checkout.sessions.list({ customer: row.customerId, limit: 100 })) {
-    if (session.livemode || session.metadata?.workspaceId !== workspaceId || session.client_reference_id !== workspaceId) throw Error('Checkout mapping mismatch');
+    if (!stripeObjectMatchesEnvironment(session) || session.metadata?.workspaceId !== workspaceId || session.client_reference_id !== workspaceId) throw Error('Checkout mapping mismatch');
     if (session.status === 'open') await stripe.checkout.sessions.expire(session.id);
   }
   // Includes a subscription purchased just before deletion but not yet reconciled by its webhook.
   for await (const sub of stripe.subscriptions.list({ customer: row.customerId, status: 'all', limit: 100 })) {
-    if (sub.livemode || providerId(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId) throw Error('Subscription mapping mismatch');
+    if (!stripeObjectMatchesEnvironment(sub) || providerId(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId) throw Error('Subscription mapping mismatch');
     if (['canceled', 'incomplete_expired'].includes(sub.status)) continue;
     if ((sub.pending_update || sub.status === 'incomplete') && sub.latest_invoice) {
       const invoice = await stripe.invoices.retrieve(providerId(sub.latest_invoice)!);
-      if (invoice.livemode || providerId(invoice.customer) !== row.customerId || providerId(invoice.parent?.subscription_details?.subscription ?? null) !== sub.id) throw Error('Invoice mapping mismatch');
+      if (!stripeObjectMatchesEnvironment(invoice) || providerId(invoice.customer) !== row.customerId || providerId(invoice.parent?.subscription_details?.subscription ?? null) !== sub.id) throw Error('Invoice mapping mismatch');
       if (invoice.status === 'open') {
         try { await stripe.invoices.voidInvoice(invoice.id); }
         catch { if ((await stripe.invoices.retrieve(invoice.id)).status !== 'paid') throw Error('Payment recovery cancellation unverified'); }
@@ -65,21 +65,21 @@ export async function cancelDeletedWorkspaceBilling(stripe: Stripe, row: { custo
     if (sub.schedule) {
       const scheduleId = providerId(sub.schedule)!;
       const schedule = await stripe.subscriptionSchedules.retrieve(scheduleId);
-      if (schedule.livemode || providerId(schedule.customer) !== row.customerId || providerId(schedule.subscription) !== sub.id) throw Error('Schedule mapping mismatch');
+      if (!stripeObjectMatchesEnvironment(schedule) || providerId(schedule.customer) !== row.customerId || providerId(schedule.subscription) !== sub.id) throw Error('Schedule mapping mismatch');
       if (['active', 'not_started'].includes(schedule.status)) await stripe.subscriptionSchedules.cancel(scheduleId, { invoice_now: false, prorate: false });
     }
     const latest = await stripe.subscriptions.retrieve(sub.id);
     const canceled = latest.status === 'canceled' ? latest : await stripe.subscriptions.cancel(sub.id, { invoice_now: false, prorate: false });
-    if (canceled.status !== 'canceled' || canceled.livemode) throw Error('Cancellation unverified');
+    if (canceled.status !== 'canceled' || !stripeObjectMatchesEnvironment(canceled)) throw Error('Cancellation unverified');
   }
   if (row.subscriptionId) {
     const sub = await stripe.subscriptions.retrieve(row.subscriptionId);
-    if (sub.livemode || providerId(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId || !['canceled', 'incomplete_expired'].includes(sub.status)) throw Error('Cancellation unverified');
+    if (!stripeObjectMatchesEnvironment(sub) || providerId(sub.customer) !== row.customerId || sub.metadata.workspaceId !== workspaceId || !['canceled', 'incomplete_expired'].includes(sub.status)) throw Error('Cancellation unverified');
   }
 }
 
 /** Bounded durable worker queue. A crash after provider cancellation safely retries before the atomic purge. */
-export async function processAccountDeletions(db: Knex, stripeFactory = stripeSandbox) {
+export async function processAccountDeletions(db: Knex, stripeFactory = stripeBilling) {
   const requests = await db('accountDeletionRequests').where({ state: 'pending' }).where('retryAt', '<=', db.fn.now()).orderBy('requestedAt').limit(5).select('id', 'workspaceId');
   for (const candidate of requests) {
     try {
@@ -102,7 +102,7 @@ export async function processAccountDeletions(db: Knex, stripeFactory = stripeSa
               // Recover an uncertain customer creation only within Stripe's guaranteed idempotency window.
               if (Date.now() - new Date(billing.customerCreationStartedAt).getTime() > 23 * 3600000) throw Error('Customer recovery required');
               const customer = await stripeFactory().customers.create({ metadata: { workspaceId: request.workspaceId }, email: user.email }, { idempotencyKey: `salesmora-customer-${request.workspaceId}` });
-              if (customer.livemode || customer.metadata.workspaceId !== request.workspaceId) throw Error('Customer mapping mismatch');
+              if (!stripeObjectMatchesEnvironment(customer) || customer.metadata.workspaceId !== request.workspaceId) throw Error('Customer mapping mismatch');
               billing.customerId = customer.id;
               await trx('workspaceSubscriptions').where({ workspaceId: request.workspaceId }).update({ customerId: customer.id });
             }
@@ -111,7 +111,7 @@ export async function processAccountDeletions(db: Knex, stripeFactory = stripeSa
               const recoveries = await trx('billingRenewalRecoveries').where({workspaceId:request.workspaceId}).whereIn('state',['applying','action','pending']);
               for (const recovery of recoveries) {
                 const invoice=await stripe.invoices.retrieve(recovery.invoiceId);
-                if(invoice.livemode || providerId(invoice.customer)!==billing.customerId || providerId(invoice.parent?.subscription_details?.subscription ?? null)!==billing.subscriptionId) throw Error('Recovery invoice mapping mismatch');
+                if(!stripeObjectMatchesEnvironment(invoice) || providerId(invoice.customer)!==billing.customerId || providerId(invoice.parent?.subscription_details?.subscription ?? null)!==billing.subscriptionId) throw Error('Recovery invoice mapping mismatch');
                 if(invoice.status==='open'){
                   try {await stripe.invoices.voidInvoice(invoice.id);}
                   catch {if((await stripe.invoices.retrieve(invoice.id)).status!=='paid')throw Error('Recovery cancellation unverified');}
@@ -120,7 +120,7 @@ export async function processAccountDeletions(db: Knex, stripeFactory = stripeSa
               const attempts = await trx('billingPaymentMethods').where({ workspaceId: request.workspaceId }).whereNotNull('setupIntentId');
               for (const attempt of attempts) {
                 const setup = await stripe.setupIntents.retrieve(attempt.setupIntentId);
-                if (setup.livemode || providerId(setup.customer) !== billing.customerId || setup.metadata?.workspaceId !== request.workspaceId || setup.metadata?.attemptId !== attempt.id) throw Error('Setup mapping mismatch');
+                if (!stripeObjectMatchesEnvironment(setup) || providerId(setup.customer) !== billing.customerId || setup.metadata?.workspaceId !== request.workspaceId || setup.metadata?.attemptId !== attempt.id) throw Error('Setup mapping mismatch');
                 if (!['succeeded','canceled'].includes(setup.status)) await stripe.setupIntents.cancel(setup.id);
               }
             }
