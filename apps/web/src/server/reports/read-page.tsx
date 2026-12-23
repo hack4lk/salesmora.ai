@@ -40,7 +40,8 @@ async function renderReportsPage(params: Record<string, string | string[] | unde
   if (!session) redirect('/login');
   const requested = typeof params.workspace === 'string' ? params.workspace : undefined;
   if (params.workspace !== undefined && (!requested || !leadDetailQuerySchema.shape.workspaceId.safeParse(requested).success) ||
-    Object.keys(params).some(key => key !== 'workspace' && !(allowQuery && key === 'query')) ||
+    Object.keys(params).some(key => key !== 'workspace' && !(allowQuery &&
+      (key === 'query' || key === 'utm_source' && params.utm_source === 'chatgpt.com'))) ||
     params.query !== undefined && (!allowQuery || typeof params.query !== 'string' || params.query.length > 16000)) notFound();
   const workspace = await findWorkspace(session.user.id, requested);
   if (!workspace) { if (requested) notFound(); redirect('/setup'); }

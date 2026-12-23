@@ -31,7 +31,9 @@ export interface AssistantMessage {
 }
 
 export interface AssistantPanelProps {
+  variant?: 'modal' | 'embedded';
   renderBody?: (body: ReactNode) => ReactNode;
+  renderAssistantText?: (text: string) => ReactNode;
   /** Host-owned presentation slot. Never executes tool calls or interprets model markup. */
   renderMessageSupplement?: (message: AssistantMessage) => ReactNode;
   /** Optional host controls for opening the existing modal from another surface. */
@@ -43,6 +45,8 @@ export interface AssistantPanelProps {
   title?: string;
   description?: string;
   composerPlaceholder?: string;
+  emptyConversation?: string;
+  hint?: string;
   /** Optional selected-record label; ordinary page context stays in the app adapter. */
   contextLabel?: string;
   /** The parent owns context selection; clearing must not silently widen access. */
@@ -69,16 +73,20 @@ export interface AssistantPanelProps {
 
 /** Shared prototype-based interaction surface. No domain mutations or model calls live here. */
 export function AssistantPanel({
+  variant = 'modal',
   open, onOpenChange, draft: controlledDraft, onDraftChange, returnFocusRef,
   title = copy.title,
   description = copy.description,
   composerPlaceholder = copy.placeholder,
+  emptyConversation = copy.emptyConversation,
+  hint = copy.hint,
   contextLabel,
   onClearContext,
   badge,
   onNewConversation,
   onAction,
   renderBody,
+  renderAssistantText,
   renderMessageSupplement,
   onOpenSearchResult,
   onOpenDetailsResult,
@@ -96,7 +104,7 @@ export function AssistantPanel({
   const panel = useRef<HTMLDialogElement>(null);
   const launcher = useRef<HTMLButtonElement>(null);
   const [internalExpanded, setInternalExpanded] = useState(false);
-  const expanded = open ?? internalExpanded;
+  const expanded = variant === 'embedded' || (open ?? internalExpanded);
   function setExpanded(next: boolean) { if (open === undefined) setInternalExpanded(next); onOpenChange?.(next); }
   const openedFromLauncher = useRef(false);
   const sending = useRef(false);
@@ -185,7 +193,7 @@ export function AssistantPanel({
   const body = (
     <div className="grid min-w-0 gap-6 p-6 sm:p-8">
       {contextLabel && <div className="min-w-0"><ContextChip label={contextLabel} disabled={locked} onClear={onClearContext ? () => { onClearContext(); composer.current?.focus(); } : undefined}/></div>}
-      {expanded && messages.length === 0 && !active && <p className="m-0 min-h-40 text-sm leading-6 text-assistant-muted sm:min-h-64">{copy.emptyConversation}</p>}
+      {expanded && messages.length === 0 && !active && <p className="m-0 min-h-40 text-sm leading-6 text-assistant-muted sm:min-h-64">{emptyConversation}</p>}
       {messages.length > 0 && (
         <div
           role="log"
@@ -201,9 +209,9 @@ export function AssistantPanel({
               <p className="m-0 text-xs font-semibold text-assistant-muted">
                 {message.role === "user" ? copy.user : copy.assistant}
               </p>
-              <p className="mb-0 mt-1 whitespace-pre-wrap text-sm leading-6 text-assistant-foreground wrap-anywhere">
+              {message.role === 'assistant' && renderAssistantText ? renderAssistantText(message.text) : <p className="mb-0 mt-1 whitespace-pre-wrap text-sm leading-6 text-assistant-foreground wrap-anywhere">
                 {message.text}
-              </p>
+              </p>}
               {message.sources && message.sources.length > 0 && <nav aria-label={copy.sources} className="mt-3">
                 <p className="m-0 text-sm font-semibold text-assistant-muted">{copy.sources}</p>
                 <ul className="mb-0 mt-2 grid gap-2 pl-5">{message.sources.map(source => <li key={`${source.slug}:${source.anchor}`}><a href={source.href} target="_blank" rel="noopener noreferrer" className="text-sm text-assistant-accent underline underline-offset-4 focus-visible:focus-ring focus-visible:outline-assistant-accent">{source.title} · {source.heading}<span className="sr-only">{copy.newTab}</span></a></li>)}</ul>
@@ -279,7 +287,7 @@ export function AssistantPanel({
             id={`${id}-hint`}
             className="m-0 max-w-xl text-sm leading-6 text-assistant-muted"
           >
-            {copy.hint}
+            {hint}
           </p>
         {visibleError && (
           <div id={`${id}-error`}>
@@ -292,6 +300,39 @@ export function AssistantPanel({
         )}
       </form>
       </div>
+  );
+
+  const header = (
+    <header className="relative isolate grid gap-4 overflow-hidden bg-linear-to-r from-ink via-assistant-header to-[#285e6e] p-6 text-assistant-foreground sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:p-8">
+      <div aria-hidden="true" className="pointer-events-none absolute -top-44 -right-24 -z-10 size-80 rounded-full border border-white/20 shadow-[0_0_0_24px_rgb(255_255_255/0.08),0_0_0_52px_rgb(255_255_255/0.05)]" />
+      {expanded && (variant === 'modal' || onNewConversation) && <div className="flex flex-wrap justify-end gap-3 sm:col-start-2 sm:row-start-1">
+        {onNewConversation && <button type="button" disabled={locked} onClick={onNewConversation} className="min-h-11 cursor-pointer rounded-xl border border-seafoam-pale bg-seafoam-pale px-4 py-2 text-sm font-semibold text-ink hover:bg-seafoam-light focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60">{copy.newConversation}</button>}
+        {variant === 'modal' && <button type="button" onClick={collapse} className="min-h-11 cursor-pointer rounded-xl border border-assistant-border bg-assistant-surface px-4 py-2 text-sm font-semibold text-assistant-accent focus-visible:focus-ring focus-visible:outline-assistant-accent">
+          {copy.collapse}
+        </button>}
+      </div>}
+      <div className="flex min-w-0 items-start gap-4 sm:col-start-1 sm:row-start-1">
+        <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-seafoam-pale text-xl text-ink">
+          <ChatBubbleOutlined />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 id={`${id}-title`} className="m-0 text-lg font-semibold text-assistant-foreground wrap-anywhere">{title}</h2>
+          <p id={`${id}-description`} className="mb-0 mt-2 text-sm leading-6 text-assistant-foreground">{description}</p>
+        </div>
+        {badge && (
+          <span className="w-fit rounded-full border border-assistant-border bg-assistant-surface/60 px-3 py-2 text-xs font-semibold text-assistant-foreground">
+            {badge}
+          </span>
+        )}
+      </div>
+    </header>
+  );
+
+  if (variant === 'embedded') return (
+    <section aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`} className="min-w-0 overflow-hidden rounded-2xl border border-assistant-border bg-assistant-surface text-assistant-foreground">
+      {header}
+      {renderBody ? renderBody(body) : body}
+    </section>
   );
 
   return (
@@ -339,42 +380,7 @@ export function AssistantPanel({
       }}
       className="fixed inset-0 m-auto max-h-full w-full min-w-0 max-w-5xl overflow-y-auto rounded-2xl border border-assistant-border bg-assistant-surface p-0 text-assistant-foreground shadow-2xl backdrop:bg-ink/40 backdrop:backdrop-blur-sm"
     >
-      <header className="relative isolate grid gap-4 overflow-hidden bg-linear-to-r from-ink via-assistant-header to-[#285e6e] p-6 text-assistant-foreground sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start sm:p-8">
-        <div aria-hidden="true" className="pointer-events-none absolute -top-44 -right-24 -z-10 size-80 rounded-full border border-white/20 shadow-[0_0_0_24px_rgb(255_255_255/0.08),0_0_0_52px_rgb(255_255_255/0.05)]" />
-      {expanded && <div className="flex flex-wrap justify-end gap-3 sm:col-start-2 sm:row-start-1">
-        {onNewConversation && <button type="button" disabled={locked} onClick={onNewConversation} className="min-h-11 cursor-pointer rounded-xl border border-seafoam-pale bg-seafoam-pale px-4 py-2 text-sm font-semibold text-ink hover:bg-seafoam-light focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white disabled:cursor-not-allowed disabled:opacity-60">{copy.newConversation}</button>}
-        <button type="button" onClick={collapse} className="min-h-11 cursor-pointer rounded-xl border border-assistant-border bg-assistant-surface px-4 py-2 text-sm font-semibold text-assistant-accent focus-visible:focus-ring focus-visible:outline-assistant-accent">
-          {copy.collapse}
-        </button>
-      </div>}
-        <div className="flex min-w-0 items-start gap-4 sm:col-start-1 sm:row-start-1">
-        <span
-          aria-hidden="true"
-          className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-seafoam-pale text-xl text-ink"
-        >
-          <ChatBubbleOutlined />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2
-            id={`${id}-title`}
-            className="m-0 text-lg font-semibold text-assistant-foreground wrap-anywhere"
-          >
-            {title}
-          </h2>
-          <p
-            id={`${id}-description`}
-            className="mb-0 mt-2 text-sm leading-6 text-assistant-foreground"
-          >
-            {description}
-          </p>
-        </div>
-        {badge && (
-          <span className="w-fit rounded-full border border-assistant-border bg-assistant-surface/60 px-3 py-2 text-xs font-semibold text-assistant-foreground">
-            {badge}
-          </span>
-        )}
-        </div>
-      </header>
+      {header}
       {renderBody ? renderBody(body) : body}
     </dialog>
     </>

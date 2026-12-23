@@ -58,7 +58,7 @@ import { ApiRequestError } from "../../api/api-request";
 import { assistantCancelOptions, assistantHistoryOptions, assistantLeadActionOptions, assistantLeadNavigationOptions } from "../assistant-queries";
 import { invalidateLeadQueries } from "../../leads/leads-page/lead-queries";
 import { invalidateWorkspaceResources } from "../../api/api-read-options";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import {
   AssistantPanel,
   type AssistantMessage,
@@ -86,28 +86,33 @@ const rememberThread = (workspaceId: string, id?: string) => {
     else sessionStorage.removeItem(storageKey(workspaceId));
   } catch {}
 };
-export function ConnectedAssistant(props: { workspaceId: string; surfaceKey: ChatSurfaceKey; workflowRecipes?: readonly WorkflowDefinition["kind"][] }) {
+interface ConnectedAssistantProps {
+  workspaceId: string;
+  surfaceKey: ChatSurfaceKey;
+  workflowRecipes?: readonly WorkflowDefinition["kind"][];
+  renderPanel?: (props: AssistantPanelProps) => ReactNode;
+}
+export function ConnectedAssistant(props: ConnectedAssistantProps) {
   const viewerId = useApiViewerId();
   return <ApiQueryScopeBoundary scope={{ viewerId, workspaceId: props.workspaceId }}>
-    <AssistantContent key={`${viewerId}:${props.workspaceId}`} {...props}/>
+    <AssistantContent key={`${viewerId}:${props.workspaceId}:${props.surfaceKey === 'help' ? 'help' : 'general'}`} {...props}/>
   </ApiQueryScopeBoundary>;
 }
 function AssistantContent({
   workspaceId,
   surfaceKey,
   workflowRecipes = [],
-}: {
-  workspaceId: string;
-  surfaceKey: ChatSurfaceKey;
-  workflowRecipes?: readonly WorkflowDefinition["kind"][];
-}) {
+  renderPanel,
+}: ConnectedAssistantProps) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const scope = useApiQueryScope();
+  const conversationKey = surfaceKey === 'help' ? `help:${scope.viewerId}:${workspaceId}` : workspaceId;
   const { mutateAsync: cancelTurn } = useMutation(assistantCancelOptions());
   const { mutateAsync: navigateLead } = useMutation(assistantLeadNavigationOptions());
   const { mutateAsync: decideLead } = useMutation(assistantLeadActionOptions(queryClient, scope));
-  const workspaceAssistant = useWorkspaceAssistant();
+  const sharedAssistant = useWorkspaceAssistant();
+  const workspaceAssistant = surfaceKey === 'help' ? undefined : sharedAssistant;
   const captureSaved = useCallback(() => { router.refresh(); }, [router]);
   const setAssistantStatus = workspaceAssistant?.setStatus;
   const [pendingContextLabel, setPendingContextLabel] = useState<string>();
@@ -169,7 +174,7 @@ function AssistantContent({
   const restore = useCallback(
     async (id: string) => {
       const generation = historyGeneration.current;
-      const history = await queryClient.fetchQuery(assistantHistoryOptions(scope, id)).catch(error => {
+      const history = await queryClient.fetchQuery(assistantHistoryOptions(scope, id, surfaceKey === 'help' ? 'help' : 'general')).catch(error => {
         if (mounted.current && generation === historyGeneration.current) {
           removeDeniedApiQueries(queryClient, apiQueryKeys.resource(scope, 'assistant-history'), error);
           setMessages([{ id: "history-error", role: "assistant", text: isApiAccessError(error) ? copy.denied : copy.historyUnavailable }]);
@@ -180,7 +185,7 @@ function AssistantContent({
       });
       if (!mounted.current || generation !== historyGeneration.current) return history;
       thread.current = history.threadId;
-      rememberThread(workspaceId, history.threadId);
+      rememberThread(conversationKey, history.threadId);
       setMessages(
         history.messages.map((message) => {
           const state = history.turns.find(
@@ -287,11 +292,11 @@ function AssistantContent({
       }
       return history;
     },
-    [workspaceId, surfaceKey, queryClient, scope],
+    [workspaceId, surfaceKey, queryClient, scope, conversationKey],
   );
   useEffect(() => {
     mounted.current = true;
-    const id = rememberedThread(workspaceId);
+    const id = rememberedThread(conversationKey);
     thread.current = id;
     void Promise.resolve()
       .then(() => (id ? restore(id) : undefined))
@@ -305,10 +310,10 @@ function AssistantContent({
       abort.current?.abort();
       void queryClient.cancelQueries({ queryKey: apiQueryKeys.resource(scope, 'assistant-history') });
     };
-  }, [workspaceId, restore, queryClient, scope, invalidateHistory]);
+  }, [conversationKey, restore, queryClient, scope, invalidateHistory]);
   // Reopen/focus and bounded idle refresh reauthorize cached customer cards without model calls.
   useEffect(() => {
-    if (!workspaceAssistant?.open || loading) return;
+    if ((surfaceKey !== 'help' && !workspaceAssistant?.open) || loading) return;
     const refresh = () => {
       if (
         pending.current ||
@@ -325,7 +330,7 @@ function AssistantContent({
       window.removeEventListener("focus", refresh);
       clearInterval(timer);
     };
-  }, [workspaceAssistant?.open, loading, restore]);
+  }, [surfaceKey, workspaceAssistant?.open, loading, restore]);
   // A disconnected accepted run can still be settling on the server. Read only; never regenerate.
   useEffect(() => {
     if (
@@ -454,7 +459,7 @@ function AssistantContent({
       if (response.headers.get("content-type")?.includes("application/json")) {
         const replay = chatReplayResponseSchema.parse(await response.json());
         thread.current = replay.threadId;
-        rememberThread(workspaceId, replay.threadId);
+        rememberThread(conversationKey, replay.threadId);
         await restore(replay.threadId);
         recoveryRequired.current = false;
         terminal = true;
@@ -476,7 +481,7 @@ function AssistantContent({
           case "turn.accepted":
             thread.current = event.threadId;
             turn.current = event.turnId;
-            rememberThread(workspaceId, event.threadId);
+            rememberThread(conversationKey, event.threadId);
             if (stopRequested.current) void stop();
             break;
           case "status":
@@ -768,7 +773,7 @@ function AssistantContent({
     turn.current = undefined;
     lastRequest.current = undefined;
     recoveryRequired.current = false;
-    rememberThread(workspaceId);
+    rememberThread(conversationKey);
     setCanRetry(false);
     setMessages([]);
     setRunStatus(undefined);
@@ -813,6 +818,17 @@ function AssistantContent({
     if (thread.current) await restore(thread.current);
     router.refresh();
   }
+
+  if (renderPanel) return renderPanel({
+    messages,
+    disabled: loading,
+    sendDisabled: blocked,
+    runStatus,
+    onSend: send,
+    onStop: () => void stop(),
+    onRetry: canRetry && !blocked ? retry : undefined,
+    onNewConversation: newConversation,
+  });
 
   return (
     <AssistantPanel

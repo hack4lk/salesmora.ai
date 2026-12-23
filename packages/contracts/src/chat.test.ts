@@ -11,6 +11,14 @@ describe('chat transport contracts', () => {
     expect(chatTurnRequestSchema.safeParse({ ...request, surfaceKey: 'campaigns' }).success).toBe(false);
     expect(chatTurnRequestSchema.safeParse({ ...request, threadId: '../other-thread' }).success).toBe(false);
   });
+  it('accepts help questions but rejects business page context on that surface', () => {
+    const help = { ...request, surfaceKey: 'help' };
+    expect(chatTurnRequestSchema.safeParse(help).success).toBe(true);
+    for (const context of [{ recordRefs: [] }, { customerFilters: {} }]) {
+      expect(chatTurnRequestSchema.safeParse({ ...request, surfaceKey: 'customers.list', ...context }).success).toBe(true);
+      expect(chatTurnRequestSchema.safeParse({ ...help, ...context }).success).toBe(false);
+    }
+  });
   it('supports thinking, incremental text, and explicit terminal events', () => {
     for (const event of [
       { type: 'turn.accepted', threadId: id, messageId: id },

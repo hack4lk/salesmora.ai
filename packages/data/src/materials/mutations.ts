@@ -1,7 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
+  aiMaterialInputs,
   materialMutationSchema,
+  type AIReadAuthority,
   type AuthorizationContext,
   type MaterialPatch,
   type MaterialMutation,
@@ -9,6 +11,7 @@ import {
 } from "@salesmora/contracts";
 import {
   AuthorizationAccessError,
+  withCurrentWorkspaceMutation,
   withWorkspaceAuthorization,
   type WorkspaceIdentity,
 } from "../authorization/store";
@@ -44,6 +47,30 @@ function assertMoneyAccess(access: MaterialAccess, item: Patch) {
     throw new MaterialValidationError("You cannot set item costs.");
   if (item.priceCents !== undefined && !access.viewPrices)
     throw new MaterialValidationError("You cannot set item prices.");
+}
+
+export function changeAIMaterial(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  name: 'create_material' | 'update_material' | 'archive_material' | 'restore_material',
+  raw: unknown,
+) {
+  if (authority.grants['materials.read'] !== 'enabled' || authority.grants['materials.manage'] !== 'enabled')
+    throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  const input = name === 'create_material'
+    ? { ...aiMaterialInputs[name].parse(raw), action: 'create' }
+    : name === 'update_material'
+      ? { ...aiMaterialInputs[name].parse(raw), action: 'update' }
+      : { ...aiMaterialInputs[name].parse(raw), action: 'archive', archived: name === 'archive_material' };
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    // Check management permission even on a replay of a native receipt.
+    const access = materialAccess(context);
+    if (!access.read || !access.manage) throw new AuthorizationAccessError();
+    const result = await mutateMaterial(trx, identity, enabled, { ...input, workspaceId: context.workspaceId }, { source: 'assistant-confirmed' });
+    return { id: result.materialId, version: result.version };
+  });
 }
 async function assertUniqueSku(
   trx: Knex.Transaction,

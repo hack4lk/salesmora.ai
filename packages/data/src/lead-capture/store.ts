@@ -2,9 +2,10 @@ import { captureSetupSampleApproved } from './setup-samples';
 import { bindSavedGmailSample } from './gmail-sample-approval';
 import { createHash, randomUUID } from 'node:crypto';
 import type { Knex } from 'knex';
-import { captureBeginRevisionSchema, captureCreateDraftSchema, captureDetailViewSchema, captureDraftSavedSchema, captureDraftStartContextSchema, captureListViewSchema, captureOperationResultSchema, captureSaveDraftSchema, captureSourceDetailQuerySchema, captureSourceDetailSchema, captureSourceListQuerySchema, captureSourceSummarySchema, type AuthorizationContext, type CaptureBusinessContext, type CaptureDraftConfiguration, type PermissionId } from '@salesmora/contracts';
+import { aiCaptureHandoffInput, aiCapturePublishedInput, aiCaptureRevisionEditInput, aiCaptureRevisionStartInput, aiWebsiteDraftInputs, captureDraftConfigurationSchema, initialCaptureSetupConfiguration, captureBeginRevisionSchema, captureCreateDraftSchema, captureDetailViewSchema, captureDraftSavedSchema, captureDraftStartContextSchema, captureListViewSchema, captureOperationResultSchema, captureSaveDraftSchema, captureSourceDetailQuerySchema, captureSourceDetailSchema, captureSourceListQuerySchema, captureSourceSummarySchema, type AuthorizationContext, type CaptureBusinessContext, type CaptureDraftConfiguration, type PermissionId } from '@salesmora/contracts';
 import { authorize, resolveAuthorizedCollectionScope } from '@salesmora/domain';
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from '../authorization/store';
+import type { AIReadAuthority } from '@salesmora/contracts';
+import { AuthorizationAccessError, withCurrentWorkspaceMutation, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from '../authorization/store';
 import { unavailableCaptureDelivery, type CaptureDeliveryAuthority, capturePublicationReviewInTransaction } from './publication';
 import { captureCurrentBlocks } from './capacity';
 import { captureLifecycleReviewInTransaction } from './lifecycle';
@@ -65,13 +66,33 @@ export async function captureBusinessContextInTransaction(trx: Knex.Transaction,
 export async function captureDraftStartContext(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[]) {
   return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => { read(context); create(context); return captureDraftStartContextSchema.parse({ workspaceId: identity.workspaceId, permissions: permissionView(context), business: await business(trx, context), policyRevision: context.policy.revision }); });
 }
+function captureSourceListQuery(trx: Knex.Transaction, workspaceId: string, archived: boolean, type?: Source['type']) {
+  const query = trx<Source>('captureSources').where({ workspaceId });
+  if (archived) query.where({ status: 'archived' });
+  else query.whereNot({ status: 'archived' });
+  if (type) query.where({ type });
+  return query;
+}
+
+const websiteSourceLimit = 10;
+
+export async function readAIWebsiteCaptureSources(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  if (authority.grants['leadCapture.read'] !== 'workspace') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    read(context);
+    const rows = await captureSourceListQuery(trx, context.workspaceId, false, 'website')
+      .select('name', 'status').orderBy('updatedAt', 'desc').orderBy('id', 'desc').limit(websiteSourceLimit + 1);
+    return { sources: rows.slice(0, websiteSourceLimit), hasMore: rows.length > websiteSourceLimit };
+  });
+}
+
 /** Shared authorized projection with bounded windows for pages and the assistant. */
 export async function captureSourceWindowInTransaction(trx: Knex.Transaction, context: AuthorizationContext, input: { search: string; archived: boolean; type?: 'website' | 'gmail'; status?: Source['status']; page: number; pageSize: number }) {
   if (!Number.isSafeInteger(input.pageSize) || input.pageSize < 1 || input.pageSize > 100 || !Number.isSafeInteger(input.page) || input.page < 1 || input.page > 100000) throw new CaptureDraftValidationError();
     read(context);
-    const query = trx<Source>('captureSources').where({ workspaceId: context.workspaceId });
-    if (input.archived) query.where({ status: 'archived' }); else query.whereNot({ status: 'archived' });
-    if (input.type) query.where({ type: input.type }); if (input.status && !input.archived) query.where({ status: input.status });
+    const query = captureSourceListQuery(trx, context.workspaceId, input.archived, input.type);
+    if (input.status && !input.archived) query.where({ status: input.status });
     if (input.search) query.whereRaw('strpos(lower(name), lower(?)) > 0', [input.search]);
     const total = Number((await query.clone().clearSelect().count('* as count').first() as unknown as { count: string }).count);
     const page = Math.min(input.page, Math.max(1, Math.ceil(total / input.pageSize)));
@@ -140,8 +161,9 @@ async function receipt(trx: Knex.Transaction, identity: WorkspaceIdentity, reque
   await trx('captureSourceEvents').insert({ id: randomUUID(), workspaceId: identity.workspaceId, sourceId: source.id, kind: 'draft.saved', actor: JSON.stringify({ kind: 'user', userId: identity.userId }), data: JSON.stringify({ sourceVersion: source.version }) });
   return result;
 }
-export async function createCaptureDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown) {
-  const input = parse(captureCreateDraftSchema, raw); inputWorkspace(input, identity); const fingerprint = captureDraftFingerprint(input);
+// AI requests fingerprint the supplied fields before applying workspace defaults or merging an edit.
+export async function createCaptureDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown, requestFingerprint?: string) {
+  const input = parse(captureCreateDraftSchema, raw); inputWorkspace(input, identity); const fingerprint = requestFingerprint ?? captureDraftFingerprint(input);
   return withWorkspaceAuthorization(db, identity, enabled, true, async (trx, context) => {
     read(context); create(context);
     const repeated = await replay(trx, identity, input.requestId, 'draft.create', fingerprint); if (repeated) return repeated.result;
@@ -152,8 +174,8 @@ export async function createCaptureDraft(db: Knex, identity: WorkspaceIdentity, 
     return receipt(trx, identity, input.requestId, 'draft.create', fingerprint, source, 1);
   });
 }
-export async function saveCaptureDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown) {
-  const input = parse(captureSaveDraftSchema, raw); inputWorkspace(input, identity); const fingerprint = captureDraftFingerprint(input);
+export async function saveCaptureDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown, requestFingerprint?: string) {
+  const input = parse(captureSaveDraftSchema, raw); inputWorkspace(input, identity); const fingerprint = requestFingerprint ?? captureDraftFingerprint(input);
   return withWorkspaceAuthorization(db, identity, enabled, true, async (trx, context) => {
     read(context); const source = await loadSource(trx, identity.workspaceId, input.sourceId); update(context, source);
     const repeated = await replay(trx, identity, input.requestId, 'draft.save', fingerprint); if (repeated) return repeated.result;
@@ -166,6 +188,92 @@ export async function saveCaptureDraft(db: Knex, identity: WorkspaceIdentity, en
     return receipt(trx, identity, input.requestId, 'draft.save', fingerprint, updated, draft.version + 1);
   });
 }
+function websiteDraftQuery(trx: Knex.Transaction, workspaceId: string) {
+  return trx('captureSources as s').join('captureSourceDrafts as d', function () {
+    this.on('d.id', 's.draftId').andOn('d.sourceId', 's.id').andOn('d.workspaceId', 's.workspaceId');
+  }).where({ 's.workspaceId': workspaceId, 's.type': 'website', 's.status': 'draft', 'd.sourceType': 'website' })
+    .whereNull('s.approvedVersion').whereNull('d.baseApprovedVersion');
+}
+
+type WebsiteDraft = { id: string; name: string; version: number; draftVersion: number; configuration: CaptureDraftConfiguration };
+const websiteDraftColumns = ['s.id', 's.name', 's.version', 'd.version as draftVersion'] as const;
+
+async function loadAIWebsiteDraft(trx: Knex.Transaction, workspaceId: string, sourceId: string) {
+  const draft = await websiteDraftQuery(trx, workspaceId).where('s.id', sourceId)
+    .first<WebsiteDraft | undefined>(...websiteDraftColumns, 'd.configuration');
+  if (!draft || draft.configuration.type !== 'website') throw new AuthorizationAccessError();
+  return { ...draft, configuration: draft.configuration };
+}
+
+function websiteDraftIdentity(authority: AIReadAuthority, grant: 'leadCapture.draft.detail' | 'leadCapture.create' | 'leadCapture.update') {
+  if (authority.grants['leadCapture.read'] !== 'workspace' ||
+      authority.grants[grant] !== (grant === 'leadCapture.create' ? 'enabled' : 'workspace'))
+    throw new AuthorizationAccessError();
+  return { workspaceId: authority.workspace, userId: authority.sub };
+}
+
+export async function searchAIWebsiteDrafts(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = websiteDraftIdentity(authority, 'leadCapture.draft.detail');
+  const { q, page = 1, pageSize = 25 } = aiWebsiteDraftInputs.search_website_drafts.parse(raw);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    read(context);
+    const rows = await websiteDraftQuery(trx, context.workspaceId).whereRaw('strpos(lower(s.name), lower(?)) > 0', [q])
+      .select<Omit<WebsiteDraft, 'configuration'>[]>(...websiteDraftColumns)
+      .orderBy('s.updatedAt', 'desc').orderBy('s.id').offset((page - 1) * pageSize).limit(pageSize + 1);
+    return { rows: rows.slice(0, pageSize), page, pageSize, hasMore: rows.length > pageSize };
+  });
+}
+
+export async function readAIWebsiteDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = websiteDraftIdentity(authority, 'leadCapture.draft.detail');
+  const { sourceId } = aiWebsiteDraftInputs.get_website_draft.parse(raw);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    read(context);
+    const { configuration, ...draft } = await loadAIWebsiteDraft(trx, context.workspaceId, sourceId);
+    const { title, intro, submitLabel, thankYou } = configuration.content ?? {};
+    return { ...draft, content: { title, intro, submitLabel, thankYou } };
+  });
+}
+
+export async function createAIWebsiteDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = websiteDraftIdentity(authority, 'leadCapture.create');
+  const { name, content, submissionId } = aiWebsiteDraftInputs.create_website_draft.parse(raw);
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    read(context);
+    create(context);
+    const workspace = await trx('workspaces').where({ id: context.workspaceId }).first('businessName', 'businessPhone');
+    const defaults = initialCaptureSetupConfiguration('website', {
+      businessName: workspace.businessName,
+      businessEmail: '',
+      businessPhone: workspace.businessPhone ?? '',
+    });
+    if (defaults.type !== 'website') throw new CaptureDraftValidationError();
+    const saved = await createCaptureDraft(trx, identity, enabled, {
+      workspaceId: context.workspaceId, requestId: submissionId, name,
+      configuration: { ...defaults, content: { ...defaults.content, ...content } },
+    }, captureDraftFingerprint({ tool: 'create_website_draft', name, content }));
+    await loadAIWebsiteDraft(trx, context.workspaceId, saved.sourceId);
+    return { id: saved.sourceId, version: saved.sourceVersion, draftVersion: saved.draftVersion };
+  });
+}
+
+export async function updateAIWebsiteDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = websiteDraftIdentity(authority, 'leadCapture.update');
+  const { sourceId, name, content, submissionId, expectedVersion, expectedDraftVersion } = aiWebsiteDraftInputs.update_website_draft.parse(raw);
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    read(context);
+    const draft = await loadAIWebsiteDraft(trx, context.workspaceId, sourceId);
+    const configuration = content === undefined
+      ? draft.configuration
+      : { ...draft.configuration, content: { ...draft.configuration.content, ...content } };
+    const saved = await saveCaptureDraft(trx, identity, enabled, {
+      workspaceId: context.workspaceId, requestId: submissionId, sourceId, expectedVersion, expectedDraftVersion,
+      name: name ?? draft.name, configuration,
+    }, captureDraftFingerprint({ tool: 'update_website_draft', sourceId, name, content, expectedVersion, expectedDraftVersion }));
+    return { id: saved.sourceId, version: saved.sourceVersion, draftVersion: saved.draftVersion };
+  });
+}
+
 export async function beginCaptureRevision(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown) {
   const input = parse(captureBeginRevisionSchema, raw); inputWorkspace(input, identity); const fingerprint = captureDraftFingerprint({ kind: 'revision', ...input });
   return withWorkspaceAuthorization(db, identity, enabled, true, async (trx, context) => {
@@ -181,5 +289,106 @@ export async function beginCaptureRevision(db: Knex, identity: WorkspaceIdentity
     else await trx('captureSourceDrafts').insert({ id: draftId, workspaceId: identity.workspaceId, sourceId: source.id, sourceType: source.type, version, baseApprovedVersion: source.approvedVersion, configuration: JSON.stringify(approved.configuration) });
     const [updated] = await trx<Source>('captureSources').where({ workspaceId: identity.workspaceId, id: source.id }).update({ draftId, version: source.version + 1, updatedAt: trx.fn.now() }).returning('*');
     return receipt(trx, identity, input.requestId, 'draft.create', fingerprint, updated, version);
+  });
+}
+
+function publishedWebsiteIdentity(authority: AIReadAuthority, grant: 'leadCapture.published.detail' | 'leadCapture.revision.draft' |
+  'leadCapture.publish.handoff' | 'leadCapture.pause.handoff' | 'leadCapture.gmail.handoff') {
+  if (authority.grants['leadCapture.read'] !== 'workspace' || authority.grants[grant] !== 'enabled')
+    throw new AuthorizationAccessError();
+  return { workspaceId: authority.workspace, userId: authority.sub };
+}
+
+function formCopy(configuration: Extract<CaptureDraftConfiguration, { type: 'website' }>) {
+  const { title, intro, submitLabel, thankYou } = configuration.content ?? {};
+  return { title, intro, submitLabel, thankYou };
+}
+
+export async function readAIPublishedWebsite(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = publishedWebsiteIdentity(authority, 'leadCapture.published.detail');
+  const { sourceId } = aiCapturePublishedInput.parse(raw);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    read(context);
+    const source = await loadSource(trx, identity.workspaceId, sourceId);
+    if (source.type !== 'website' || source.status === 'archived' || source.approvedVersion === null)
+      throw new AuthorizationAccessError();
+    const approved = await trx('captureSourceVersions')
+      .where({ workspaceId: identity.workspaceId, sourceId, configurationVersion: source.approvedVersion }).first('configuration');
+    const configuration = captureDraftConfigurationSchema.parse(approved?.configuration);
+    if (configuration.type !== 'website') throw new AuthorizationAccessError();
+    const draft = source.draftId ? await trx<Draft>('captureSourceDrafts')
+      .where({ workspaceId: identity.workspaceId, sourceId, id: source.draftId }).first('version', 'configuration') : undefined;
+    return {
+      id: source.id, name: source.name, status: source.status, version: source.version, approvedVersion: source.approvedVersion,
+      content: formCopy(configuration), fields: configuration.fields?.map(({ type, required }) => ({ type, required })) ?? [],
+      draft: draft?.configuration.type === 'website' && authority.grants['leadCapture.revision.draft'] === 'enabled' &&
+        authority.grants['leadCapture.update'] === 'workspace' && authorize(context, { permission: 'leadCapture.update', resource: record(source) }).allowed
+        ? { version: draft.version, content: formCopy(draft.configuration) } : null,
+    };
+  });
+}
+
+export async function changeAIWebsiteRevision(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown, action: 'start' | 'edit') {
+  const identity = publishedWebsiteIdentity(authority, 'leadCapture.revision.draft');
+  if (authority.grants['leadCapture.update'] !== 'workspace') throw new AuthorizationAccessError();
+  const edit = action === 'edit' ? aiCaptureRevisionEditInput.parse(raw) : undefined;
+  const input = edit ?? aiCaptureRevisionStartInput.parse(raw);
+  const { sourceId, submissionId, expectedVersion } = input;
+  const nativeInput = { workspaceId: identity.workspaceId, requestId: submissionId, sourceId, expectedVersion };
+  const fingerprint = edit ? captureDraftFingerprint({ tool: 'update_website_revision', ...input })
+    : captureDraftFingerprint({ kind: 'revision', ...nativeInput });
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    read(context);
+    const source = await loadSource(trx, identity.workspaceId, sourceId);
+    update(context, source);
+    if (source.type !== 'website' || source.status === 'archived' || source.approvedVersion === null)
+      throw new AuthorizationAccessError();
+    const repeated = await replay(trx, identity, submissionId, action === 'start' ? 'draft.create' : 'draft.save', fingerprint);
+    if (repeated) {
+      if (repeated.result.sourceId !== sourceId) throw new CaptureDraftConflictError();
+      return { id: sourceId, version: repeated.result.sourceVersion, draftVersion: repeated.result.draftVersion };
+    }
+    if (await trx('capturePublicationTransitions').where({ workspaceId: identity.workspaceId, sourceId, state: 'pending' }).first('id'))
+      throw new CaptureDraftConflictError();
+    if (!edit) {
+      const saved = await beginCaptureRevision(trx, identity, enabled, nativeInput);
+      return { id: sourceId, version: saved.sourceVersion, draftVersion: saved.draftVersion };
+    }
+    if (!source.draftId) throw new CaptureDraftConflictError();
+    const draft = await trx<Draft>('captureSourceDrafts').where({ workspaceId: identity.workspaceId, sourceId, id: source.draftId }).first();
+    if (draft?.configuration.type !== 'website' || draft.baseApprovedVersion !== source.approvedVersion)
+      throw new CaptureDraftConflictError();
+    const saved = await saveCaptureDraft(trx, identity, enabled, {
+      ...nativeInput, name: source.name, expectedDraftVersion: edit.expectedDraftVersion,
+      configuration: { ...draft.configuration, content: { ...draft.configuration.content, ...edit.content } },
+    }, fingerprint);
+    return { id: sourceId, version: saved.sourceVersion, draftVersion: saved.draftVersion };
+  });
+}
+
+export async function openAIWebsiteReview(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { action, sourceId } = aiCaptureHandoffInput.parse(raw);
+  const grant = { publish: 'leadCapture.publish.handoff', activate: 'leadCapture.pause.handoff',
+    pause: 'leadCapture.pause.handoff', 'gmail-setup': 'leadCapture.gmail.handoff' } as const;
+  const identity = publishedWebsiteIdentity(authority, grant[action]);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    read(context);
+    const source = await loadSource(trx, identity.workspaceId, sourceId);
+    if (action === 'gmail-setup') {
+      if (authority.grants['leadCapture.update'] !== 'workspace' || source.type !== 'gmail' ||
+          source.status === 'archived' || (await workspaceEntitlements(trx, identity.workspaceId)).plan.id === 'free')
+        throw new AuthorizationAccessError();
+      update(context, source);
+      return { id: source.id, name: source.name, version: source.version, action };
+    }
+    const permission = action === 'publish' ? 'leadCapture.activate' : 'leadCapture.pause';
+    if (source.type !== 'website' || source.status === 'archived' || !authorize(context, { permission, resource: record(source) }).allowed)
+      throw new AuthorizationAccessError();
+    const eligible = action === 'publish'
+      ? Boolean(source.draftId || await trx('capturePublicationTransitions')
+        .where({ workspaceId: identity.workspaceId, sourceId, state: 'pending' }).first('id'))
+      : source.status === (action === 'pause' ? 'active' : 'paused');
+    if (!eligible) throw new AuthorizationAccessError();
+    return { id: source.id, name: source.name, version: source.version, action };
   });
 }

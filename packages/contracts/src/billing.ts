@@ -26,6 +26,8 @@ export interface WorkspacePlanDefinition {
     readonly newLeadsPerMonth: number;
     /** Null represents unlimited concurrent published capture sources. */
     readonly publishedCaptureSources: number | null;
+    /** Per workspace, one slot per member and application. Null means unlimited. */
+    readonly aiConnections: number | null;
     readonly aiTokensPerMonth: number;
     readonly storageBytes: number;
   };
@@ -137,6 +139,7 @@ export const planChangeRequestSchema = z.discriminatedUnion("action", [
     .object({
       workspaceId: z.uuid(),
       action: z.enum(["confirm", "refresh", "undo"]),
+      acknowledgeAiDisconnect: z.literal(true).optional(),
       quoteId: z.uuid(),
     })
     .strict(),

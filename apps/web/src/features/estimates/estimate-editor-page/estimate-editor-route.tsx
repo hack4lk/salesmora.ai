@@ -19,7 +19,7 @@ import {
 } from "@salesmora/contracts";
 import { FormFeedback, MoneyText, TextField } from "@salesmora/ui";
 import type { EstimateDraftSaveResult, EstimateEditorSeed, EstimateShareReceipt, EstimateSharingReviewResult } from "@salesmora/data";
-import { calculateEstimateTotals } from "@salesmora/domain";
+import { calculateEstimateTotals, initialEstimateDraftValues } from "@salesmora/domain";
 import type { EstimateCapabilities } from "../estimate-preview.types";
 import type { MaterialPickerOption } from "../../materials/material-picker/material-picker";
 import type { EstimateItemsCatalog } from "../estimate-items-editor/estimate-items-editor";
@@ -99,30 +99,7 @@ function valuesFromSeed(seed: EstimateEditorSeed, currentUserId: string): Estima
       items: items.map((item, index) => ({ ...item, id: `saved-estimate-item-${index}` })),
     };
   }
-  return {
-    details: {
-      name: "",
-      recipientName: seed.parent?.contactName || seed.parent?.customer?.name || "",
-      recipientEmail: seed.parent?.recipientEmail ?? "",
-      serviceAddress: seed.parent?.serviceAddress ?? "",
-      ownerId: currentUserId,
-    },
-    items: [],
-    totals: {
-      discount: { type: "none" },
-      taxRate: seed.defaults.taxRate,
-    },
-    terms: {
-      message: seed.defaults.message,
-      validUntil: seed.defaults.validUntil,
-      paymentTerms: "",
-      termsNote: seed.defaults.termsNote,
-      deposit: seed.defaults.deposit,
-    },
-    scope: "",
-    internalNotes: "",
-    paymentLink: "",
-  };
+  return { ...initialEstimateDraftValues(seed.parent, seed.defaults, currentUserId), items: [] };
 }
 
 function apiValues(values: EstimateEditorValues): EstimateDraftValues {

@@ -15,6 +15,35 @@ function fixture() {
   return { model, checkpointer, authorize, capabilities, executeTool: vi.fn<RuntimeDependencies['executeTool']>(async () => ({ evidence: { type: 'untrusted-help-reference', matches: [] }, sources: [] })), rememberSources: vi.fn(async () => {}), emit: vi.fn<RuntimeDependencies['emit']>(async () => {}) };
 }
 describe('bounded conversation graph', () => {
+  it.each([{ calls: [] }, { calls: [{ name: 'leads_query', args: {} }] }])('rejects Help plans that do not exclusively search help: $calls', async ({ calls }) => {
+    const deps = fixture();
+    deps.model.plan = vi.fn(async () => calls);
+    await expect(runConversation({ ...input(), surface: 'help' }, deps)).rejects.toThrow('Conversation step interrupted');
+    expect(deps.executeTool).not.toHaveBeenCalled();
+    expect(deps.emit).not.toHaveBeenCalled();
+  });
+
+  it('returns an explicit insufficient-help answer without model generation for empty matches', async () => {
+    const deps = fixture();
+    const answer = vi.fn(async function* () { yield 'Invented answer'; });
+    deps.model.answer = answer;
+    await runConversation({ ...input(), surface: 'help' }, deps);
+    expect(deps.executeTool).toHaveBeenCalledWith('search_help', { query: 'Fictional help' });
+    expect(answer).not.toHaveBeenCalled();
+    expect(deps.emit).toHaveBeenCalledWith({ type: 'text', text: 'I could not find enough information in the available help to answer that question.' });
+  });
+
+  it('passes freshly retrieved Help evidence to the answer model', async () => {
+    const deps = fixture();
+    const evidence = { type: 'untrusted-help-reference', matches: [{ text: 'Current guide text.' }] };
+    deps.executeTool.mockResolvedValue({ evidence, sources: [] });
+    const answer = vi.fn<ConversationModel['answer']>(async function* () { yield 'Grounded help answer'; });
+    deps.model.answer = answer;
+    await runConversation({ ...input(), surface: 'help' }, deps);
+    expect(deps.executeTool).toHaveBeenCalledOnce();
+    expect(answer.mock.calls[0][1]).toEqual([evidence]);
+    expect(deps.emit).toHaveBeenCalledWith({ type: 'text', text: 'Grounded help answer' });
+  });
   it.each(['unscheduled_estimate', 'weekly_briefing', 'unassigned_visit'] as const)('returns a prepared %s card without another model generation', async kind => {
     const deps = fixture();
     deps.authorize.mockResolvedValue(["workflows_prepare"]);

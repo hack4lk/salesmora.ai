@@ -79,3 +79,19 @@ Both deployed source manifests matched the curated candidates. Regular workers r
 In each database, all current heads match reviewed article versions/status, all 48 vectors have 1536 dimensions, Owner retrieval finds Create a lead, and the planned article remains unavailable. Synthetic capability-restricted Owner contexts retain assistant access but cannot retrieve/read Create a lead or Permissions help when `leads.create` and `permissions.manage` are removed. These are direct server access-filter controls, not a real Field login. Each environment recorded 16 completed `corpus_embedding` usage calls; repeat publication added none.
 
 Authenticated Home chat in both environments answered **How do I create a lead?** with the Home/Create lead procedure, required customer name and requested service, and versioned guide citations. Both returned HTTP 200 and `turn.completed`, without failure or business-action events. A cited Create a lead route returned HTTP 200 with the actual guide content in each environment. Staging also answered a follow-up correctly: email may be blank, but an entered email must be valid, citing Lead fields and Create a lead. These checks do not certify every assistant tool or pending provider integration.
+
+## Expanded Help corpus: local preview only — December 18, 2026
+
+The approved local corpus now covers estimates, invoices, jobs and scheduling, work orders, leads, customers, workflow types and management, reports, and Lead Capture. The roles, navigation, assistant usage, and integration overview articles were refreshed. Navigation no longer describes unsupported workspace switching, and assistant guidance distinguishes knowledge-only Help chat from the general record/action assistant.
+
+Provider-free preview using `loadCorpus` and the publisher's `publicationPlan`:
+
+- Digest: `6adbe8d90c4d11a4891388c439e1323c59bf1f9366280c35ba23404f883f5cef`.
+- 26 articles and 133 chunks; 25 implemented articles contain 131 chunks.
+- The planned campaign negative control contributes the remaining article and two chunks and stays excluded from retrieval.
+- Conservative UTF-8 token upper bound: 77,092 of the publisher's 100,000 limit.
+- Embedding space remains `text-embedding-3-small` with 1536 dimensions.
+- Compared with the local Git HEAD: 10 new, four updated, and 12 unchanged articles. These are source comparisons, not live database publication counts.
+- Node 22 corpus and publication-plan validation: 17 tests passed across two suites.
+
+This is not a staging or production acceptance result. No OpenAI calls, database connections, deployment, or publication were performed for this preview. A target-worker preview must match the reviewed digest before a separately approved staging publication. Confirm repeat-run reuse, role/capability filtering, semantic retrieval, and the Help assistant's grounded answers and insufficient-information behavior before seeking production approval. Help-page answers must not display source links; the general assistant's versioned citations remain a separate check.

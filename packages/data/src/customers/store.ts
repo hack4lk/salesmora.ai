@@ -5,8 +5,13 @@ import {
   customerMutationSchema,
   customerQuerySchema,
   customerExportSchema,
+  aiCustomerToolInputs,
+  type AICustomerLookup,
+  type AICustomerPatch,
+  type AIReadAuthority,
   type CustomerQuery,
   type CustomerValues,
+  type CustomerMutation,
   type CustomerRecord,
   type CustomerCapabilities,
   type CustomerListResult,
@@ -18,6 +23,8 @@ import {
 import { authorize, resolveAuthorizedCollectionScope } from "@salesmora/domain";
 import {
   AuthorizationAccessError,
+  withCurrentWorkspaceRead,
+  withCurrentWorkspaceMutation,
   withWorkspaceAuthorization,
   type WorkspaceIdentity,
 } from "../authorization/store";
@@ -67,11 +74,14 @@ function permission(context: AuthorizationContext, id: PermissionId) {
   return authorize(context, { permission: id, resource: resource(context) })
     .allowed;
 }
+function canReadDirectory(context: AuthorizationContext) {
+  const scope = resolveAuthorizedCollectionScope(context, "customers.read");
+  return scope.allowed && scope.scope === "workspace";
+}
 export function customerCapabilities(
   context: AuthorizationContext,
 ): CustomerCapabilities {
-  const scope = resolveAuthorizedCollectionScope(context, "customers.read");
-  const read = scope.allowed && scope.scope === "workspace";
+  const read = canReadDirectory(context);
   return {
     read,
     create:
@@ -98,7 +108,7 @@ export function customerCapabilities(
   };
 }
 function requireRead(context: AuthorizationContext) {
-  if (!customerCapabilities(context).read) throw new AuthorizationAccessError();
+  if (!canReadDirectory(context)) throw new AuthorizationAccessError();
 }
 function leads(trx: Knex.Transaction, context: AuthorizationContext) {
   const scope = resolveAuthorizedCollectionScope(context, "leads.read");
@@ -112,6 +122,9 @@ function openLeads(trx: Knex.Transaction, context: AuthorizationContext) {
   return leads(trx, context)
     .whereNull("l.archivedAt")
     .whereIn("l.stage", ["new", "contacted", "estimate-sent"]);
+}
+function searchPattern(q: string) {
+  return "%" + q.replace(/[\\%_]/g, "\\$&") + "%";
 }
 function baseQuery(
   trx: Knex.Transaction,
@@ -137,7 +150,7 @@ function baseQuery(
         .select(trx.raw("1")),
     );
   if (input.q) {
-    const pattern = "%" + input.q.replace(/[\\%_]/g, "\\$&") + "%";
+    const pattern = searchPattern(input.q);
     const digits = input.q.replace(/\D/g, "");
     query.andWhere(function () {
       this.whereILike("c.name", pattern)
@@ -150,6 +163,84 @@ function baseQuery(
     });
   }
   return query;
+}
+
+export async function lookupAICustomers(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  { q, page, pageSize }: AICustomerLookup,
+) {
+  if (authority.grants['customers.read'] !== 'workspace') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    requireRead(context);
+    const query = baseQuery(trx, context, customerQuerySchema.parse({ workspaceId: context.workspaceId }));
+    const customerNumber = /^CU-(\d{1,10})$/i.exec(q)?.[1];
+    if (customerNumber) {
+      query.whereRaw('?? = ?::bigint', ['c.customerNumber', customerNumber]);
+    } else {
+      const pattern = searchPattern(q);
+      query.andWhere(function () {
+        this.whereILike('c.name', pattern).orWhereILike('c.companyName', pattern);
+      });
+    }
+    const rows: Pick<Row, 'id' | 'customerNumber' | 'name' | 'type' | 'companyName'>[] = await query
+      .select('c.id', 'c.customerNumber', 'c.name', 'c.type', 'c.companyName')
+      .orderBy('c.name').orderBy('c.id')
+      .offset((page - 1) * pageSize).limit(pageSize + 1);
+    return {
+      rows: rows.slice(0, pageSize).map((row) => ({
+        id: row.id,
+        number: number(row.customerNumber),
+        name: row.name,
+        type: row.type,
+        ...(row.companyName ? { companyName: row.companyName } : {}),
+      })),
+      page,
+      pageSize,
+      hasMore: rows.length > pageSize,
+    };
+  });
+}
+
+export function readAICustomer(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  raw: unknown,
+) {
+  const input = aiCustomerToolInputs.get_customer.parse(raw);
+  if (authority.grants['customers.read'] !== 'workspace' ||
+      authority.grants['customers.detail'] !== 'workspace') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    requireRead(context);
+    const query = trx('customers').where('workspaceId', context.workspaceId)
+      .whereRaw('?? = ?::bigint', ['customerNumber', input.number.slice(3)]);
+    if (authority.grants['customers.archive'] !== 'workspace' || !permission(context, 'customers.archive'))
+      query.whereNull('archivedAt');
+    const customer: Pick<Row, 'id' | 'customerNumber' | 'name' | 'type' | 'companyName' |
+      'email' | 'phone' | 'location' | 'archivedAt' | 'version'> | undefined = await query
+      .first('id', 'customerNumber', 'name', 'type', 'companyName', 'email', 'phone', 'location', 'archivedAt', 'version');
+    if (!customer) throw new AuthorizationAccessError();
+    const { customerNumber, archivedAt, ...details } = customer;
+    return { ...details, number: number(customerNumber), archived: !!archivedAt };
+  });
+}
+
+export function checkAICustomerExport(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+) {
+  if (authority.grants['customers.read'] !== 'workspace' ||
+      authority.grants['customers.export'] !== 'workspace') throw new AuthorizationAccessError();
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled,
+    async (_trx, context) => {
+      requireRead(context);
+      if (!permission(context, 'customers.export')) throw new AuthorizationAccessError();
+    });
 }
 function selected(
   query: Knex.QueryBuilder,
@@ -729,7 +820,17 @@ export async function mutateCustomer(
   enabled: readonly PermissionId[],
   raw: unknown,
 ) {
-  const input = customerMutationSchema.parse(raw);
+  return applyCustomerMutation(db, identity, enabled, customerMutationSchema.parse(raw));
+}
+
+type CustomerPatch = Omit<Extract<CustomerMutation, { action: 'update' }>, 'values'> & { changes: AICustomerPatch };
+
+function applyCustomerMutation(
+  db: Knex,
+  identity: WorkspaceIdentity,
+  enabled: readonly PermissionId[],
+  input: CustomerMutation | CustomerPatch,
+) {
   if (input.workspaceId !== identity.workspaceId)
     throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(
@@ -783,13 +884,18 @@ export async function mutateCustomer(
         lastActivityAt: trx.fn.now(),
       };
       if (input.action === "update") {
-        await ownerValid(trx, context, input.values.ownerId);
-        if (normalizeMarketingEmail(customer.email) !== normalizeMarketingEmail(input.values.email)) {
+        if ("changes" in input) {
+          if (input.changes.companyName && customer.type !== "business")
+            throw new CustomerValidationError("Company names can only be set on business customers.");
+          Object.assign(patch, input.changes);
+        } else {
+          await ownerValid(trx, context, input.values.ownerId);
+          Object.assign(patch, input.values, { ownerId: input.values.ownerId || null });
+        }
+        if (typeof patch.email === "string" &&
+            normalizeMarketingEmail(customer.email) !== normalizeMarketingEmail(patch.email)) {
           await revokeCustomerMarketingConsent(trx, identity, customer.id, customer.email);
         }
-        Object.assign(patch, input.values, {
-          ownerId: input.values.ownerId || null,
-        });
       }
       if (input.action === "marketing-consent") {
         if (input.consent) {
@@ -953,6 +1059,59 @@ export async function mutateCustomer(
     },
   );
 }
+
+export const aiCustomerWritePermissions = {
+  create_customer: "customers.create",
+  update_customer: "customers.update",
+  archive_customer: "customers.archive",
+  restore_customer: "customers.archive",
+} as const;
+
+export function changeAICustomer(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  name: keyof typeof aiCustomerWritePermissions,
+  raw: unknown,
+) {
+  const required = aiCustomerWritePermissions[name];
+  if (authority.grants['customers.read'] !== 'workspace' ||
+      authority.grants[required] !== (required === 'customers.create' ? 'enabled' : 'workspace'))
+    throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceMutation<{ customerId: string; number: string } |
+    { customerId: string; version: number }>(db, identity, enabled, async (trx) => {
+    const workspaceId = identity.workspaceId;
+    switch (name) {
+      case 'create_customer': {
+        const { values, ...input } = aiCustomerToolInputs[name].parse(raw);
+        if (values.companyName && values.type !== 'business')
+          throw new CustomerValidationError("Company names can only be set on business customers.");
+        const { customerId } = await createCustomer(trx, identity, enabled, {
+          ...input,
+          workspaceId,
+          values: { companyName: '', email: '', phone: '', location: '', ...values, ownerId: '', internalNotes: '' },
+        });
+        const customer = await trx('customers').where({ workspaceId, id: customerId }).first('customerNumber');
+        return { customerId, number: number(customer.customerNumber) };
+      }
+      case 'update_customer': {
+        const input = aiCustomerToolInputs[name].parse(raw);
+        const { customerId, version } = await applyCustomerMutation(trx, identity, enabled,
+          { ...input, workspaceId, action: 'update' });
+        return { customerId, version };
+      }
+      case 'archive_customer':
+      case 'restore_customer': {
+        const input = aiCustomerToolInputs[name].parse(raw);
+        const { customerId, version } = await mutateCustomer(trx, identity, enabled,
+          { ...input, workspaceId, action: 'archive', archived: name === 'archive_customer' });
+        return { customerId, version };
+      }
+    }
+  });
+}
+
 export async function exportCustomers(
   db: Knex,
   identity: WorkspaceIdentity,

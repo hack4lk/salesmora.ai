@@ -1,14 +1,15 @@
 import type { Knex } from "knex";
 import {
-  invoiceDraftListQuerySchema, invoiceDraftListResultSchema, invoiceListQuerySchema, invoiceListResultSchema,
-  type AuthorizationContext, type PermissionId,
+  aiInvoiceDraftInputs, invoiceDraftListQuerySchema, invoiceDraftListResultSchema, invoiceListQuerySchema, invoiceListResultSchema,
+  type AIReadAuthority, type AuthorizationContext, type PermissionId,
 } from "@salesmora/contracts";
 import { resolveAuthorizedCollectionScope } from "@salesmora/domain";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { AuthorizationAccessError, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 import { readableParents } from "../estimates/read";
 import { verifyInvoiceIssuedSnapshot } from "./issuance";
 import { activeInvoicePaymentsQuery } from "./payments";
 import { invoiceCustomerResponseProjection, type InvoiceCustomerResponseRow } from "./customer-responses";
+import { invoiceAssistantWorkspaceAllowed } from "./assistant-workspace";
 
 type ParentType = "customer" | "lead" | "job";
 type InvoiceAlias = "i" | "visible";
@@ -84,7 +85,48 @@ export async function readInvoiceDraftList(db: Knex, identity: WorkspaceIdentity
   });
 }
 
+export function searchAIInvoiceDrafts(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiInvoiceDraftInputs.search_invoice_drafts.parse(raw);
+  if (authority.grants['invoices.read'] !== 'workspace' || authority.grants['invoices.draft.detail'] !== 'workspace')
+    throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    if (!await invoiceAssistantWorkspaceAllowed(trx, context)) throw new AuthorizationAccessError();
+    const { rows, total } = await readInvoiceDraftList(trx, identity, enabled, {
+      ...input, workspaceId: context.workspaceId, parent: "all",
+    });
+    return {
+      rows: rows.map(({ id, name, totalCents, updatedAt }) => ({ id, name, totalCents, updatedAt })),
+      page: input.page, pageSize: input.pageSize, hasMore: total > input.page * input.pageSize,
+    };
+  });
+}
+
 export async function readInvoiceList(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown, exactInvoiceId?: string) {
+  return invoiceList(db, identity, enabled, raw, { exactInvoiceId });
+}
+
+export function searchAIIssuedInvoices(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { search } = aiInvoiceDraftInputs.search_issued_invoices.parse(raw);
+  if (authority.grants['invoices.read'] !== 'workspace' || authority.grants['invoices.issued.detail'] !== 'workspace')
+    throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    if (!await invoiceAssistantWorkspaceAllowed(trx, context)) throw new AuthorizationAccessError();
+    const { rows, total } = await invoiceList(trx, identity, enabled, {
+      workspaceId: context.workspaceId, search, view: "all", parent: "all", page: 1, pageSize: 25,
+    }, { issuedOnly: true });
+    return {
+      rows: rows.map(({ id, name, number, status, totalCents, dueDate }) => ({ id, name, number, status, totalCents, dueDate })),
+      hasMore: total > rows.length,
+    };
+  });
+}
+
+async function invoiceList(
+  db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown,
+  { exactInvoiceId, issuedOnly }: { exactInvoiceId?: string; issuedOnly?: boolean },
+) {
   const input = invoiceListQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
@@ -94,6 +136,7 @@ export async function readInvoiceList(db: Knex, identity: WorkspaceIdentity, ena
       this.on("issued.workspaceId", "i.workspaceId").andOn("issued.invoiceId", "i.id");
     }).where("i.workspaceId", context.workspaceId);
     if (exactInvoiceId) query.where("i.id", exactInvoiceId);
+    if (issuedOnly) query.whereNotNull("issued.invoiceId");
     if (input.view === "drafts") query.whereNull("issued.invoiceId");
     else if (input.view === "sent") query.whereExists(
       trx("invoiceDeliveries as sentDelivery").select(trx.raw("1"))
@@ -124,7 +167,7 @@ export async function readInvoiceList(db: Knex, identity: WorkspaceIdentity, ena
         search.whereRaw("position(? in lower(i.name)) > 0", [term])
           .orWhereRaw("position(? in lower(issued.snapshot->'content'->>'number')) > 0", [term]);
         const customerScope = resolveAuthorizedCollectionScope(context, "customers.read");
-        if (customerScope.allowed && customerScope.scope === "workspace") {
+        if (!issuedOnly && customerScope.allowed && customerScope.scope === "workspace") {
           const visibleCustomer = visibleQuery(trx, context, "visible")
             .join("customers as c", function () {
               this.on("c.workspaceId", "visible.workspaceId").andOn("c.id", "visible.customerId");

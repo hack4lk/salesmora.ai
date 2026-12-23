@@ -23,11 +23,11 @@ export function ConnectedPlanChange({workspaceId,snapshot,publishableKey,onClose
  useEffect(()=>{onBusyChange?.(pending||paying);},[pending,paying,onBusyChange]);
  useEffect(()=>{onPaymentChange?.(result?.status==='payment');},[result?.status,onPaymentChange]);
  const stripe=useMemo(()=>publishableKey && /^pk_(test|live)_/.test(publishableKey)?loadStripe(publishableKey).catch(()=>null):null,[publishableKey]);
- async function request(action:'preview'|'confirm'|'refresh'|'undo',plan?:WorkspacePlanId){
+ async function request(action:'preview'|'confirm'|'refresh'|'undo',plan?:WorkspacePlanId,acknowledgeAiDisconnect?:true){
   if(running.current)return;running.current=true;setPending(true);setError(undefined);
   try{
    if(action==='preview')setQuote(await preview.request({workspaceId,action,plan}));
-   else{const next=await change.request({workspaceId,action,quoteId:quote?.id},true);setResult(next);await onUpdated();}
+   else{const next=await change.request({workspaceId,action,quoteId:quote?.id,acknowledgeAiDisconnect},true);setResult(next);await onUpdated();}
   }catch{if(change.isActive())setError(copy.error);}finally{running.current=false;if(change.isActive())setPending(false);}
  }
  const cancelRef=useRef(mode==='cancel'&&!snapshot.change);
@@ -40,5 +40,5 @@ export function ConnectedPlanChange({workspaceId,snapshot,publishableKey,onClose
  const onComplete=useCallback(()=>refreshRef.current(),[]);
  useEffect(()=>{if(resumeRef.current){resumeRef.current=false;onComplete();}},[onComplete]);
  const paymentContent=result?.status==='payment'&&result.clientSecret?(stripe?(result.paymentUI==='checkout'?<EmbeddedCheckoutProvider key={result.clientSecret} stripe={stripe} options={{clientSecret:result.clientSecret,onComplete}}><EmbeddedCheckout/></EmbeddedCheckoutProvider>:<Elements stripe={stripe} options={{clientSecret:result.clientSecret}}><CardPayment onComplete={onComplete} onBusyChange={setPaying}/></Elements>):<p role="alert">{copy.missingKey}</p>):undefined;
- return <PlanChange mode={mode} onUndo={cancellationOnly?undefined:()=>void request('undo')} currentPlan={snapshot.plan} quote={quote} result={result} pending={pending||paying} error={error} paymentContent={paymentContent} onPreview={plan=>void request('preview',plan)} onConfirm={()=>void request('confirm')} onRefresh={()=>void request('refresh')} onBack={()=>{setQuote(undefined);setResult(undefined);setError(undefined);}} onClose={onClose}/>;
+ return <PlanChange mode={mode} onUndo={cancellationOnly?undefined:()=>void request('undo')} currentPlan={snapshot.plan} quote={quote} result={result} pending={pending||paying} error={error} paymentContent={paymentContent} onPreview={plan=>void request('preview',plan)} onConfirm={ack=>void request('confirm',undefined,ack)} onRefresh={()=>void request('refresh')} onBack={()=>{setQuote(undefined);setResult(undefined);setError(undefined);}} onClose={onClose}/>;
 }

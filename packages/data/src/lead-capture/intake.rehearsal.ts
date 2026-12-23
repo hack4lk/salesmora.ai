@@ -8,10 +8,10 @@ import { migrateFreshBaseline } from '../baseline-runner';
 import { initializeWorkspacePolicy, AuthorizationAccessError } from '../authorization/store';
 import { PlanCapacityError } from '../billing/entitlements';
 import { CaptureDraftConflictError, CaptureDraftValidationError } from './store';
-import { listIntakeItems, readIntakeItem, prepareIntakeReview, decideIntake } from './intake-store';
+import { listIntakeItems, readIntakeItem, prepareIntakeReview, decideIntake, prepareAIIntakeDismissal, dismissAIIntake } from './intake-store';
 import { slackConnections, slackDeliveries } from '../integrations/slack-deliveries';
 import { sealSlackWebhook, slackDeliveryConfig } from '../integrations/slack';
-import type { PermissionId, CaptureDraftConfiguration, CaptureIntakeDecision } from '@salesmora/contracts';
+import type { AIReadAuthority, PermissionId, CaptureDraftConfiguration, CaptureIntakeDecision } from '@salesmora/contracts';
 const env = fileURLToPath(new URL('../../../../.env.local', import.meta.url)); if (existsSync(env)) process.loadEnvFile(env);
 const connection = process.env.TEST_DATABASE_URL;
 if (!connection || connection === process.env.DATABASE_URL || !new URL(connection).pathname.endsWith('_test') || !['localhost', '127.0.0.1'].includes(new URL(connection).hostname)) throw Error('Separate local test connection required.');
@@ -140,6 +140,49 @@ try {
     const i = await item(f), review = await prepare(f, i); assert.equal(review.duplicateRequired, true); assert.deepEqual(review.candidates, []);
     await assert.rejects(decide(f, decision(f, i, review.reviewId, 'separate')), AuthorizationAccessError);
     await decide(f, decision(f, i, review.reviewId, 'dismiss')); assert.equal((await db('leads').where({ workspaceId: f.identity.workspaceId })).length, 1);
+  });
+  await check('connector dismissal requires its own review, preserves the item and replays only the exact decision', async () => {
+    const f = await fixture(), other = await fixture(), i = await item(f), changedItem = await item(f);
+    const authority: AIReadAuthority = {
+      workspace: f.identity.workspaceId, sub: f.identity.userId,
+      grants: { 'leads.read': 'workspace', 'intake.read': 'workspace', 'intake.dismiss': 'workspace' },
+    };
+    const start = { intakeId: i.id, submissionId: randomUUID() };
+    const preview = (raw: unknown) => prepareAIIntakeDismissal(web, authority, enabled, raw);
+    const dismiss = (raw: unknown) => dismissAIIntake(web, authority, enabled, raw);
+    await assert.rejects(prepareAIIntakeDismissal(web, { ...authority, workspace: other.identity.workspaceId, sub: other.identity.userId },
+      enabled, start), AuthorizationAccessError);
+    await assert.rejects(prepareAIIntakeDismissal(web, {
+      ...authority, grants: { ...authority.grants, 'intake.dismiss': undefined },
+    }, enabled, start), AuthorizationAccessError);
+    const review = await preview(start);
+    assert.deepEqual(await preview(start), review);
+    assert.deepEqual(Object.keys(review.item).sort(), ['flags', 'id', 'receivedAt', 'service', 'source', 'version']);
+    assert.equal(review.item.version, 1);
+    assert.equal(review.item.service, i.answers.service);
+    assert.equal((await db('intakeItems').where({ id: i.id }).first()).status, 'awaiting');
+    await assert.rejects(decide(f, decision(f, i, review.reviewId)), AuthorizationAccessError);
+    const command = { intakeId: i.id, expectedVersion: 1, reviewId: review.reviewId, submissionId: randomUUID(), confirmation: 'dismiss' };
+    const nativeReview = await prepare(f, i);
+    await assert.rejects(dismiss({ ...command, reviewId: nativeReview.reviewId }), CaptureDraftConflictError);
+    await assert.rejects(dismiss({ ...command, confirmation: undefined }), /dismiss/);
+    await assert.rejects(dismiss({ ...command, expectedVersion: 2 }), CaptureDraftConflictError);
+    const changedReview = await preview({ intakeId: changedItem.id, submissionId: randomUUID() });
+    await db('intakeItems').where({ id: changedItem.id }).update({ version: 2 });
+    await assert.rejects(dismiss({ ...command, intakeId: changedItem.id, reviewId: changedReview.reviewId }), CaptureDraftConflictError);
+    const [result, replay] = await Promise.all([dismiss(command), dismiss(command)]);
+    assert.deepEqual(result, { id: i.id, status: 'dismissed', version: 2 });
+    assert.deepEqual(replay, result);
+    await assert.rejects(dismiss({ ...command, submissionId: randomUUID() }), CaptureDraftConflictError);
+    await assert.rejects(dismissAIIntake(web, authority, enabled.filter(p => p !== 'intake.dismiss'), command), AuthorizationAccessError);
+    const { workspaceId } = f.identity;
+    const saved = await db('intakeItems').where({ id: i.id }).first('status', 'version', 'answers');
+    assert.deepEqual(saved, { status: 'dismissed', version: 2, answers: i.answers });
+    const decisions = await db('intakeDecisions').where({ workspaceId }).select('kind', 'resultingLeadId');
+    assert.deepEqual(decisions, [{ kind: 'dismiss', resultingLeadId: null }]);
+    assert.equal((await db('captureSourceEvents').where({ workspaceId, kind: 'intake.decided' })).length, 1);
+    for (const table of ['leads', 'leadCaptureData', 'assignmentNotifications', slackDeliveries])
+      assert.equal(await db(table).where({ workspaceId }).first('id'), undefined);
   });
   console.log(`Passed ${checks} Intake Review database groups.`);
 } finally { await web.destroy(); await db.destroy(); if (created) await owner.raw('DROP DATABASE ?? WITH (FORCE)', [name]); await owner.destroy(); }

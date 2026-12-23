@@ -26,6 +26,17 @@ export async function quickBooksSettings(trx: Knex.Transaction, workspaceId: str
   return trx('workspaceQuickBooksSettings').where({ workspaceId }).first<{ enabled: boolean }>('enabled');
 }
 
+/** Saved state used by the Integrations catalog and status-only readers. */
+export async function readQuickBooksSetupInTransaction(trx: Knex.Transaction, workspaceId: string, planId: string) {
+  const released = await quickBooksReleased(trx, workspaceId, planId);
+  const enabled = process.env.QUICKBOOKS_EXPORT_ENABLED === 'true' &&
+    (await quickBooksSettings(trx, workspaceId))?.enabled === true;
+  const status: 'coming-soon' | 'enabled' | 'disabled' = !released && (planId !== 'free' || !enabled)
+    ? 'coming-soon'
+    : enabled ? 'enabled' : 'disabled';
+  return { status, hasConfiguration: enabled };
+}
+
 export async function changeQuickBooksSettings(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown) {
   const input = quickBooksSettingsCommandSchema.parse(raw);
   await withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {

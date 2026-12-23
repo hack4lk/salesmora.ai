@@ -31,6 +31,17 @@ export const ADMIN_IDENTITY_TABLES = [
 const MIGRATION_TABLES = ['knex_migrations', 'knex_migrations_lock'];
 // Tables holding credentials or tokens that the admin app must never read (§5.2).
 const RESTRICTED_RUNTIME_GRANTS: Record<string, { web: string | null; worker: string | null }> = {
+  aiConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  jwks: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  oauthClient: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  oauthResource: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  oauthClientResource: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  oauthConsent: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  invoiceDraftUpdateReceipts: { web: 'SELECT, INSERT', worker: null },
+  workflowPauseReceipts: { web: 'SELECT, INSERT', worker: null },
+  oauthRefreshToken: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  oauthAccessToken: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
+  oauthClientAssertion: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
   legalDocumentVersions: { web: 'SELECT', worker: null },
   legalAcceptanceEvents: { web: null, worker: null },
   legalAccountDeletions: { web: null, worker: null },

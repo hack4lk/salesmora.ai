@@ -41,8 +41,18 @@ describe('pending legal billing restrictions', () => {
   });
   it('passes cancellation-only enforcement to confirmation and refresh', async () => {
     expect((await POST(request({ workspaceId, action: 'confirm', quoteId }))).status).toBe(200);
-    expect(mocks.confirm).toHaveBeenCalledWith(expect.anything(), 'user', workspaceId, quoteId, false, undefined, true);
+    expect(mocks.confirm).toHaveBeenCalledWith(expect.anything(), 'user', workspaceId, quoteId, false, undefined, { cancellationOnly: true });
     expect((await POST(request({ workspaceId, action: 'refresh', quoteId }))).status).toBe(200);
-    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.anything(), 'user', workspaceId, quoteId, true, undefined, true);
+    expect(mocks.confirm).toHaveBeenLastCalledWith(expect.anything(), 'user', workspaceId, quoteId, true, undefined, { cancellationOnly: true });
   });
+});
+
+it('accepts only explicit acknowledgment and passes it to billing', async () => {
+  mocks.legal.mockResolvedValue({ enabled: true, accepted: true });
+  const body = { workspaceId, action: 'confirm', quoteId };
+  expect((await POST(request({ ...body, acknowledgeAiDisconnect: 'true' }))).status).toBe(400);
+  expect(mocks.confirm).not.toHaveBeenCalled();
+  expect((await POST(request({ ...body, acknowledgeAiDisconnect: true }))).status).toBe(200);
+  expect(mocks.confirm).toHaveBeenCalledWith(expect.anything(), 'user', workspaceId, quoteId, false, undefined,
+    { cancellationOnly: false, acknowledgeAiDisconnect: true });
 });

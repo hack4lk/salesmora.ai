@@ -242,6 +242,7 @@ type WorkspaceActionChallenge = {
       workspaceId: string;
       quoteId: string;
       quoteKind: 'upgrade' | 'downgrade' | 'free';
+      acknowledgeAiDisconnect?: boolean;
       plan: 'free' | 'starter' | 'standard' | 'premium';
       amountDue: number;
       effectiveAt: string;
@@ -644,6 +645,9 @@ export function createWorkspaceManagementService(
       if (!['upgrade', 'downgrade', 'free'].includes(record.kind)) {
         throw new WorkspaceManagementError('Unsupported plan-change quote.', 409);
       }
+      if (record.kind === 'downgrade' && !input.acknowledgeAiDisconnect) {
+        throw new WorkspaceManagementError('Confirm that all workspace AI connections will be disconnected.');
+      }
       if (record.state !== 'quoted') {
         throw new WorkspaceManagementError('Plan-change quote is no longer available. Review billing again.', 409);
       }
@@ -686,6 +690,7 @@ export function createWorkspaceManagementService(
           kind: 'workspace_plan_change',
           workspaceId: input.workspaceId,
           quoteId: quote.id,
+          acknowledgeAiDisconnect: input.acknowledgeAiDisconnect,
           quoteKind: quote.kind as 'upgrade' | 'downgrade' | 'free',
           plan: quote.plan,
           amountDue: quote.amountDue,
@@ -825,6 +830,7 @@ export function createWorkspaceManagementService(
           input.workspaceId,
           input.quoteId,
           dependencies.billingProvider,
+          input.acknowledgeAiDisconnect,
         );
       } catch (error) {
         rethrowPlanChangeError(error);

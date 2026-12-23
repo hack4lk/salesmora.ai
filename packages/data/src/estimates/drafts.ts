@@ -3,6 +3,7 @@ import {serviceDisplaySql} from '../services/store';
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
+  aiEstimateDraftInputs,
   createEstimateDraftSchema,
   deleteEstimateDraftSchema,
   duplicateEstimateSchema,
@@ -12,6 +13,9 @@ import {
   estimateDraftValuesSchema,
   updateEstimateDraftSchema,
   type AuthorizationContext,
+  type AIEstimateDraftFields,
+  type AIEstimateDraftGrants,
+  type AIReadAuthority,
   type EstimateDraftValues,
   type EstimateHistoryField,
   type EstimateRevisionFamily,
@@ -21,13 +25,17 @@ import {
   type PermissionId,
 } from "@salesmora/contracts";
 import {
+  aiEstimateDraftGrants,
   authorize,
   calculateEstimateTotals,
   estimateStatusAtDate,
+  initialEstimateDraftValues,
   resolveAuthorizedCollectionScope,
 } from "@salesmora/domain";
 import {
   AuthorizationAccessError,
+  withCurrentWorkspaceMutation,
+  withCurrentWorkspaceRead,
   withWorkspaceAuthorization,
   type WorkspaceIdentity,
 } from "../authorization/store";
@@ -1162,7 +1170,7 @@ async function priorOperationResult(
   trx: Knex.Transaction,
   context: AuthorizationContext,
   submissionId: string,
-  operation: "create" | "revise",
+  operation: "create" | "revise" | "update",
   hash: string,
 ): Promise<EstimateDraftSaveResult | null> {
   const previous = await trx("estimate_operation_receipts")
@@ -1187,8 +1195,8 @@ async function priorOperationResult(
     id: prior.id,
     number: numberLabel(prior.estimateNumber),
     revision: prior.revision,
-    version: prior.version,
-    updatedAt: prior.updatedAt.toISOString(),
+    version: operation === "update" ? Number(previous.version) : prior.version,
+    updatedAt: (operation === "update" ? previous.createdAt as Date : prior.updatedAt).toISOString(),
   };
 }
 
@@ -1352,6 +1360,7 @@ export async function updateEstimateDraft(
 
 export async function updateEstimateDraftInTransaction(
   trx: Knex.Transaction, context: AuthorizationContext, raw: unknown, source: "ui" | "assistant-confirmed" = "ui",
+  options?: { preserveItems: boolean },
 ) {
     const input = updateEstimateDraftSchema.parse(raw);
     if (input.workspaceId !== context.workspaceId) throw new AuthorizationAccessError();
@@ -1392,8 +1401,10 @@ export async function updateEstimateDraftInTransaction(
       })
       .returning(["id", "estimateNumber", "revision", "version", "updatedAt"]);
     if (!updated) throw new EstimateDraftConflictError();
-    await trx("estimate_items").where({ workspaceId: context.workspaceId, estimateId: row.id }).delete();
-    await insertItems(trx, context, row.id, values, totals);
+    if (!options?.preserveItems) {
+      await trx("estimate_items").where({ workspaceId: context.workspaceId, estimateId: row.id }).delete();
+      await insertItems(trx, context, row.id, values, totals);
+    }
     await writeActivity(trx, context, row.id, "draft.saved", {
       fromVersion: row.version,
       toVersion: Number(updated.version),
@@ -1407,6 +1418,221 @@ export async function updateEstimateDraftInTransaction(
       version: Number(updated.version),
       updatedAt: (updated.updatedAt as Date).toISOString(),
     };
+}
+
+function aiDraftScope(
+  context: AuthorizationContext,
+  authority: AIReadAuthority,
+  permission: keyof AIEstimateDraftGrants,
+) {
+  const signed = authority.grants[permission];
+  const signedRead = authority.grants['estimates.read'];
+  const current = aiEstimateDraftGrants(context)[permission];
+  if (!signed || !signedRead || !current) throw new AuthorizationAccessError();
+  return signed === 'assigned_job' || signedRead === 'assigned_job' || current === 'assigned_job'
+    ? 'assigned_job' : 'workspace';
+}
+
+function aiEditableDrafts(
+  trx: Knex.Transaction, context: AuthorizationContext, scope: "workspace" | "assigned_job", kind: "original" | "revision",
+) {
+  const drafts = trx("estimates as e").where({
+    "e.workspaceId": context.workspaceId,
+    "e.status": "draft",
+  }).whereNull("e.archivedAt");
+  const rows = kind === "revision"
+    ? drafts.where("e.revision", ">", 1).whereNotNull("e.sourceEstimateId")
+    : drafts.where("e.revision", 1).whereNull("e.sourceEstimateId");
+  return applyEstimateReadScope(rows, trx, context, scope);
+}
+
+export function readAIEstimateDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  return readAIEditableEstimateDraft(db, authority, enabled, aiEstimateDraftInputs.get_estimate_draft.parse(raw));
+}
+
+export function readAIEstimateRevisionDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  return readAIEditableEstimateDraft(db, authority, enabled, aiEstimateDraftInputs.get_estimate_revision_draft.parse(raw));
+}
+
+function readAIEditableEstimateDraft(
+  db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], { estimateNumber, revision }: { estimateNumber: string; revision?: number },
+) {
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled,
+    async (trx, context) => {
+      const kind = revision === undefined ? "original" : "revision";
+      const scope = aiDraftScope(context, authority, kind === "revision" ? 'estimates.revision.detail' : 'estimates.draft.detail');
+      const drafts = aiEditableDrafts(trx, context, scope, kind).where('e.estimateNumber', Number(estimateNumber.slice(4)));
+      if (revision !== undefined) drafts.where('e.revision', revision);
+      const row = await drafts.first<EstimateRow>('e.*');
+      if (!row) throw new AuthorizationAccessError();
+      const { details, items, terms, totals, scope: draftScope } = valuesForRow(row, await itemsForEstimate(trx, context.workspaceId, row.id));
+      return {
+        id: row.id, number: numberLabel(row.estimateNumber), version: row.version,
+        ...(kind === "revision" && { revision: row.revision }),
+        name: details.name, recipientName: details.recipientName, recipientEmail: details.recipientEmail,
+        serviceAddress: details.serviceAddress, scope: draftScope, totals, totalCents: safeCents(row.totalCents),
+        items: items.map(({ catalog, ...item }) => ({ ...item, unit: catalog?.unit ?? item.unit })),
+        terms: { message: terms.message, validUntil: terms.validUntil, paymentTerms: terms.paymentTerms, termsNote: terms.termsNote },
+      };
+    });
+}
+
+function patchAIEstimateValues(values: EstimateDraftValues, fields: AIEstimateDraftFields): EstimateDraftValues {
+  return {
+    ...values,
+    details: { ...values.details, ...fields.details },
+    terms: { ...values.terms, ...fields.terms },
+    totals: { ...values.totals, ...fields.totals },
+    scope: fields.scope ?? values.scope,
+    items: fields.items ?? values.items,
+  };
+}
+
+export function createAIEstimateDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiEstimateDraftInputs.create_estimate_draft.parse(raw);
+  const prefixes = { lead: 'LD', job: 'J', customer: 'CU' } as const;
+  const [prefix, digits] = input.parentNumber.toUpperCase().split('-');
+  if (prefix !== prefixes[input.parentType])
+    throw new EstimateDraftValidationError('Use a record number that matches the parent type.');
+  return withCurrentWorkspaceMutation(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled,
+    async (trx, context) => {
+      const scope = aiDraftScope(context, authority, 'estimates.create');
+      if (scope === 'assigned_job' && input.parentType !== 'job') throw new AuthorizationAccessError();
+      const query = trx(estimateParentContexts[input.parentType].table).where({ workspaceId: context.workspaceId })
+        .whereRaw('?? = ?::bigint', [`${input.parentType}Number`, digits]);
+      if (input.parentType === 'lead') {
+        if (!authority.grants['leads.read']) throw new AuthorizationAccessError();
+        if (authority.grants['leads.read'] === 'assigned') query.where('ownerId', context.userId);
+      }
+      if (input.parentType === 'customer' && authority.grants['customers.read'] !== 'workspace')
+        throw new AuthorizationAccessError();
+      const record = await query.first<{ id: string }>('id');
+      if (!record) throw new AuthorizationAccessError();
+      if (input.parentType === 'job') {
+        const jobGrant = authority.grants['jobs.read'];
+        if (!jobGrant) throw new AuthorizationAccessError();
+        if (scope === 'assigned_job' || jobGrant === 'assigned') {
+          const job = await assignmentForJob(trx, context.workspaceId, record.id);
+          if (!job || (job.ownerId !== context.userId && !job.teamUserIds.includes(context.userId)))
+            throw new AuthorizationAccessError();
+        }
+      }
+      const parent = await parentRecord(trx, context, input.parentType, record.id, true);
+      if (!(await creationAllowed(trx, context, parent))) throw new AuthorizationAccessError();
+      // Bind the receipt to the request, including the resolved parent, rather than mutable editor defaults.
+      const receiptHash = hashInput({ ...input, parentId: parent.id });
+      const prior = await priorOperationResult(trx, context, input.submissionId, 'create', receiptHash);
+      if (prior) return prior;
+      const { defaults } = await editorDefaults(trx, context.workspaceId);
+      const values = patchAIEstimateValues(initialEstimateDraftValues(parent, defaults, context.userId), input.fields);
+      return createEstimateDraftInTransaction(trx, context, {
+        parent, values, receiptHash, submissionId: input.submissionId, source: 'assistant-confirmed',
+      });
+    });
+}
+
+export function updateAIEstimateDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  return updateAIEditableEstimateDraft(db, authority, enabled, raw, "original");
+}
+
+export function updateAIEstimateRevisionDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  return updateAIEditableEstimateDraft(db, authority, enabled, raw, "revision");
+}
+
+function updateAIEditableEstimateDraft(
+  db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown, kind: "original" | "revision",
+) {
+  const revision = kind === "revision";
+  const schema = revision ? aiEstimateDraftInputs.update_estimate_revision_draft : aiEstimateDraftInputs.update_estimate_draft;
+  const input = schema.parse(raw);
+  return withCurrentWorkspaceMutation(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled,
+    async (trx, context) => {
+      const scope = aiDraftScope(context, authority, revision ? 'estimates.revision.update' : 'estimates.update');
+      const row = await aiEditableDrafts(trx, context, scope, kind).where('e.id', input.estimateId).forUpdate('e').first<EstimateRow>('e.*');
+      if (!row) throw new AuthorizationAccessError();
+      permit(context, 'estimates.update', estimateResource(row, await estimateJob(trx, row)));
+      const inputHash = hashInput(input);
+      const prior = await priorOperationResult(trx, context, input.submissionId, 'update', inputHash);
+      if (prior) return prior;
+      if (row.version !== input.expectedVersion) throw new EstimateDraftConflictError();
+      const values = patchAIEstimateValues(valuesForRow(row, await itemsForEstimate(trx, context.workspaceId, row.id)), input.fields);
+      const result = await updateEstimateDraftInTransaction(trx, context, {
+        workspaceId: context.workspaceId, estimateId: row.id, expectedVersion: input.expectedVersion, values,
+      }, 'assistant-confirmed', { preserveItems: input.fields.items === undefined });
+      await trx('estimate_operation_receipts').insert({
+        workspaceId: context.workspaceId, submissionId: input.submissionId, actorId: context.userId,
+        operation: 'update', inputHash, estimateId: row.id, version: result.version, createdAt: result.updatedAt,
+      });
+      return result;
+    });
+}
+
+function aiRevisionRecords(trx: Knex.Transaction, context: AuthorizationContext, authority: AIReadAuthority) {
+  const scope = aiDraftScope(context, authority, 'estimates.revision.draft');
+  return applyEstimateReadScope(trx("estimates as e").where({ "e.workspaceId": context.workspaceId }), trx, context, scope);
+}
+
+async function checkAIRevisionDraft(
+  trx: Knex.Transaction, context: AuthorizationContext, authority: AIReadAuthority, draftId: string, sourceId: string,
+) {
+  const draft = await aiRevisionRecords(trx, context, authority)
+    .where({ "e.id": draftId, "e.sourceEstimateId": sourceId, "e.status": "draft" })
+    .whereNull("e.archivedAt").first<EstimateRow>("e.*");
+  if (!draft) throw new EstimateDraftConflictError("The revision draft is no longer available. Review the estimate again.");
+  permit(context, "estimates.update", estimateResource(draft, await estimateJob(trx, draft)));
+}
+
+export function prepareAIEstimateRevisionDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { estimateNumber, revision } = aiEstimateDraftInputs.prepare_estimate_revision_draft.parse(raw);
+  return withCurrentWorkspaceMutation(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled,
+    async (trx, context) => {
+      const row = await aiRevisionRecords(trx, context, authority)
+        .where({ "e.estimateNumber": Number(estimateNumber.slice(4)), "e.revision": revision }).first<EstimateRow>("e.*");
+      if (!row) throw new AuthorizationAccessError();
+      const review = await readEstimateDraftActionReviewInTransaction(trx, context, "revise", row.id);
+      if (!review.snapshotHash) throw new EstimateDraftConflictError();
+      if (review.plan.existingDraft) await checkAIRevisionDraft(trx, context, authority, review.plan.existingDraft.id, row.id);
+      const reviewId = randomUUID();
+      const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+      await trx("aiEstimateRevisionReviews").insert({
+        workspaceId: context.workspaceId, actorId: context.userId, id: reviewId,
+        estimateId: row.id, estimateVersion: row.version, snapshotHash: review.snapshotHash,
+        reviewHash: hashInput(review), expiresAt,
+      });
+      return {
+        ...review.source, reviewId, expiresAt: expiresAt.toISOString(), draftRevision: review.plan.revision,
+        action: review.plan.kind, effect: "Creates or reopens an unshared revision draft. The source estimate stays as it is.",
+      };
+    });
+}
+
+export function confirmAIEstimateRevisionDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { estimateId, expectedVersion, reviewId } = aiEstimateDraftInputs.confirm_estimate_revision_draft.parse(raw);
+  return withCurrentWorkspaceMutation(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled,
+    async (trx, context) => {
+      const row = await aiRevisionRecords(trx, context, authority).where("e.id", estimateId).first<EstimateRow>("e.*");
+      if (!row || !(await loadEstimateLifecycleContext(trx, context, estimateId)).canRevise) throw new AuthorizationAccessError();
+      const review = await trx("aiEstimateRevisionReviews").where({
+        workspaceId: context.workspaceId, actorId: context.userId, id: reviewId, estimateId, estimateVersion: expectedVersion,
+      }).first<{ snapshotHash: string; reviewHash: string; expiresAt: Date }>();
+      if (!review) throw new EstimateDraftConflictError("Prepare a review for this estimate and version before confirming.");
+      const input = reviseEstimateSchema.parse({
+        workspaceId: context.workspaceId, estimateId, expectedVersion, snapshotHash: review.snapshotHash, submissionId: reviewId,
+      });
+      const prior = await priorOperationResult(trx, context, reviewId, "revise", hashInput(input));
+      if (prior) {
+        await checkAIRevisionDraft(trx, context, authority, prior.id, estimateId);
+        return prior;
+      }
+      if (review.expiresAt.getTime() <= Date.now() || row.version !== expectedVersion)
+        throw new EstimateDraftConflictError("The review expired or the estimate changed. Prepare a new review.");
+      const current = await readEstimateDraftActionReviewInTransaction(trx, context, "revise", estimateId);
+      if (hashInput(current) !== review.reviewHash)
+        throw new EstimateDraftConflictError("The reviewed revision changed. Prepare a new review.");
+      const result = await reviseEstimateInTransaction(trx, context, input, "assistant-confirmed");
+      await checkAIRevisionDraft(trx, context, authority, result.id, estimateId);
+      return result;
+    });
 }
 
 export async function duplicateEstimate(
@@ -1638,24 +1864,55 @@ export async function readEstimateRevisionFamily(
     if (input.beforeRevision) query.where("e.revision", "<", input.beforeRevision);
     const rows: EstimateRow[] = await query.select("e.*").orderBy("e.revision", "desc").limit(26);
     const page = rows.slice(0, 25);
-    const snapshotIds = [...new Set([...page.filter(value => value.status !== "draft").map(value => value.id),
-      ...(row.status !== "draft" ? [row.id] : [])])];
-    const snapshots = snapshotIds.length
-      ? await trx<RevisionSnapshotRow>("estimate_snapshots").where({ workspaceId: context.workspaceId }).whereIn("estimateId", snapshotIds)
-      : [];
-    const byEstimate = new Map(snapshots.map(value => [value.estimateId, value]));
-    const revisions = page.map(value => ({
-      id: value.id, revision: value.revision,
-      status: estimateStatusAtDate(value.status, dateOnly(value.validUntil), today),
-      archived: value.archivedAt !== null,
-      totalCents: value.status === "draft" ? safeCents(value.totalCents) : checkedRevisionSnapshot(value, byEstimate.get(value.id)).snapshot.amounts.totalCents,
-      href: `/estimates/${encodeURIComponent(value.id)}?workspace=${encodeURIComponent(context.workspaceId)}`,
-    }));
+    const { revisions, snapshots } = await projectEstimateRevisions(trx, context.workspaceId, page, today, row);
     return {
       number: numberLabel(row.estimateNumber), currentEstimateId: row.id, version: row.version,
-      snapshotHash: row.status === "draft" ? null : checkedRevisionSnapshot(row, byEstimate.get(row.id)).snapshotHash,
+      snapshotHash: row.status === "draft" ? null : checkedRevisionSnapshot(row, snapshots.get(row.id)).snapshotHash,
       canRevise: canRevise && !row.archivedAt && ["sent", "published", "declined", "expired"].includes(status),
       revisions, total, nextBeforeRevision: rows.length > 25 ? page.at(-1)!.revision : null,
+    };
+  });
+}
+
+async function projectEstimateRevisions(
+  trx: Knex.Transaction, workspaceId: string, page: EstimateRow[], today: string, current?: EstimateRow,
+) {
+  const ids = new Set(page.filter(row => row.status !== "draft").map(row => row.id));
+  if (current && current.status !== "draft") ids.add(current.id);
+  const rows = ids.size
+    ? await trx<RevisionSnapshotRow>("estimate_snapshots").where({ workspaceId }).whereIn("estimateId", [...ids])
+    : [];
+  const snapshots = new Map(rows.map(row => [row.estimateId, row]));
+  const revisions = page.map(row => ({
+    id: row.id, revision: row.revision,
+    status: estimateStatusAtDate(row.status, dateOnly(row.validUntil), today),
+    archived: row.archivedAt !== null,
+    totalCents: row.status === "draft" ? safeCents(row.totalCents) : checkedRevisionSnapshot(row, snapshots.get(row.id)).snapshot.amounts.totalCents,
+    href: `/estimates/${encodeURIComponent(row.id)}?workspace=${encodeURIComponent(workspaceId)}`,
+  }));
+  return { revisions, snapshots };
+}
+
+export function readAIEstimateRevisionHistory(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { estimateNumber, beforeRevision } = aiEstimateDraftInputs.list_estimate_revisions.parse(raw);
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const scope = aiDraftScope(context, authority, 'estimates.history');
+    if (scope === 'assigned_job' && !resolveAuthorizedCollectionScope(context, 'jobs.read').allowed)
+      throw new AuthorizationAccessError();
+    const query = applyEstimateReadScope(trx("estimates as e").where({
+      "e.workspaceId": context.workspaceId, "e.estimateNumber": Number(estimateNumber.slice(4)),
+    }).whereNull("e.archivedAt"), trx, context, scope);
+    const latest = await query.clone().orderBy("e.revision", "desc").first<EstimateRow>("e.*");
+    if (!latest) throw new AuthorizationAccessError();
+    const { today } = await loadEstimateLifecycleContext(trx, context, latest.id);
+    if (beforeRevision !== undefined) query.where("e.revision", "<", beforeRevision);
+    const rows: EstimateRow[] = await query.select("e.*").orderBy("e.revision", "desc").limit(26);
+    const page = rows.slice(0, 25);
+    const { revisions } = await projectEstimateRevisions(trx, context.workspaceId, page, today);
+    return {
+      number: numberLabel(latest.estimateNumber),
+      rows: revisions.map(({ id, revision, status, totalCents }) => ({ id, revision, status, totalCents })),
+      nextBeforeRevision: rows.length > 25 ? page.at(-1)!.revision : null,
     };
   });
 }

@@ -15,6 +15,7 @@ describe('workspace billing boundaries', () => {
       [0,1,100,1,1_000_000,1_000_000_000], [499,1,100,1,1_000_000,1_000_000_000], [2900,5,1000,5,5_000_000,10_000_000_000], [4900,20,5000,null,20_000_000,25_000_000_000],
     ]);
     expect(Object.values(workspacePlanCatalog).map(plan => plan.limits.workflows)).toEqual([2, 2, 10, 25]);
+    expect(Object.values(workspacePlanCatalog).map(plan => plan.limits.aiConnections)).toEqual([0, 0, 2, null]);
     expect(Object.isFrozen(workspacePlanCatalog.standard.limits)).toBe(true);
   });
   it('retains consumed tokens on upgrade and clamps over-limit downgrades to zero', () => {

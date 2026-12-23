@@ -9,10 +9,10 @@ import { assertRoutineBooking } from "./booking";
 import { assertRoutingAvailable, routingPolicy, routingSource } from "./routing";
 import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
-import { workflowCommandSchema, workflowListQuerySchema, workflowListSchema, workflowReceiptSchema,
-  workflowDefinitionSchema, type AuthorizationContext, type PermissionId, type Workflow, } from "@salesmora/contracts";
+import { aiWorkflowConfigurationInput, aiWorkflowInputs, workflowCommandSchema, workflowListQuerySchema, workflowListSchema, workflowReceiptSchema,
+  workflowDefinitionSchema, type AIReadAuthority, type AuthorizationContext, type PermissionId, type Workflow, } from "@salesmora/contracts";
 import { authorize, canRunWorkflow, canEditWorkflow, workflowRuleDescription } from "@salesmora/domain";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { AuthorizationAccessError, withCurrentWorkspaceMutation, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 
 export class WorkflowConflictError extends Error {
   constructor() { super("This workflow changed. Refresh and try again."); }
@@ -25,11 +25,122 @@ export function workflowAccess(context: AuthorizationContext) {
   };
 }
 
+const pausedWorkflowLimit = 10;
+
+export function visibleWorkflows(trx: Knex.Transaction, workspaceId: string) {
+  return trx("workflows as w").where("w.workspaceId", workspaceId).whereNull("w.deletedAt");
+}
+
+export async function readAIPausedWorkflows(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  if (authority.grants["workflows.read"] !== "enabled") throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    if (!workflowAccess(context).read) throw new AuthorizationAccessError();
+    const rows = await visibleWorkflows(trx, context.workspaceId)
+      .where("w.status", "paused")
+      .select<{ name: string }[]>("w.name")
+      .orderByRaw("lower(btrim(w.name)) asc, w.id asc")
+      .limit(pausedWorkflowLimit + 1);
+    return {
+      workflowNames: rows.slice(0, pausedWorkflowLimit).map(row => row.name.trim()),
+      hasMore: rows.length > pausedWorkflowLimit,
+    };
+  });
+}
+
+export type AIWorkflowSummary = Pick<Workflow, "id" | "name" | "status" | "version">;
+export const aiWorkflowColumns = ["w.id", "w.name", "w.status", "w.version"];
+
+export function aiWorkflowIdentity(authority: AIReadAuthority, grant: "workflows.detail" | "workflows.pause" | "workflows.configuration" |
+  "workflows.publish.handoff" | "workflows.resume.handoff" | "workflows.run.handoff") {
+  if (authority.grants["workflows.read"] !== "enabled" || authority.grants[grant] !== "enabled")
+    throw new AuthorizationAccessError();
+  return { workspaceId: authority.workspace, userId: authority.sub };
+}
+
+export async function searchAIWorkflows(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = aiWorkflowIdentity(authority, "workflows.detail");
+  const { q, page = 1, pageSize = 25 } = aiWorkflowInputs.search_workflows.parse(raw);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    if (!workflowAccess(context).read) throw new AuthorizationAccessError();
+    const rows = await visibleWorkflows(trx, context.workspaceId)
+      .whereRaw("strpos(lower(w.name), lower(?)) > 0", [q])
+      .select<AIWorkflowSummary[]>(...aiWorkflowColumns)
+      .orderByRaw("lower(btrim(w.name)) asc, w.id asc").offset((page - 1) * pageSize).limit(pageSize + 1);
+    return { rows: rows.slice(0, pageSize), page, pageSize, hasMore: rows.length > pageSize };
+  });
+}
+
+export async function readAIWorkflow(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = aiWorkflowIdentity(authority, "workflows.detail");
+  const { workflowId } = aiWorkflowInputs.get_workflow.parse(raw);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    if (!workflowAccess(context).read) throw new AuthorizationAccessError();
+    const workflow = await visibleWorkflows(trx, context.workspaceId).where("w.id", workflowId)
+      .first<AIWorkflowSummary | undefined>(...aiWorkflowColumns);
+    if (!workflow) throw new AuthorizationAccessError();
+    return workflow;
+  });
+}
+
+export async function readAIWorkflowConfiguration(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = aiWorkflowIdentity(authority, "workflows.configuration");
+  const { workflowId } = aiWorkflowConfigurationInput.parse(raw);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    if (!workflowAccess(context).read) throw new AuthorizationAccessError();
+    const workflow = await visibleWorkflows(trx, context.workspaceId).where("w.id", workflowId)
+      .first<(AIWorkflowSummary & { definition: unknown }) | undefined>(...aiWorkflowColumns, "w.definition");
+    if (!workflow) throw new AuthorizationAccessError();
+    const { definition: rawDefinition, ...summary } = workflow;
+    const definition = workflowDefinitionSchema.safeParse(rawDefinition).data;
+    const counts = await trx("workflowSteps").where({ workspaceId: context.workspaceId, workflowId })
+      .whereIn("status", ["queued", "held"]).groupBy("status").select("status")
+      .count<{ status: "queued" | "held"; count: string }[]>("* as count");
+    const rule = definition ? workflowRuleDescription({
+      ...definition,
+      recipientName: "the configured recipient",
+      ...(definition.kind === "lead_routing" && definition.routing ? {
+        routing: { ...definition.routing, members: definition.routing.members.map(member => ({ ...member, name: "a configured teammate" })) },
+      } : {}),
+    }) : null;
+    return {
+      ...summary, kind: definition?.kind ?? null, rule, timezone: definition?.timezone ?? null,
+      notifications: definition ? definition.notifications ?? { inApp: true, email: false } : null,
+      queued: Number(counts.find(row => row.status === "queued")?.count ?? 0),
+      held: Number(counts.find(row => row.status === "held")?.count ?? 0),
+    };
+  });
+}
+
+export async function pauseAIWorkflow(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const identity = aiWorkflowIdentity(authority, "workflows.pause");
+  const { workflowId, expectedVersion, submissionId } = aiWorkflowInputs.pause_workflow.parse(raw);
+  const id = workflowId.toLowerCase();
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    const access = workflowAccess(context);
+    if (!access.read || !access.manage) throw new AuthorizationAccessError();
+    const key = { workspaceId: context.workspaceId, submissionId };
+    const receipt = await trx("workflowPauseReceipts").where(key).first<{ actorId: string | null; workflowId: string; version: number }>();
+    if (receipt) {
+      if (receipt.actorId !== context.userId || receipt.workflowId !== id || receipt.version !== expectedVersion + 1)
+        throw new WorkflowConflictError();
+      if (!await visibleWorkflows(trx, context.workspaceId).where("w.id", id).first("w.id"))
+        throw new AuthorizationAccessError();
+      return { id, status: "paused" as const, version: receipt.version };
+    }
+    const saved = await changeWorkflowInTransaction(trx, context, {
+      workspaceId: context.workspaceId, id, version: expectedVersion, action: "pause",
+    });
+    await trx("workflowPauseReceipts").insert({ ...key, actorId: context.userId, workflowId: id, version: saved.version });
+    return { id, status: "paused" as const, version: saved.version };
+  });
+}
+
 export async function readWorkflowsInTransaction(trx: Knex.Transaction, context: AuthorizationContext, id?: string) {
   const query = workflowListQuerySchema.parse({ workspaceId: context.workspaceId });
   const access = workflowAccess(context);
   if (!access.read) throw new AuthorizationAccessError();
-  const rows = await trx("workflows as w").where("w.workspaceId", query.workspaceId).whereNull("w.deletedAt").modify(query => { if (id) query.where("w.id", id); })
+  const rows = await visibleWorkflows(trx, query.workspaceId).modify(query => { if (id) query.where("w.id", id); })
     .select<{ id: string; name: string; rule: string; status: Workflow["status"]; version: number; pendingCount: string; runnable: boolean; definition: unknown; executionIssue: string | null; serviceName:string | null }[]>(
       "w.id", "w.name", "w.rule", "w.status", "w.version",
       trx.raw(`(w.definition->>'kind' IN ('unscheduled_estimate','estimate_follow_up','unassigned_lead','weekly_briefing','unassigned_visit','visit_materials') AND w."publisherId" IS NOT NULL) AS runnable`),

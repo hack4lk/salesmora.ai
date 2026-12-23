@@ -13,8 +13,10 @@
     "test:proxy": "playwright test --config playwright.proxy.config.ts"
   },
   "dependencies": {
+    "@better-auth/oauth-provider": "1.7.7",
     "@emotion/cache": "11.14.0",
     "@emotion/react": "11.14.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@mui/material": "9.5.0",
     "@mui/material-nextjs": "9.5.0",
     "@salesmora/agent": "workspace:*",
@@ -26,10 +28,12 @@
     "@stripe/stripe-js": "10.1.0",
     "@tanstack/react-query": "5.107.1",
     "better-auth": "1.7.7",
+    "jose": "6.2.12",
     "next": "16.2.6",
     "nodemailer": "10.0.16",
     "react": "19.3.0",
     "react-dom": "19.3.0",
+    "react-markdown": "10.1.0",
     "server-only": "0.0.1"
   },
   "devDependencies": {

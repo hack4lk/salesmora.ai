@@ -81,6 +81,19 @@ beforeEach(() => {
 afterAll(() => db.destroy());
 afterEach(() => vi.restoreAllMocks());
 
+it.each(['general', 'help'] as const)('scopes %s thread listings and direct history reads before loading messages', async mode => {
+  await readThreads(identity, undefined, 'runtime', mode);
+  const predicate = `"scope"."surfaceKey" ${mode === 'help' ? '!=' : '='} ?`;
+  expect(queries[0].sql).toContain('not exists');
+  expect(queries[0].sql).toContain(predicate);
+  expect(queries[0].bindings).toEqual(expect.arrayContaining([identity.userId, identity.workspaceId, 'help']));
+  queries.length = 0;
+  turn = undefined;
+  await expect(readThreads(identity, id, 'runtime', mode)).rejects.toBeInstanceOf(AuthorizationAccessError);
+  expect(queries).toHaveLength(1);
+  expect(queries[0].sql).toContain(predicate);
+});
+
 describe('consolidated turn admission', () => {
   const request = chatTurnRequestSchema.parse({
     workspaceId: id, clientTurnId: sourceId, surfaceKey: 'home', message: 'Fictional question.',
@@ -134,6 +147,17 @@ describe('consolidated turn admission', () => {
   it('rejects a foreign thread before recovery or insertion', async () => {
     owned = false;
     await expect(acceptTurn(identity, { ...request, threadId: nextId })).rejects.toBeInstanceOf(AuthorizationAccessError);
+    expect(queries).toHaveLength(1);
+  });
+
+  it.each(['help', 'home'] as const)('checks thread-kind isolation when admitting a %s follow-up', async surfaceKey => {
+    await acceptTurn(identity, { ...request, threadId: nextId, surfaceKey });
+    expect(queries[0].sql).toContain('scope."threadId" = "chatThreads".id');
+    expect(queries[0].sql).toContain(`(scope."surfaceKey" = 'help') <> ?::boolean`);
+    expect(queries[0].bindings).toContain(surfaceKey === 'help');
+    queries.length = 0;
+    owned = false;
+    await expect(acceptTurn(identity, { ...request, threadId: nextId, surfaceKey })).rejects.toBeInstanceOf(AuthorizationAccessError);
     expect(queries).toHaveLength(1);
   });
 

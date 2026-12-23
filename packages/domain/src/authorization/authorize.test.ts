@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { permissionCatalog, permissionIds, workspaceRoles, type AuthorizationContext, type PermissionDefinition, type PermissionId, type WorkspacePolicy, type WorkspaceRole } from '@salesmora/contracts';
-import { authorize, authorizePolicyChange, resolveAuthorizedCollectionScope, resolveInvoiceReportScope } from './authorize';
+import { aiConnectionGrants, aiLeadGrants, authorize, authorizePolicyChange, resolveAuthorizedCollectionScope, resolveInvoiceReportScope } from './authorize';
 import { createDefaultWorkspacePolicy, validateWorkspacePolicy } from './policy';
 
 const defaultPolicy = () => createDefaultWorkspacePolicy('workspace-a', 4);
@@ -491,4 +491,315 @@ it('Field related-customer grants never widen beyond assigned work',()=>{
  const field=context('field');setGrant(field.policy,'field','customers.related.read','workspace');
  expect(authorize(field,{permission:'customers.related.read',resource:{kind:'customer',id:'customer-1',workspaceId:field.workspaceId,related:[lead('other-user')]}}).allowed).toBe(false);
  expect(authorize(field,{permission:'customers.related.read',resource:{kind:'customer',id:'customer-1',workspaceId:field.workspaceId,related:[lead(field.userId)]}}).allowed).toBe(true);
+});
+
+describe('AI Leads grants', () => {
+  it.each(workspaceRoles)('limits %s to enabled and supported actions', role => {
+    const c = context(role);
+    const grants = aiLeadGrants(c);
+    expect(grants['leads.read']).toBe(role === 'field' ? 'assigned' : 'workspace');
+    expect(grants['leads.delete']).toBeUndefined();
+    expect(grants['leads.archive']).toBe(['admin','owner'].includes(role) ? 'workspace' : undefined);
+    expect(aiLeadGrants({ ...c, enabledPermissions: ['leads.update'] })).toEqual({});
+    expect(Object.keys(grants).every(key => key.startsWith('leads.'))).toBe(true);
+  });
+
+  it('reflects customized workspace policy', () => {
+    const c = context('office');
+    remove(c.policy, 'office', 'leads.assign');
+    expect(aiLeadGrants(c)['leads.read']).toBe('workspace');
+    expect(aiLeadGrants(c)['leads.assign']).toBeUndefined();
+  });
+});
+
+describe('AI Intake Review grant', () => {
+  it.each(workspaceRoles)('uses the default workspace policy for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['intake.read']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['intake.approve']).toBeUndefined();
+  });
+
+  it('honors custom and disabled permissions while retaining Leads eligibility', () => {
+    const field = context('field');
+    setGrant(field.policy, 'field', 'intake.read', 'workspace');
+    expect(aiConnectionGrants(field)['intake.read']).toBe('workspace');
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['leads.read'] })['intake.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['intake.read'] })).toEqual({});
+
+    const office = context('office');
+    remove(office.policy, 'office', 'intake.read');
+    expect(aiConnectionGrants(office)['intake.read']).toBeUndefined();
+  });
+});
+
+describe('AI Customers directory grant', () => {
+  it.each(workspaceRoles)('uses the directory permission for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['customers.read']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['customers.detail']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['customers.create']).toBe(role === 'field' ? undefined : 'enabled');
+    expect(grants['customers.update']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['customers.archive']).toBe(['owner', 'admin'].includes(role) ? 'workspace' : undefined);
+    expect(grants['customers.export']).toBe(['owner', 'admin'].includes(role) ? 'workspace' : undefined);
+    expect(grants['customers.related.read']).toBeUndefined();
+    expect(grants['customers.delete']).toBeUndefined();
+  });
+
+  it('requires both current directory access and existing Leads eligibility', () => {
+    const office = context('office');
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['leads.read', 'customers.related.read'] })['customers.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['customers.read'] })).toEqual({});
+    remove(office.policy, 'office', 'customers.read');
+    expect(aiConnectionGrants(office)['customers.read']).toBeUndefined();
+    expect(aiConnectionGrants(office)['customers.detail']).toBeUndefined();
+    expect(aiConnectionGrants(office)['customers.update']).toBeUndefined();
+  });
+});
+
+describe('AI Estimates grant', () => {
+  it.each(workspaceRoles)('preserves the configured estimate scope for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    const scope = role === 'field' ? 'assigned_job' : 'workspace';
+    for (const permission of [
+      'estimates.read', 'estimates.draft.detail', 'estimates.create', 'estimates.update',
+      'estimates.revision.draft', 'estimates.revision.detail', 'estimates.revision.update',
+      'estimates.search', 'estimates.history',
+    ] as const)
+      expect(grants[permission]).toBe(scope);
+    expect(grants['estimates.archive']).toBe(role === 'field' ? undefined : 'workspace');
+  });
+
+  it('follows a customized Office grant and retains existing Leads eligibility', () => {
+    const office = context('office');
+    for (const permission of permissionIds) {
+      if ((permissionCatalog[permission] as PermissionDefinition).dependencies.includes('estimates.read'))
+        remove(office.policy, 'office', permission);
+    }
+    setGrant(office.policy, 'office', 'estimates.read', 'assigned_job');
+    expect(aiConnectionGrants(office)['estimates.read']).toBe('assigned_job');
+    expect(aiConnectionGrants(office)['estimates.create']).toBeUndefined();
+    expect(aiConnectionGrants(office)['estimates.update']).toBeUndefined();
+    expect(aiConnectionGrants(office)['estimates.revision.draft']).toBeUndefined();
+    expect(aiConnectionGrants(office)['estimates.revision.detail']).toBe('assigned_job');
+    expect(aiConnectionGrants(office)['estimates.revision.update']).toBeUndefined();
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['leads.read'] })['estimates.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['estimates.read'] })).toEqual({});
+  });
+});
+
+describe('AI Invoices grant', () => {
+  it.each(workspaceRoles)('uses the workspace invoice permission for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    const expected = role === 'owner' || role === 'admin' ? 'workspace' : undefined;
+    for (const permission of ['invoices.read', 'invoices.draft.detail', 'invoices.create', 'invoices.update',
+      'invoices.issued.detail', 'invoices.conversion.handoff'] as const)
+      expect(grants[permission]).toBe(expected);
+    expect(grants['invoices.paymentRecord']).toBeUndefined();
+  });
+
+  it('honors an Office grant and the enabled-permissions gate', () => {
+    const office = context('office');
+    setGrant(office.policy, 'office', 'invoices.read', 'workspace');
+    expect(aiConnectionGrants(office)['invoices.read']).toBe('workspace');
+    expect(aiConnectionGrants(office)['invoices.draft.detail']).toBe('workspace');
+    expect(aiConnectionGrants(office)['invoices.update']).toBeUndefined();
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['leads.read'] })['invoices.read']).toBeUndefined();
+    const field = context('field');
+    setGrant(field.policy, 'field', 'invoices.read', 'workspace');
+    expect(aiConnectionGrants(field)['invoices.read']).toBeUndefined();
+  });
+});
+
+describe('AI Jobs grant', () => {
+  it.each(workspaceRoles)('uses the current Jobs read scope for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    const read = role === 'field' ? 'assigned' : 'workspace';
+    expect(grants['jobs.read']).toBe(read);
+    expect(grants['jobs.detail']).toBe(read);
+    expect(grants['jobs.update']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['jobs.create']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['jobs.status.update']).toBe(read);
+  });
+
+  it('honors a narrowed policy, enabled permissions and Leads eligibility', () => {
+    const field = context('field');
+    setGrant(field.policy, 'field', 'jobs.read', 'workspace');
+    expect(aiConnectionGrants(field)['jobs.read']).toBe('workspace');
+    setGrant(field.policy, 'field', 'jobs.read', 'assigned');
+    expect(aiConnectionGrants(field)['jobs.read']).toBe('assigned');
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['leads.read'] })['jobs.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['jobs.read'] })).toEqual({});
+  });
+});
+
+describe('AI Calendar grant', () => {
+  it.each(workspaceRoles)('uses current Calendar permission for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['calendar.read']).toBe(role === 'field' ? 'own_assigned' : 'workspace');
+  });
+
+  it('requires both Calendar and Jobs permissions and retains Leads eligibility', () => {
+    const office = context('office');
+    setGrant(office.policy, 'office', 'calendar.read', 'own_assigned');
+    expect(aiConnectionGrants(office)['calendar.read']).toBe('own_assigned');
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['leads.read', 'jobs.read'] })['calendar.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['leads.read', 'calendar.read'] })['calendar.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['jobs.read', 'calendar.read'] })).toEqual({});
+  });
+});
+
+describe('AI Work Orders grant', () => {
+  it.each(workspaceRoles)('uses current Work Orders permission for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['workorders.read']).toBe(role === 'field' ? 'assigned_job' : 'workspace');
+    expect(grants['workorders.operational.detail']).toBe(role === 'field' ? 'assigned_job' : 'workspace');
+    expect(grants['workorders.view_prices']).toBeUndefined();
+    expect(grants['workorders.view_costs']).toBeUndefined();
+    expect(grants['workorders.draft.detail']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['workorders.update']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['workorders.create']).toBe(role === 'field' ? undefined : 'enabled');
+  });
+
+  it('keeps Leads eligibility and permits the direct-assignment scope when Job reads are disabled', () => {
+    const field = context('field');
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['leads.read', 'workorders.read'] })['workorders.read']).toBe('assigned_job');
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['leads.read', 'jobs.read'] })['workorders.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['workorders.read'] })).toEqual({});
+  });
+});
+
+describe('AI Materials grant', () => {
+  it.each(workspaceRoles)('separates catalog reads from catalog management for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['materials.read']).toBe('enabled');
+    expect(grants['materials.detail']).toBe('enabled');
+    expect(grants['materials.manage']).toBe(role === 'owner' || role === 'admin' ? 'enabled' : undefined);
+    expect(grants['materials.propose']).toBeUndefined();
+  });
+
+  it('requires current Materials permission and retains Leads eligibility', () => {
+    const field = context('field');
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['leads.read'] })['materials.read']).toBeUndefined();
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['materials.read'] })).toEqual({});
+    remove(field.policy, 'field', 'materials.read');
+    expect(aiConnectionGrants(field)['materials.read']).toBeUndefined();
+  });
+});
+
+describe('AI Workflows grant', () => {
+  it.each(workspaceRoles)('uses the Workflows catalog permission for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['workflows.read']).toBe(role === 'field' ? undefined : 'enabled');
+    expect(grants['workflows.manage']).toBeUndefined();
+    expect(grants['workflows.publish']).toBeUndefined();
+  });
+
+  it('requires current Workflows permission and existing Leads eligibility', () => {
+    const office = context('office');
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['workflows.read'] })).toEqual({});
+    remove(office.policy, 'office', 'workflows.read');
+    expect(aiConnectionGrants(office)['workflows.read']).toBeUndefined();
+  });
+});
+
+describe('AI Leads report grant', () => {
+  it.each(workspaceRoles)('uses only the current Lead report source scope for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['reports.read']).toBe(role === 'field' ? 'assigned' : 'workspace');
+    expect(grants['reports.export']).toBeUndefined();
+    expect(grants['reports.financial.read']).toBeUndefined();
+  });
+
+  it('requires the native opt-in for a scoped Leads report export handoff', () => {
+    const owner = context('owner');
+    expect(aiConnectionGrants(owner)['reports.leads.export']).toBeUndefined();
+    setGrant(owner.policy, 'owner', 'reports.export', 'enabled');
+    expect(aiConnectionGrants(owner)['reports.leads.export']).toBe('workspace');
+    setGrant(owner.policy, 'owner', 'reports.read', 'assigned');
+    expect(aiConnectionGrants(owner)['reports.leads.export']).toBe('assigned');
+    remove(owner.policy, 'owner', 'leads.export');
+    expect(aiConnectionGrants(owner)['reports.leads.export']).toBeUndefined();
+  });
+
+  it('requires the Reports gate and intersects configured Reports and Lead scopes', () => {
+    const office = context('office');
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['leads.read', 'jobs.read'] })['reports.read']).toBeUndefined();
+    setGrant(office.policy, 'office', 'reports.read', 'assigned');
+    expect(aiConnectionGrants(office)['reports.read']).toBe('assigned');
+    const admin = context('admin');
+    admin.policy.grants = admin.policy.grants.filter(grant => grant.role !== 'admin' || !grant.permission.startsWith('leads.'));
+    remove(admin.policy, 'admin', 'activity.export');
+    setGrant(admin.policy, 'admin', 'leads.read', 'assigned');
+    expect(aiConnectionGrants(admin)['reports.read']).toBe('assigned');
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['jobs.read', 'reports.read'] })).toEqual({});
+  });
+});
+
+describe('AI Lead Capture grant', () => {
+  it.each(workspaceRoles)('uses current source-list permission for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['leadCapture.read']).toBe(role === 'field' ? undefined : 'workspace');
+    expect(grants['leadCapture.activate']).toBeUndefined();
+  });
+
+  it('honors a custom Field read grant but still requires Leads eligibility', () => {
+    const field = context('field');
+    setGrant(field.policy, 'field', 'leadCapture.read', 'workspace');
+    expect(aiConnectionGrants(field)['leadCapture.read']).toBe('workspace');
+    expect(aiConnectionGrants({ ...field, enabledPermissions: ['leadCapture.read'] })).toEqual({});
+  });
+});
+
+describe('AI Integrations grant', () => {
+  it.each(workspaceRoles)('issues only the read grant for %s when permitted', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['integrations.read']).toBe(['owner', 'admin'].includes(role) ? 'enabled' : undefined);
+    expect(grants['integrations.manage']).toBeUndefined();
+  });
+
+  it('honors a configured read grant and existing Leads eligibility', () => {
+    const office = context('office');
+    setGrant(office.policy, 'office', 'integrations.read', 'enabled');
+    expect(aiConnectionGrants(office)['integrations.read']).toBe('enabled');
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['integrations.read'] })).toEqual({});
+  });
+});
+
+describe('AI Home Jobs grant', () => {
+  it('grants Home Intake counts independently of Jobs when native Home and Intake are available', () => {
+    const owner = context('owner');
+    const current = { ...owner, enabledPermissions: ['leads.read', 'intake.read', 'home.access'] } satisfies AuthorizationContext;
+    expect(aiConnectionGrants(current)).toMatchObject({ 'home.intake.detail': 'enabled' });
+    expect(aiConnectionGrants(current)['home.access']).toBeUndefined();
+    expect(aiConnectionGrants({ ...current, enabledPermissions: ['leads.read', 'home.access'] })['home.intake.detail']).toBeUndefined();
+  });
+
+  it('keeps Field Home reads assigned even with workspace Jobs access', () => {
+    const field = context('field');
+    setGrant(field.policy, 'field', 'jobs.read', 'workspace');
+    expect(aiConnectionGrants(field)).toMatchObject({ 'home.access': 'assigned', 'jobs.read': 'workspace' });
+  });
+
+  it('requires Home and Jobs permissions for the Home grant', () => {
+    const office = context('office');
+    expect(aiConnectionGrants(office)['home.access']).toBe('workspace');
+    for (const permission of ['home.access', 'jobs.read'] as const) {
+      expect(aiConnectionGrants({ ...office, enabledPermissions: permissionIds.filter(id => id !== permission) })['home.access']).toBeUndefined();
+    }
+  });
+});
+
+describe('AI Services Settings grant', () => {
+  it.each(workspaceRoles)('issues read-only access under the existing policy for %s', role => {
+    const grants = aiConnectionGrants(context(role));
+    expect(grants['settings.business.read']).toBe(['owner', 'admin'].includes(role) ? 'enabled' : undefined);
+    expect(grants['settings.business.update']).toBeUndefined();
+  });
+
+  it('honors custom policy without changing Leads eligibility', () => {
+    const office = context('office');
+    setGrant(office.policy, 'office', 'settings.business.read', 'enabled');
+    expect(aiConnectionGrants(office)['settings.business.read']).toBe('enabled');
+    expect(aiConnectionGrants({ ...office, enabledPermissions: ['settings.business.read'] })).toEqual({});
+  });
 });

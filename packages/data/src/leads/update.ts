@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
   updateLeadSchema,
+  patchLeadSchema,
   leadEditableFields,
   leadEditedActivitySchema,
   type UpdateLeadInput,
@@ -40,6 +41,19 @@ export async function updateLead(
 /** Manual edits and confirmed chat share one authorized, atomic data use case. */
 export async function updateLeadInTransaction(trx: Knex.Transaction, context: AuthorizationContext, raw: UpdateLeadInput, actorType: 'user' | 'assistant-confirmed' = 'user', selectedFields?: readonly (typeof leadEditableFields)[number][]) {
   const input = updateLeadSchema.parse(raw);
+  return applyLeadUpdate(trx, context, input, actorType, selectedFields);
+}
+
+/** A partial edit only authorizes and changes explicitly supplied fields. */
+export function patchLeadInTransaction(trx: Knex.Transaction, context: AuthorizationContext, raw: unknown) {
+  const input = patchLeadSchema.parse(raw);
+  const fields = leadEditableFields.filter(field => input.values[field] !== undefined);
+  return applyLeadUpdate(trx, context, input, 'user', fields);
+}
+
+async function applyLeadUpdate(trx: Knex.Transaction, context: AuthorizationContext,
+  input: Omit<UpdateLeadInput, 'values'> & { values: Partial<UpdateLeadInput['values']> },
+  actorType: 'user' | 'assistant-confirmed', selectedFields?: readonly (typeof leadEditableFields)[number][]) {
   const identity = { userId: context.userId, workspaceId: context.workspaceId };
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   if (selectedFields && (!selectedFields.length || selectedFields.some(field => !leadEditableFields.includes(field)))) throw new AuthorizationAccessError();

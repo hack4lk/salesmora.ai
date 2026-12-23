@@ -1,6 +1,6 @@
 import { authorize } from '@salesmora/domain';
 import { revalidatePath } from 'next/cache';
-import { AuthorizationAccessError, workspaceBillingEnabled, workspaceEntitlements, changeQuickBooksSettings, quickBooksReleased, quickBooksSettings } from '@salesmora/data';
+import { AuthorizationAccessError, workspaceBillingEnabled, workspaceEntitlements, changeQuickBooksSettings, readQuickBooksSetupInTransaction } from '@salesmora/data';
 import { headers } from 'next/headers';
 import { notFound, redirect } from 'next/navigation';
 import { integrationDefinitions, type IntegrationId } from '../../../features/integrations/integration-catalog/integration-catalog.data';
@@ -54,20 +54,18 @@ export default async function WorkspaceIntegrationsPage({ searchParams }: {
   const mailchimpAvailable = mailchimpConfig(process.env);
   const squareAvailable = squareConfig(process.env);
   const constantContactAvailable = constantContactConfig(process.env);
-  const { context, capabilities, paid, quickBooksAvailable, quickBooksEnabled, googleConnection, slackState, mailchimpRow, constantContactRow, squareRow } = await authorizedWorkspace(session.user.id, workspace.id, false, async (trx, context) => {
+  const { context, capabilities, paid, quickBooksSetup, googleConnection, slackState, mailchimpRow, constantContactRow, squareRow } = await authorizedWorkspace(session.user.id, workspace.id, false, async (trx, context) => {
     const capabilities = workspaceCapabilities(context);
     if (!capabilities.readIntegrations) throw new AuthorizationAccessError();
     const { plan } = await workspaceEntitlements(trx, context.workspaceId);
-    const quickBooksAvailable = await quickBooksReleased(trx, context.workspaceId, plan.id);
-    const quickBooksEnabled = process.env.QUICKBOOKS_EXPORT_ENABLED === 'true' &&
-      (await quickBooksSettings(trx, context.workspaceId))?.enabled === true;
+    const quickBooksSetup = await readQuickBooksSetupInTransaction(trx, context.workspaceId, plan.id);
     const googleConnection = googleConfig ? await googleCalendarConnection(trx, workspace.id) : undefined;
     const paid = plan.id !== 'free';
     const slackState = slackAvailable ? await readSlackSetupState(trx, workspace.id, paid) : undefined;
     const mailchimpRow = mailchimpAvailable ? await mailchimpConnection(trx, workspace.id) : undefined;
     const constantContactRow = constantContactAvailable ? await constantContactConnection(trx, workspace.id) : undefined;
     const squareRow = squareAvailable ? await squareConnection(trx, workspace.id) : undefined;
-    return { context, capabilities, paid, quickBooksAvailable, quickBooksEnabled, googleConnection, slackState, mailchimpRow, constantContactRow, squareRow };
+    return { context, capabilities, paid, quickBooksSetup, googleConnection, slackState, mailchimpRow, constantContactRow, squareRow };
   }).catch(error => {
     if (error instanceof AuthorizationAccessError) notFound();
     throw error;
@@ -86,9 +84,8 @@ export default async function WorkspaceIntegrationsPage({ searchParams }: {
     if (entry.id === 'slack') return slackState ?? { id: entry.id, status: 'unavailable' };
     if (entry.id === 'mailchimp' && mailchimpState) return { id: entry.id, ...mailchimpState };
     if (entry.id === 'constant-contact' && constantContactState) return { id: entry.id, ...constantContactState };
-    if (entry.id !== 'quickbooks' || (!quickBooksAvailable && (paid || !quickBooksEnabled))) return entry;
-    return { id: 'quickbooks', status: quickBooksEnabled ? 'enabled' : 'disabled',
-      hasConfiguration: quickBooksEnabled, values: { invoiceImportConfirmed: quickBooksEnabled } };
+    if (entry.id !== 'quickbooks' || quickBooksSetup.status === 'coming-soon') return entry;
+    return { id: 'quickbooks', ...quickBooksSetup, values: { invoiceImportConfirmed: quickBooksSetup.hasConfiguration } };
   });
   const workspaceId = workspace.id;
   const onAction: NonNullable<IntegrationsPageProps['onAction']> = async (id, action) => {
@@ -129,14 +126,15 @@ export default async function WorkspaceIntegrationsPage({ searchParams }: {
   };
 
 
-  const initialIntegration = integration === 'google-calendar' && googleConfig ? 'google-calendar'
-    : integration === 'mailchimp' && mailchimpAvailable ? 'mailchimp'
-    : integration === 'constant-contact' && constantContactAvailable ? 'constant-contact'
+  const initialIntegration = integration === 'google-calendar' || integration === 'quickbooks' ? integration
+    : integration === 'mailchimp' ? 'mailchimp'
+    : integration === 'constant-contact' ? 'constant-contact'
     : integration === 'square' ? 'square'
     : integration === 'slack' ? 'slack' : undefined;
   const result = initialIntegration === 'square' ? square
-    : initialIntegration === 'constant-contact' ? constantContact
-    : initialIntegration === 'slack' ? slack : initialIntegration === 'mailchimp' ? mailchimp : google;
+    : initialIntegration === 'constant-contact' && constantContactAvailable ? constantContact
+    : initialIntegration === 'slack' ? slack : initialIntegration === 'mailchimp' && mailchimpAvailable ? mailchimp
+    : initialIntegration === 'google-calendar' && googleConfig ? google : undefined;
   return (
     <WorkspaceShell currentPage="integrations" contentWidth="full"
       workspaceId={workspace.id} workspaceName={workspace.businessName}

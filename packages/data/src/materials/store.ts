@@ -1,7 +1,7 @@
 import type { Knex } from "knex";
-import { materialQuerySchema, type AuthorizationContext, type MaterialListResult, type MaterialView, type PermissionId } from "@salesmora/contracts";
+import { aiMaterialPriceInput, aiMaterialInputs, materialQuerySchema, type AIMaterialLookup, type AIReadAuthority, type AuthorizationContext, type MaterialListResult, type MaterialView, type PermissionId } from "@salesmora/contracts";
 import { authorize } from "@salesmora/domain";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { AuthorizationAccessError, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 
 export class MaterialConflictError extends Error {
   constructor(message = "This catalog item changed. Reload its current details before trying again.") { super(message); }
@@ -43,6 +43,76 @@ export function toMaterialView(row: MaterialRow, access: MaterialAccess, duplica
 const like = (value: string) => `%${value.replace(/[\\%_]/g, match => `\\${match}`)}%`;
 const sortColumns = { name: "lower(m.name)", category: "lower(m.category)", price: `m."priceCents"`, updatedAt: `m."updatedAt"` } as const;
 
+function catalogRows(trx: Knex.Transaction, workspaceId: string, status: MaterialView["status"], archived = false) {
+  const query = trx("materialCatalog as m").where("m.workspaceId", workspaceId).where("m.status", status);
+  if (status === "active") {
+    if (archived) query.whereNotNull("m.archivedAt");
+    else query.whereNull("m.archivedAt");
+  }
+  return query;
+}
+
+export async function lookupAIMaterial(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  { sku }: AIMaterialLookup,
+) {
+  if (authority.grants["materials.read"] !== "enabled") throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    if (!authorize(context, { permission: "materials.read" }).allowed) throw new AuthorizationAccessError();
+    const row: Pick<MaterialRow, "name" | "sku" | "unit"> | undefined = await catalogRows(trx, context.workspaceId, "active")
+      .whereRaw("m.sku <> '' and lower(m.sku) = lower(?)", [sku])
+      .first("m.name", "m.sku", "m.unit");
+    if (!row) throw new AuthorizationAccessError();
+    return row;
+  });
+}
+
+const aiCatalogColumns = ['m.id', 'm.name', 'm.sku', 'm.unit', 'm.category', 'm.supplier', 'm.version'] as const;
+type AICatalogRow = Pick<MaterialRow, 'id' | 'name' | 'sku' | 'unit' | 'category' | 'supplier' | 'version'>;
+
+function readAICatalog<T>(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  run: (trx: Knex.Transaction, context: AuthorizationContext, access: MaterialAccess) => Promise<T>,
+) {
+  if (authority.grants['materials.read'] !== 'enabled' || authority.grants['materials.detail'] !== 'enabled')
+    throw new AuthorizationAccessError();
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const access = materialAccess(context);
+    if (!access.read) throw new AuthorizationAccessError();
+    return run(trx, context, access);
+  });
+}
+
+export function searchAIMaterials(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { q, page, pageSize } = aiMaterialInputs.search_materials.parse(raw);
+  return readAICatalog(db, authority, enabled, async (trx, context) => {
+    const pattern = like(q);
+    const rows: AICatalogRow[] = await catalogRows(trx, context.workspaceId, 'active')
+      .where(query => query.whereRaw(`m.name ILIKE ? ESCAPE '\\'`, [pattern])
+        .orWhereRaw(`m.sku ILIKE ? ESCAPE '\\'`, [pattern]))
+      .select(...aiCatalogColumns).orderByRaw('lower(m.name), m.id')
+      .offset((page - 1) * pageSize).limit(pageSize + 1);
+    return { rows: rows.slice(0, pageSize), page, pageSize, hasMore: rows.length > pageSize };
+  });
+}
+
+export function readAIMaterial(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { materialId } = aiMaterialInputs.get_material.parse(raw);
+  return readAICatalog(db, authority, enabled, async (trx, context, access) => {
+    const query = trx('materialCatalog as m').where({ 'm.workspaceId': context.workspaceId, 'm.status': 'active', 'm.id': materialId });
+    if (!access.manage || authority.grants['materials.manage'] !== 'enabled') query.whereNull('m.archivedAt');
+    const item = await query.first<AICatalogRow & Pick<MaterialRow, 'archivedAt'> | undefined>(...aiCatalogColumns, 'm.archivedAt');
+    if (!item) throw new AuthorizationAccessError();
+    const { archivedAt, ...details } = item;
+    return { ...details, archived: !!archivedAt };
+  });
+}
+
 export async function readMaterials(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown): Promise<MaterialListResult> {
   const query = materialQuerySchema.parse(raw);
   if (query.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
@@ -55,8 +125,7 @@ export async function readMaterials(db: Knex, identity: WorkspaceIdentity, enabl
     const archived = access.manage && query.status === "active" && query.archived;
     const base = () => trx("materialCatalog as m").where("m.workspaceId", context.workspaceId);
     const filtered = () => {
-      const q = base().where("m.status", query.status);
-      if (query.status === "active") q.modify(w => (archived ? w.whereNotNull("m.archivedAt") : w.whereNull("m.archivedAt")));
+      const q = catalogRows(trx, context.workspaceId, query.status, archived);
       if (ownOnly) q.where("m.proposedBy", context.userId);
       if (query.category) q.whereRaw("lower(m.category) = lower(?)", [query.category]);
       if (query.supplier) q.whereRaw("lower(m.supplier) = lower(?)", [query.supplier]);
@@ -86,5 +155,25 @@ export async function readMaterials(db: Knex, identity: WorkspaceIdentity, enabl
       options: { categories: await distinct("category"), suppliers: await distinct("supplier") }, pendingProposals: pending,
       canManage: access.manage, canPropose: access.propose, canExport: access.manage, canViewPrices: access.viewPrices, canViewCosts: access.viewCosts,
     };
+  });
+}
+
+export function readAIMaterialPrice(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  if (authority.grants['materials.price.detail'] !== 'enabled') throw new AuthorizationAccessError();
+  const { materialId } = aiMaterialPriceInput.parse(raw);
+  return readAICatalog(db, authority, enabled, async (trx, context, access) => {
+    if (!access.viewPrices) throw new AuthorizationAccessError();
+    const row = await catalogRows(trx, context.workspaceId, 'active').where('m.id', materialId)
+      .first<Pick<MaterialRow, 'id' | 'name' | 'sku' | 'unit' | 'priceCents'> | undefined>('m.id', 'm.name', 'm.sku', 'm.unit', 'm.priceCents');
+    if (!row) throw new AuthorizationAccessError();
+    return row;
+  });
+}
+
+export function checkAIMaterialExport(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  if (authority.grants['materials.export.handoff'] !== 'enabled' || authority.grants['materials.manage'] !== 'enabled')
+    throw new AuthorizationAccessError();
+  return readAICatalog(db, authority, enabled, async (_trx, _context, access) => {
+    if (!access.manage) throw new AuthorizationAccessError();
   });
 }

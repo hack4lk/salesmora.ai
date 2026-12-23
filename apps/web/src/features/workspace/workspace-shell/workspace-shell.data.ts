@@ -1,5 +1,6 @@
 export const workspaceShellData = {
   contentId: 'workspace-content',
+  help: 'Help center',
   signOutErrorTitle: 'Could not sign out',
   signOutError: 'Please try signing out again.',
   assistant: { badge: 'Chat coming soon', unavailable: 'Chat is not connected yet.' },

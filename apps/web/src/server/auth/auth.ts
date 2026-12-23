@@ -32,6 +32,8 @@ const globalAuth = globalThis as typeof globalThis & { salesmoraAuthPool?: Retur
 const pool = globalAuth.salesmoraAuthPool ?? createAuthPool(databaseURL);
 if (process.env.NODE_ENV !== 'production') globalAuth.salesmoraAuthPool = pool;
 
+export { pool as authPool };
+
 export const auth = betterAuth({
   appName: 'SalesMora.ai',
   baseURL,

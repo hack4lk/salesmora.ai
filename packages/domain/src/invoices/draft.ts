@@ -1,6 +1,21 @@
 import type { InvoiceDraftValues } from "@salesmora/contracts";
 import { calculateEstimateTotals } from "../estimates/totals";
 
+export function initialInvoiceDraftValues(
+  parent: { contactName: string; recipientEmail: string; serviceAddress: string; customer?: { name: string } | null },
+  ownerId: string,
+): InvoiceDraftValues & { paymentLink: string } {
+  return {
+    details: {
+      name: "", recipientName: parent.contactName || parent.customer?.name || "",
+      recipientEmail: parent.recipientEmail, serviceAddress: parent.serviceAddress, ownerId,
+    },
+    items: [], totals: { discount: { type: "none" }, taxRate: "0" },
+    terms: { message: "", paymentTerms: "", termsNote: "", issueDate: "", dueDate: "" },
+    scope: "", internalNotes: "", paymentLink: "",
+  };
+}
+
 /** Call after parsing the Draft contract; the server must reject invalid amounts before saving. */
 export function reviewInvoiceDraftAmounts(values: InvoiceDraftValues) {
   const calculation = calculateEstimateTotals({

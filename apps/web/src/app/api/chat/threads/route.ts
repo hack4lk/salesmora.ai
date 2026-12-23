@@ -7,7 +7,7 @@ export async function GET(request: Request) {
   if (!session) return chatReply({ error: 'authentication_required' }, 401);
   const parsed = query.safeParse(Object.fromEntries(new URL(request.url).searchParams));
   if (!parsed.success) return chatReply({ error: 'invalid_request' }, 422);
-  try { return chatReply(await readThreads({ userId: session.user.id, workspaceId: parsed.data.workspace }, parsed.data.thread)); }
+  try { return chatReply(await readThreads({ userId: session.user.id, workspaceId: parsed.data.workspace }, parsed.data.thread, 'display', parsed.data.mode)); }
   catch (error) { return chatError(error); }
 }
 export async function DELETE(request: Request) {

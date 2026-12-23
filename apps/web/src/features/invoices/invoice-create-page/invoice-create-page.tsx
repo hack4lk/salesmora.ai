@@ -1,5 +1,7 @@
 "use client";
 
+import { initialInvoiceDraftValues } from "@salesmora/domain";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   invoiceConversionResultSchema, invoiceConversionReviewSchema, invoiceCreationSeedSchema, invoiceDraftEditorContextSchema,
@@ -216,13 +218,7 @@ function CreatePage({
   return <InvoiceDraftEditor
     identity={identity}
     draft={{ kind: "new", customerId: seed.customerId, parentType: selection.kind, parentId: selection.id, canCreate: true,
-      values: {
-        details: { name: "", recipientName: parent.contactName || parent.customer?.name || "",
-          recipientEmail: parent.recipientEmail, serviceAddress: parent.serviceAddress, ownerId: identity.userId },
-        items: [], totals: { discount: { type: "none" }, taxRate: "0" },
-        terms: { message: "", paymentTerms: "", termsNote: "", issueDate: "", dueDate: "" },
-        scope: "", internalNotes: "", paymentLink: "",
-      } }}
+      values: { ...initialInvoiceDraftValues(parent, identity.userId), items: [] } }}
     linkedRecord={{ record: linked }} members={seed.members}
       catalog={catalog} onBack={back} onNavigate={onNavigate} onSaved={onSaved} onRecovered={reopen} />;
 }

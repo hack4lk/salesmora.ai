@@ -2,7 +2,7 @@ import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { googleCalendarSettingsCommand } from '@salesmora/contracts';
 import { cookies } from 'next/headers';
-import { AuthorizationAccessError, readCalendarVisit, withCurrentWorkspaceMutation, withWorkspaceAuthorization, workspaceEntitlements, type Knex, type WorkspaceIdentity } from '@salesmora/data';
+import { AuthorizationAccessError, googleCalendarConnectionsTable as table, googleCalendarSavedStatus, readCalendarVisit, withCurrentWorkspaceMutation, withWorkspaceAuthorization, workspaceEntitlements, type Knex, type WorkspaceIdentity } from '@salesmora/data';
 import { addGoogleCalendarVisit, exchangeGoogleCalendarCode, googleCalendarAccessToken, googleCalendarConfig, googleCalendarConsentUrl,
   googleCalendarVisitEvent, GoogleCalendarProviderError, listGoogleCalendarDestinations, newGoogleCalendarAttempt, sealGoogleCalendarCredential,
   verifyGoogleCalendarDestination, type GoogleCalendarAttempt, type GoogleCalendarConfig } from '@salesmora/data/integrations/google-calendar';
@@ -12,7 +12,6 @@ import type { IntegrationSetupState } from '../../features/integrations/integrat
 import { enabledPermissions } from '../authorization/permissions';
 import { database } from '../workspaces/store';
 
-const table = 'workspaceGoogleCalendars';
 type Connection = { revision: string; credential: string; enabled: boolean; calendarId: string | null; calendarName: string | null };
 export const googleCalendarCookie = (config: GoogleCalendarConfig) => config.origin.startsWith('https:') ? '__Host-salesmora-google-calendar' : 'salesmora-google-calendar';
 export const googleCalendarCookieOptions = (config: GoogleCalendarConfig) => ({
@@ -25,7 +24,7 @@ export function googleCalendarConnection(trx: Knex.Transaction, workspaceId: str
 export async function googleCalendarSetupState(config: GoogleCalendarConfig, workspaceId: string, connection: Connection | undefined, canManage: boolean, paid: boolean): Promise<IntegrationSetupState> {
   if (!connection) return { status: 'disconnected' };
   let destinations = connection.calendarId && connection.calendarName ? [{ id: 'saved', label: connection.calendarName }] : [];
-  let status: IntegrationSetupState['status'] = connection.enabled ? 'enabled' : connection.calendarId ? 'disabled' : 'incomplete';
+  let status: IntegrationSetupState['status'] = googleCalendarSavedStatus({ enabled: connection.enabled, hasDestination: Boolean(connection.calendarId) });
   let setupError = false;
   if (canManage && paid) {
     try {

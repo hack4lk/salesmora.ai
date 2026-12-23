@@ -5,6 +5,7 @@ export const planChangeData={
  seats:'Teammates',leads:'New leads / month',tokens:'AI tokens / month',storage:'Storage allowance',campaigns:'Published campaigns',unlimited:'Unlimited',
  monthly:'/ month · USD · plus applicable tax',review:'Review your change',due:'Due today',checkoutPrice:'Monthly price before tax',effective:'Effective date',renewal:'Your renewal date stays the same.',
  noRollover:'Usage already consumed this calendar month stays counted. Unused tokens do not carry over or stack when changing plans.',
+ disconnectAI:'I understand that all workspace AI apps will disconnect when the downgrade takes effect. Members must reconnect if the new plan allows it. Existing access may last up to 15 minutes.',
  downgrade:'Your current paid access continues until this date. Existing records, files and teammates stay preserved. Actions that increase usage beyond the new limits will be blocked.',
  upgrade:'The higher plan starts only after payment is verified. The payment method used for this subscription is saved for renewals.',checkout:'Your monthly subscription starts after successful payment. Applicable tax and the total are calculated in Checkout.',
  confirm:'Confirm plan change',schedule:'Schedule downgrade',subscribe:'Continue to payment',back:'Choose another plan',busy:'Working…',

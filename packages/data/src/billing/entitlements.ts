@@ -3,7 +3,7 @@ import {effectiveWorkspacePlan,getWorkspacePlan,workspaceUsagePeriod} from '@sal
 import {workspaceBillingEnabled} from './stripe';
 
 export class PlanCapacityError extends Error {
-  constructor(public readonly resource:'leads'|'teammates',public readonly limit:number,public readonly resetAt:string|null=null){
+  constructor(public readonly resource:'leads'|'teammates'|'aiConnections',public readonly limit:number,public readonly resetAt:string|null=null){
     super('Workspace plan capacity reached');
   }
 }

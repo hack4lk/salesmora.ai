@@ -6,9 +6,14 @@ import { AuthorizationAccessError, type WorkspaceIdentity } from '../authorizati
 export function scopedLeadQuery(trx: Knex.Transaction, context: AuthorizationContext) {
   const scope = resolveAuthorizedCollectionScope(context, 'leads.read');
   if (!scope.allowed || scope.resourceKind !== 'lead' || !['workspace', 'assigned'].includes(scope.scope)) throw new AuthorizationAccessError();
-  const query = trx('leads as l').where('l.workspaceId', scope.workspaceId);
-  if (scope.scope === 'assigned') query.andWhere('l.ownerId', context.userId);
-  return { query, scope: scope.scope as 'workspace' | 'assigned' };
+  const read = scope.scope as 'workspace' | 'assigned';
+  return { query: visibleLeads(trx, { workspaceId: scope.workspaceId, userId: context.userId }, read), scope: read };
+}
+export function visibleLeads(trx: Knex.Transaction, identity: WorkspaceIdentity, scope: 'workspace' | 'assigned') {
+  const query = trx('leads as l').where('l.workspaceId', identity.workspaceId);
+  if (scope === 'assigned') query.andWhere('l.ownerId', identity.userId);
+  else if (scope !== 'workspace') throw new AuthorizationAccessError();
+  return query;
 }
 export async function workspaceTimezone(trx: Knex.Transaction, workspaceId: string) {
   const row = await trx('workspaces').where({ id: workspaceId }).first('timezone');

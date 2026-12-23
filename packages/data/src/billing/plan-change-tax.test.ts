@@ -115,7 +115,9 @@ describe.each(['sandbox', 'production'])('%s tax-aware plan changes', environmen
     subscription.items.data[0].price.id = 'price_premium';
     const db = database();
     const quote = await previewPlanChange(db, 'owner', 'workspace', 'standard');
-    await expect(confirmPlanChange(db, 'owner', 'workspace', quote.id)).resolves.toEqual({ status: 'scheduled' });
+    await expect(confirmPlanChange(db, 'owner', 'workspace', quote.id)).rejects.toThrow('all workspace AI connections');
+    expect(mocks.updateSchedule).not.toHaveBeenCalled();
+    await expect(confirmPlanChange(db, 'owner', 'workspace', quote.id, false, undefined, { acknowledgeAiDisconnect: true })).resolves.toEqual({ status: 'scheduled' });
     expect(mocks.updateSchedule).toHaveBeenCalledWith('sched_fixture', expect.objectContaining({
       default_settings: { automatic_tax: { enabled: true } },
       phases: [

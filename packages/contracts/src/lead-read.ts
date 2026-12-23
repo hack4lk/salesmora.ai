@@ -91,6 +91,10 @@ export const leadCreationProvenanceSchema = leadCreatedActivitySchema.extend({ o
 export const leadEditableFields = ['name', 'email', 'phone', 'service', 'address', 'postalCode', 'details', 'notes', 'source'] as const;
 export const leadEditableFieldSchema = z.enum(leadEditableFields);
 export const leadEditValuesSchema = leadSchema.pick({ name: true, email: true, phone: true, service: true, address: true, postalCode: true, details: true, notes: true, source: true }).extend({ source: leadSchema.shape.source.optional() }).strict();
+export const patchLeadSchema = z.strictObject({
+  workspaceId: z.uuid(), leadId: z.uuid(), submissionId: z.uuid(), expectedVersion: z.number().int().positive(),
+  values: leadEditValuesSchema.partial().refine(values => Object.values(values).some(value => value !== undefined)),
+});
 export const updateLeadSchema = z.object({ workspaceId: z.uuid(), leadId: z.uuid(), submissionId: z.uuid(), expectedVersion: z.number().int().positive(), ownerId: z.string().min(1).max(200).nullable().optional(), values: leadEditValuesSchema }).strict();
 export type UpdateLeadInput = z.infer<typeof updateLeadSchema>;
 export const leadEditedActivitySchema = z.object({ fromVersion: z.number().int().positive(), toVersion: z.number().int().positive(), fields: z.array(z.object({ field: leadEditableFieldSchema, before: z.string(), after: z.string() })).min(1).max(10) });

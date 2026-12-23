@@ -1,4 +1,5 @@
 export const adminWorkspacePlanChangeCopy = {
+  disconnectAI: 'I understand that all workspace AI apps will disconnect when the downgrade takes effect. Members must reconnect if the new plan allows it. Existing access may last up to 15 minutes.',
   title: 'Change subscription plan',
   description: 'Plan changes use the Owner’s existing billing method. Staff cannot start checkout or complete customer authentication.',
   change: 'Change plan',

@@ -103,6 +103,16 @@ test('the workspace catalog appears in navigation and denies unauthorized worksp
       await page.keyboard.press('Escape');
     }
 
+    for (const [provider, name] of [
+      ['google-calendar', 'Google Calendar'],
+      ['quickbooks', 'QuickBooks Online'],
+    ]) {
+      await page.goto(`${href}&integration=${provider}`);
+      await expect(page.getByRole('dialog', { name, exact: true })).toBeVisible();
+    }
+    await page.goto(href);
+    await expect(link).toHaveAttribute('aria-current', 'page');
+
     expect((await owner.get('/integrations?workspace=invalid')).status()).toBe(404);
     expect((await owner.get(`${href}&workspace=${workspace}`)).status()).toBe(404);
 

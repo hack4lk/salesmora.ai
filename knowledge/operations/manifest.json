@@ -211,5 +211,85 @@
     "capabilities": ["integrations.read"],
     "plans": ["free"],
     "productStatus": "implemented"
+  },
+  {
+    "slug": "working-with-estimates",
+    "title": "Working with estimates",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["estimates.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "working-with-invoices",
+    "title": "Working with invoices",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["invoices.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "jobs-and-scheduling",
+    "title": "Jobs and scheduling",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["jobs.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "working-with-work-orders",
+    "title": "Working with work orders",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["workorders.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "managing-leads",
+    "title": "Managing leads",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["leads.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "managing-customers",
+    "title": "Managing customers and linked leads",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["customers.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "workflow-overview",
+    "title": "How workflows work and available types",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["workflows.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "managing-workflows",
+    "title": "Managing and troubleshooting workflows",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["workflows.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "understanding-reports",
+    "title": "Understanding reports and exports",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["reports.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
+  },
+  {
+    "slug": "managing-lead-capture",
+    "title": "Setting up and managing Lead Capture",
+    "roles": ["owner", "admin", "office", "field"],
+    "capabilities": ["leadCapture.read"],
+    "plans": ["free"],
+    "productStatus": "implemented"
   }
 ]

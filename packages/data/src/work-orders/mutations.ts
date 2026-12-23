@@ -2,22 +2,23 @@ import { notifyVisitChange } from "../notifications/visits";
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
-  createWorkOrderSchema, workOrderMutationSchema,
-  type AuthorizationContext, type CreateWorkOrderInput, type PermissionId, type WorkOrderMutation,
+  aiWorkOrderDraftInputs, createWorkOrderSchema, workOrderMutationSchema,
+  type AIReadAuthority, type AuthorizationContext, type CreateWorkOrderInput, type PermissionId, type WorkOrderMutation,
 } from "@salesmora/contracts";
 import {
-  CalendarRevisionError, authorize, WorkOrderLifecycleError, assertEditable, editsChangeIssuedContent, validateArchive, validateCompletion, validateDelete, validateReopen, validateStatusChange,
+  CalendarRevisionError, authorize, resolveAuthorizedCollectionScope, WorkOrderLifecycleError, assertEditable, editsChangeIssuedContent, validateArchive, validateCompletion, validateDelete, validateReopen, validateStatusChange,
 } from "@salesmora/domain";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { AuthorizationAccessError, withCurrentWorkspaceMutation, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { scopedJobQuery } from "../jobs/query";
 import { loadLinkableMaterials } from "../materials/snapshot";
 import { notifyWorkOrderChange } from "./notify";
-import { WorkOrderConflictError, WorkOrderValidationError, resource, scoped, selects, type Row } from "./store";
+import { WorkOrderConflictError, WorkOrderValidationError, formatWorkOrderNumber, resource, scoped, selects, type Row } from "./store";
 
 import { linkCalendarWorkOrder, workOrderCreationVisit } from "../calendar/commands";
 import { assertIndependentCalendarSchedule, synchronizeCalendarRecord, removeEmptyCalendarVisits } from "../calendar/sync";
 
 type Source = "ui" | "assistant-confirmed";
-export type WorkOrderWriteOptions = { source?: Source; signoffRequired?: boolean };
+export type WorkOrderWriteOptions = { source?: Source; signoffRequired?: boolean; draftOnly?: boolean };
 const hashInput = (input: unknown) => createHash("sha256").update(JSON.stringify(input)).digest("hex");
 
 function permit(context: AuthorizationContext, permission: PermissionId, row?: Row) {
@@ -120,6 +121,7 @@ export async function mutateWorkOrderInTransaction(trx: Knex.Transaction, contex
   const input = workOrderMutationSchema.parse(raw), source = options.source ?? "ui";
   if (input.workspaceId !== context.workspaceId) throw new AuthorizationAccessError();
   const row = await record(trx, context, input.workOrderId);
+  if (options.draftOnly && (row.status !== 'draft' || row.archivedAt)) throw new AuthorizationAccessError();
   permit(context, actionPermission(input), row);
   const hash = hashInput(input), previous = await receipt(trx, context, input.submissionId, hash);
   if (previous) { if (previous.workOrderId !== row.id) throw new WorkOrderConflictError(); return previous; }
@@ -259,4 +261,49 @@ export async function mutateWorkOrderInTransaction(trx: Knex.Transaction, contex
   await log(trx, context, row.id, input.submissionId, row.version + 1, hash, input.action, changes, source);
   await notifyWorkOrderChange(trx, context, row, input);
   return { workOrderId: row.id, version: row.version + 1 };
+}
+
+function requireAIWorkOrderDraftScope(context: AuthorizationContext) {
+  const read = resolveAuthorizedCollectionScope(context, 'workorders.read');
+  if (!read.allowed || read.scope !== 'workspace') throw new AuthorizationAccessError();
+}
+
+async function aiWorkOrderResult(trx: Knex.Transaction, workspaceId: string, result: { workOrderId: string; version: number }) {
+  const draft = await trx('workOrders').where({ workspaceId, id: result.workOrderId, status: 'draft' })
+    .whereNull('archivedAt').first<{ workOrderNumber: number }>('workOrderNumber');
+  if (!draft) throw new AuthorizationAccessError();
+  return { id: result.workOrderId, number: formatWorkOrderNumber(draft.workOrderNumber), version: result.version };
+}
+
+export function createAIWorkOrderDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiWorkOrderDraftInputs.create_work_order_draft.parse(raw);
+  if (authority.grants['workorders.read'] !== 'workspace' || authority.grants['workorders.create'] !== 'enabled' ||
+      !authority.grants['jobs.read']) throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    requireAIWorkOrderDraftScope(context);
+    const { query } = scopedJobQuery(trx, context, authority.grants['jobs.read'] === 'assigned');
+    const job = await query.whereRaw('?? = ?::bigint', ['j.jobNumber', input.jobNumber.slice(2)])
+      .whereNotIn('j.status', ['completed', 'canceled']).first<{ id: string }>('j.id');
+    if (!job) throw new AuthorizationAccessError();
+    const result = await createWorkOrder(trx, identity, enabled, {
+      workspaceId: context.workspaceId, jobId: job.id, title: input.title, submissionId: input.submissionId,
+      source: { kind: 'blank' },
+    }, { source: 'assistant-confirmed' });
+    return aiWorkOrderResult(trx, context.workspaceId, result);
+  });
+}
+
+export function updateAIWorkOrderDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiWorkOrderDraftInputs.update_work_order_draft.parse(raw);
+  if (authority.grants['workorders.read'] !== 'workspace' || authority.grants['workorders.update'] !== 'workspace')
+    throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    requireAIWorkOrderDraftScope(context);
+    const result = await mutateWorkOrderInTransaction(trx, context, {
+      ...input, workspaceId: context.workspaceId, action: 'edit',
+    }, { source: 'assistant-confirmed', draftOnly: true });
+    return aiWorkOrderResult(trx, context.workspaceId, result);
+  });
 }

@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
-  workOrderQuerySchema, workOrderIdSchema,
+  aiWorkOrderDraftInputs, workOrderQuerySchema, workOrderIdSchema, workOrderStatusSchema,
+  type AIReadAuthority, type AIWorkOrderLookup,
   type AuthorizationContext, type PermissionId, type WorkOrderCapabilityFlags, type WorkOrderDetailResult, type WorkOrderListResult, type WorkOrderQuery, type WorkOrderRecord, type WorkOrderRowView, type WorkOrderStatus,
 } from "@salesmora/contracts";
 import { authorize, isOverdue, resolveAuthorizedCollectionScope } from "@salesmora/domain";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { AuthorizationAccessError, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 import { admittedChatClock } from '../chat-request';
 
 export class WorkOrderConflictError extends Error {
@@ -23,7 +23,8 @@ export type Row = {
 };
 const iso = (d: Date | null) => d ? d.toISOString() : null;
 export const formatWorkOrderNumber = (n: number) => `WO-${String(n).padStart(4, "0")}`;
-export const resource = (row: Row) => ({ kind: "work_order" as const, id: row.id, workspaceId: row.workspaceId,
+type WorkOrderAccessRow = Pick<Row, 'id' | 'workspaceId' | 'primaryAssigneeId' | 'crewIds' | 'jobId' | 'jobOwnerId' | 'jobTeamUserIds'>;
+export const resource = (row: WorkOrderAccessRow) => ({ kind: "work_order" as const, id: row.id, workspaceId: row.workspaceId,
   primaryAssigneeId: row.primaryAssigneeId,
   assigneeIds: [...(row.primaryAssigneeId ? [row.primaryAssigneeId] : []), ...row.crewIds],
   job: { kind: "job" as const, id: row.jobId, workspaceId: row.workspaceId, ownerId: row.jobOwnerId, teamUserIds: row.jobTeamUserIds } });
@@ -40,10 +41,14 @@ export function scoped(trx: Knex.Transaction, context: AuthorizationContext, ass
   }
   return query;
 }
-export const selects = (trx: Knex.Transaction) => [
-  "w.*", trx.raw(`to_char(w."scheduledDate",'YYYY-MM-DD') AS "scheduledDate"`), "j.jobNumber", "j.primaryOwnerId as jobOwnerId", "j.customerName", "j.location",
+const assignmentColumns = (trx: Knex.Transaction) => [
+  "j.primaryOwnerId as jobOwnerId",
   trx.raw(`(SELECT coalesce(array_agg(t."userId" ORDER BY t."userId"), ARRAY[]::text[]) FROM "jobTeamMembers" t WHERE t."workspaceId"=j."workspaceId" AND t."jobId"=j.id) AS "jobTeamUserIds"`),
   trx.raw(`(SELECT coalesce(array_agg(c."userId" ORDER BY c."userId"), ARRAY[]::text[]) FROM "workOrderCrew" c WHERE c."workspaceId"=w."workspaceId" AND c."workOrderId"=w.id) AS "crewIds"`),
+];
+export const selects = (trx: Knex.Transaction) => [
+  "w.*", trx.raw(`to_char(w."scheduledDate",'YYYY-MM-DD') AS "scheduledDate"`), "j.jobNumber", "j.customerName", "j.location",
+  ...assignmentColumns(trx),
   trx.raw(`(SELECT count(*) FILTER (WHERE k.done)::int FROM "workOrderTasks" k WHERE k."workspaceId"=w."workspaceId" AND k."workOrderId"=w.id) AS "tasksDone"`),
   trx.raw(`(SELECT count(*)::int FROM "workOrderTasks" k WHERE k."workspaceId"=w."workspaceId" AND k."workOrderId"=w.id) AS "tasksTotal"`),
   trx.raw(`(SELECT count(*) FILTER (WHERE k.required AND NOT k.done)::int FROM "workOrderTasks" k WHERE k."workspaceId"=w."workspaceId" AND k."workOrderId"=w.id) AS "requiredOpen"`),
@@ -123,6 +128,101 @@ export async function readWorkOrders(db: Knex, identity: WorkspaceIdentity, enab
       metrics: { issuedToday: Number(metricsRow.issuedToday), inProgress: Number(metricsRow.inProgress), overdue: Number(metricsRow.overdue), awaitingSignoff: Number(metricsRow.awaitingSignoff) },
       options: { members, jobs: [...jobs.values()].sort((a, b) => a.number.localeCompare(b.number)) },
       canCreate: authorize(context, { permission: "workorders.create" }).allowed, canExport: resolveAuthorizedCollectionScope(context, "workorders.export").allowed };
+  });
+}
+
+export async function lookupAIWorkOrder(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  { workOrderNumber }: AIWorkOrderLookup,
+) {
+  const grant = authority.grants['workorders.read'];
+  if (grant !== 'workspace' && grant !== 'assigned_job') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  const assignedOnly = grant === 'assigned_job';
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    const row = await scoped(trx, context, assignedOnly)
+      .where('w.workOrderNumber', Number(workOrderNumber.slice(3)))
+      .whereNull('w.archivedAt')
+      .whereNot('w.status', 'draft')
+      .first<(WorkOrderAccessRow & Pick<Row, 'workOrderNumber' | 'status'>) | undefined>(
+        'w.id', 'w.workspaceId', 'w.workOrderNumber', 'w.status', 'w.primaryAssigneeId', 'w.jobId', ...assignmentColumns(trx),
+      );
+    if (!row || !authorize(context, { permission: 'workorders.read', resource: resource(row) }, { workOrdersAssignedOnly: assignedOnly }).allowed)
+      throw new AuthorizationAccessError();
+    return { id: row.id, number: formatWorkOrderNumber(row.workOrderNumber), status: workOrderStatusSchema.parse(row.status) };
+  });
+}
+
+function aiOperationalWorkOrders(trx: Knex.Transaction, context: AuthorizationContext, authority: AIReadAuthority) {
+  const signed = authority.grants['workorders.operational.detail'];
+  const signedRead = authority.grants['workorders.read'];
+  if (!signed || !signedRead) throw new AuthorizationAccessError();
+  const assignedOnly = signed === 'assigned_job' || signedRead === 'assigned_job';
+  const query = scoped(trx, context, assignedOnly)
+    .whereNull('w.archivedAt').whereNot('w.status', 'draft');
+  const current = resolveAuthorizedCollectionScope(context, 'workorders.read');
+  if ((assignedOnly || current.allowed && current.scope === 'assigned_job') &&
+      !resolveAuthorizedCollectionScope(context, 'jobs.read').allowed) {
+    query.andWhere(direct => direct.where('w.primaryAssigneeId', context.userId).orWhereExists(
+      trx('workOrderCrew as crew').select(trx.raw('1'))
+        .whereRaw('crew."workspaceId" = w."workspaceId" AND crew."workOrderId" = w.id')
+        .where('crew.userId', context.userId),
+    ));
+  }
+  return query;
+}
+
+export function searchAIWorkOrders(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { search, status } = aiWorkOrderDraftInputs.search_work_orders.parse(raw);
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const query = aiOperationalWorkOrders(trx, context, authority);
+    if (status) query.where('w.status', status);
+    const pattern = like(search);
+    const rows = await query.andWhere(q => q.whereILike('w.title', pattern).orWhereRaw(
+      `('WO-' || lpad(w."workOrderNumber"::text, greatest(4, length(w."workOrderNumber"::text)), '0')) ILIKE ?`, [pattern],
+    )).select<Pick<Row, 'id' | 'workOrderNumber' | 'title' | 'status'>[]>('w.id', 'w.workOrderNumber', 'w.title', 'w.status')
+      .orderBy('w.updatedAt', 'desc').orderBy('w.id', 'desc').limit(26);
+    return {
+      rows: rows.slice(0, 25).map(({ id, workOrderNumber, title, status }) => ({ id, number: formatWorkOrderNumber(workOrderNumber), title, status })),
+      hasMore: rows.length > 25,
+    };
+  });
+}
+
+export function readAIOperationalWorkOrder(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { workOrderNumber } = aiWorkOrderDraftInputs.get_work_order.parse(raw);
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const row = await aiOperationalWorkOrders(trx, context, authority)
+      .where('w.workOrderNumber', Number(workOrderNumber.slice(3)))
+      .first<Pick<Row, 'id' | 'workOrderNumber' | 'title' | 'status' | 'instructions' | 'safetyNotes' | 'scheduledDate' | 'arrivalWindow' | 'version'>>(
+        'w.id', 'w.workOrderNumber', 'w.title', 'w.status', 'w.instructions', 'w.safetyNotes',
+        trx.raw(`to_char(w."scheduledDate", 'YYYY-MM-DD') AS "scheduledDate"`), 'w.arrivalWindow', 'w.version',
+      );
+    if (!row) throw new AuthorizationAccessError();
+    const { workOrderNumber: number, ...detail } = row;
+    return { ...detail, number: formatWorkOrderNumber(number) };
+  });
+}
+
+export function readAIWorkOrderDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { workOrderNumber } = aiWorkOrderDraftInputs.get_work_order_draft.parse(raw);
+  if (authority.grants['workorders.read'] !== 'workspace' || authority.grants['workorders.draft.detail'] !== 'workspace')
+    throw new AuthorizationAccessError();
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const row = await scoped(trx, context).where('w.workOrderNumber', Number(workOrderNumber.slice(3)))
+      .where('w.status', 'draft').whereNull('w.archivedAt')
+      .first<WorkOrderAccessRow & Pick<Row, 'workOrderNumber' | 'title' | 'instructions' | 'safetyNotes' | 'version'>>(
+        'w.id', 'w.workspaceId', 'w.workOrderNumber', 'w.status', 'w.title', 'w.instructions', 'w.safetyNotes',
+        'w.version', 'w.primaryAssigneeId', 'w.jobId', ...assignmentColumns(trx),
+      );
+    if (!row || !authorize(context, { permission: 'workorders.read', resource: resource(row) }).allowed)
+      throw new AuthorizationAccessError();
+    return {
+      id: row.id, number: formatWorkOrderNumber(row.workOrderNumber), version: row.version,
+      title: row.title, instructions: row.instructions, safetyNotes: row.safetyNotes,
+    };
   });
 }
 

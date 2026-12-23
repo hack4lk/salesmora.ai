@@ -7,8 +7,9 @@ import { createDatabase } from '../database';
 import { migrateFreshBaseline } from '../baseline-runner';
 import { initializeWorkspacePolicy, AuthorizationAccessError } from '../authorization/store';
 import { RUNTIME_LOGIN_ROLES, ADMIN_APP_ROLE } from '../runtime-roles';
-import { capturePublicationReviewSchema, type PermissionId } from '@salesmora/contracts';
-import { createCaptureDraft, readCaptureSource, beginCaptureRevision, saveCaptureDraft } from './store';
+import { capturePublicationReviewSchema, type AIReadAuthority, type PermissionId } from '@salesmora/contracts';
+import { createCaptureDraft, readCaptureSource, beginCaptureRevision, saveCaptureDraft, changeAIWebsiteRevision, readAIPublishedWebsite, openAIWebsiteReview, CaptureDraftConflictError } from './store';
+import { readPublicCapture } from './public';
 import { publishCaptureDraft, readCapturePublicationReview, cancelCapturePublication, processCapturePublications, CapturePublicationError } from './publication';
 import { assertCaptureDowngrade, CaptureCapacityError, captureCurrentBlocks } from './capacity';
 import { applyPlanOverride, clearPlanOverride, recordExpiredPlanOverrides } from '../billing/plan-override';
@@ -99,6 +100,51 @@ try {
    await assert.rejects(beginCaptureRevision(web,a,enabled,{workspaceId:a.workspaceId,sourceId:active.id,expectedVersion:scheduled.sourceVersion,requestId:randomUUID()}));
    await due(scheduled.transitionId!); const applied=await Promise.all([processCapturePublications(worker,enabled,delivery),processCapturePublications(worker,enabled,delivery)]); assert.equal(applied.reduce((sum,value)=>sum+value,0),1);
    assert.equal((await db('captureSources').where({id:active.id}).first()).approvedVersion,3); assert.equal((await db('capturePublicationTransitions').where({id:scheduled.transitionId}).first()).state,'applied');
+ });
+ await check('connector revisions are versioned, retryable and leave the public form and admissions unchanged', async () => {
+   const identity = await workspace(), created = await create(identity, 'Connector revision');
+   await publish(identity, created.sourceId);
+   const sourceId = created.sourceId, where = { workspaceId: identity.workspaceId, sourceId };
+   const source = await db('captureSources').where({ id: sourceId }).first();
+   const publication = await db('capturePublications').where(where).first();
+   const before = await readPublicCapture(web, publication.publicKey);
+   assert.equal(before.state, 'ready');
+   const authority: AIReadAuthority = { sub: identity.userId, workspace: identity.workspaceId, grants: {
+     'leads.read': 'workspace', 'leadCapture.read': 'workspace', 'leadCapture.update': 'workspace',
+     'leadCapture.revision.draft': 'enabled', 'leadCapture.published.detail': 'enabled', 'leadCapture.publish.handoff': 'enabled',
+   } };
+   const start = { sourceId, expectedVersion: source.version, submissionId: randomUUID() };
+   const [saved, repeated] = await Promise.all([
+     changeAIWebsiteRevision(web, authority, enabled, start, 'start'),
+     changeAIWebsiteRevision(web, authority, enabled, start, 'start'),
+   ]);
+   assert.deepEqual(saved, repeated);
+   const edit = { sourceId, expectedVersion: saved.version, expectedDraftVersion: saved.draftVersion,
+     submissionId: randomUUID(), content: { thankYou: 'Unpublished copy' } };
+   const edited = await changeAIWebsiteRevision(web, authority, enabled, edit, 'edit');
+   assert.deepEqual(await changeAIWebsiteRevision(web, authority, enabled, edit, 'edit'), edited);
+   await assert.rejects(changeAIWebsiteRevision(web, authority, enabled, { ...edit, content: { thankYou: 'Changed retry' } }, 'edit'), CaptureDraftConflictError);
+   await assert.rejects(changeAIWebsiteRevision(web, authority, enabled, { ...edit, expectedVersion: edited.version, submissionId: randomUUID() }, 'edit'), CaptureDraftConflictError);
+   await assert.rejects(changeAIWebsiteRevision(web, authority, enabled.filter(id => id !== 'leadCapture.update'), edit, 'edit'), AuthorizationAccessError);
+   const detail = await readAIPublishedWebsite(web, authority, enabled, { sourceId });
+   assert.equal(detail.content.thankYou, configuration(identity).content.thankYou);
+   assert.equal(detail.draft?.content.thankYou, 'Unpublished copy');
+   assert.equal((await openAIWebsiteReview(web, authority, enabled, { sourceId, action: 'publish' })).id, sourceId);
+   const after = await readPublicCapture(web, publication.publicKey);
+   assert.equal(after.state, 'ready');
+   if (before.state === 'ready' && after.state === 'ready') {
+     assert.deepEqual(after.definition, before.definition);
+     assert.deepEqual(after.binding, before.binding);
+   }
+   assert.equal((await db('captureSources').where({ id: sourceId }).first()).name, source.name);
+   assert.equal((await db('captureSourceVersions').where(where)).length, 1);
+   for (const table of ['capturePublicationTransitions', 'captureReceipts', 'intakeItems'])
+     assert.equal(await db(table).where(where).first('id'), undefined);
+   await publish(identity, sourceId, true);
+   const pending = await db('captureSources').where({ id: sourceId }).first();
+   await assert.rejects(changeAIWebsiteRevision(web, authority, enabled,
+     { sourceId, expectedVersion: pending.version, submissionId: randomUUID() }, 'start'), CaptureDraftConflictError);
+   assert.deepEqual((await db('capturePublications').where(where).first()).configurationVersion, publication.configurationVersion);
  });
  await check('first scheduled launch reserves its slot, and revoked readiness never auto-relaunches', async () => {
    const identity=await workspace(), source=await create(identity), extra=await create(identity,'Other'); const scheduled=await publish(identity,source.sourceId,true);

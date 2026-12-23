@@ -3,6 +3,7 @@ import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { expect, fireEvent, fn, userEvent, waitFor, within } from 'storybook/test';
 import { chatStreamEventSchema, type ChatStreamEvent } from '@salesmora/contracts';
 import { ConnectedAssistant } from './connected-assistant';
+import { HelpAssistant } from '../../help/help-assistant/help-assistant';
 import { WorkspaceAssistantProvider, useWorkspaceAssistant } from '../workspace-assistant/workspace-assistant';
 import { ApiViewerProvider } from '../../api/api-query-provider';
 import { connectedAssistantData as copy } from './connected-assistant.data';
@@ -94,6 +95,13 @@ export const RestoreAndReauthorize: Story = { play: async ({ canvasElement }) =>
   await expect(body.getByText(assistantNoteFixture.body)).toBeVisible();
   await expect(commands).not.toHaveBeenCalled();
 } };
+export const EmbeddedHelpNewConversation: Story = {
+  args: { surfaceKey: 'help', renderPanel: props => <HelpAssistant {...props} /> },
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    await expect(await body.findByRole('button', { name: 'New conversation' })).toBeVisible();
+  },
+};
 export const HistoryDeniedOnFocus: Story = { play: async ({ canvasElement }) => {
   const body = await open(canvasElement);
   historyStatus = 403;

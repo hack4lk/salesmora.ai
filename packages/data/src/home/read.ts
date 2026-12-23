@@ -1,14 +1,15 @@
 import type { Knex } from 'knex';
 import { z } from 'zod';
-import { activityReportEventSchema, leadStages, type AuthorizationContext } from '@salesmora/contracts';
+import { activityReportEventSchema, leadStages, type AIReadAuthority, type AuthorizationContext, type PermissionId } from '@salesmora/contracts';
 import { authorize, resolveAuthorizedCollectionScope } from '@salesmora/domain';
-import { AuthorizationAccessError } from '../authorization/store';
+import { AuthorizationAccessError, withCurrentWorkspaceRead } from '../authorization/store';
 import { scopedLeadQuery } from '../leads/query';
 import { scopedJobQuery } from '../jobs/query';
 import { leadActivityActionSQL, jobActivityActionSQL } from '../activity-summary';
 
 const count = z.coerce.number().int().nonnegative().refine(Number.isSafeInteger);
 const activeStatuses = ['needs-scheduling', 'scheduled', 'in-progress', 'waiting'] as const;
+const jobAttentionPredicate = `j."completionDeadline" < ?::date OR j.status IN ('waiting','needs-scheduling')`;
 const leadRow = z.object({
   id: z.uuid(), number: z.string(), name: z.string(), service: z.string(), createdAt: z.date(),
 });
@@ -43,13 +44,44 @@ export async function readHomeLeadsInTransaction(trx: Knex.Transaction, context:
     .orderBy('l.createdAt').orderBy('l.id').limit(5));
   return { pipeline, newLeads, unassignedTotal, attention, scope: context.membership.role === 'field' ? 'assigned' as const : scope };
 }
+function activeHomeJobs(trx: Knex.Transaction, context: AuthorizationContext, forceAssigned = false) {
+  const { query, scope } = scopedJobQuery(trx, context, forceAssigned || context.membership.role === 'field');
+  return { query: query.whereIn('j.status', activeStatuses), scope };
+}
+
+export async function readAIHomeJobAttentionCount(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  const home = authority.grants['home.access'], jobs = authority.grants['jobs.read'];
+  if (!home || !jobs) throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    const { query, scope } = activeHomeJobs(trx, context, home === 'assigned' || jobs === 'assigned');
+    const { today } = await homeClock(trx, context);
+    const row = await query.whereRaw(`(${jobAttentionPredicate})`, [today]).count('* as attention').first();
+    return { attention: count.parse(row?.attention), date: today, scope };
+  });
+}
+
+export async function readAIHomeJobSummary(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  const accepted = authority.grants['home.jobs.summary'];
+  if (!accepted) throw new AuthorizationAccessError();
+  const home = authority.grants['home.access'], jobs = authority.grants['jobs.read'];
+  if (!home || !jobs) throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    const { query, scope } = activeHomeJobs(trx, context, accepted === 'assigned' || home === 'assigned' || jobs === 'assigned');
+    const { today } = await homeClock(trx, context);
+    return { ...await homeJobTotals(trx, query, today), date: today, scope };
+  });
+}
+
+async function homeJobTotals(trx: Knex.Transaction, query: Knex.QueryBuilder, today: string) {
+  return z.object({ active: count, attention: count }).parse(await query.clone().select(trx.raw(
+    `count(*) AS active, count(*) FILTER (WHERE ${jobAttentionPredicate}) AS attention`, [today])).first());
+}
+
 export async function readHomeJobsInTransaction(trx: Knex.Transaction, context: AuthorizationContext, today: string) {
-  const { query, scope } = scopedJobQuery(trx, context, context.membership.role === 'field');
-  query.whereIn('j.status', activeStatuses);
-  const needsAttention = (q: Knex.QueryBuilder) => q.where(builder => builder
-    .where('j.completionDeadline', '<', today).orWhereIn('j.status', ['waiting', 'needs-scheduling']));
-  const totals = z.object({ active: count, attention: count }).parse(await query.clone().select(trx.raw(
-    `count(*) AS active, count(*) FILTER (WHERE j."completionDeadline" < ?::date OR j.status IN ('waiting','needs-scheduling')) AS attention`, [today])).first());
+  const { query, scope } = activeHomeJobs(trx, context);
+  const totals = await homeJobTotals(trx, query, today);
   const select = (q: Knex.QueryBuilder) => q.leftJoin('workspaceMemberships as m', join => join.on('m.workspaceId', 'j.workspaceId').andOn('m.userId', 'j.primaryOwnerId'))
     .leftJoin('users as u', 'u.id', 'm.userId').select('j.id', 'j.title', 'j.customerName', 'j.status', 'j.updatedAt', trx.raw(
       `'J-' || lpad(j."jobNumber"::text, greatest(4,length(j."jobNumber"::text)), '0') AS number,
@@ -59,7 +91,7 @@ export async function readHomeJobsInTransaction(trx: Knex.Transaction, context: 
   const jobs = z.array(jobRow).parse(await select(query.clone()).orderByRaw(
     `CASE WHEN j."completionDeadline" < ?::date THEN 0 WHEN j."scheduledDate" = ?::date THEN 1 ELSE 2 END,
      j."completionDeadline" ASC NULLS LAST, j."jobNumber" ASC, j.id ASC`, [today, today]).limit(5));
-  const attention = z.array(jobRow).parse(await select(needsAttention(query.clone())).orderByRaw(
+  const attention = z.array(jobRow).parse(await select(query.clone().whereRaw(`(${jobAttentionPredicate})`, [today])).orderByRaw(
     `CASE WHEN j."completionDeadline" < ?::date THEN 0 ELSE 1 END,
      CASE WHEN j."completionDeadline" < ?::date THEN j."completionDeadline" END ASC,
      j."updatedAt" ASC, j."jobNumber" ASC, j.id ASC`, [today, today]).limit(5));
@@ -89,14 +121,27 @@ export async function readHomeWorkloadInTransaction(trx: Knex.Transaction, conte
       .orderBy('activeJobs', 'desc').orderBy('openLeads', 'desc').orderBy('u.name').orderBy('u.id').limit(5));
   return { total, items };
 }
+export async function readAIHomeActivity(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  const activity = authority.grants['home.activity.detail'];
+  if (!activity || !authority.grants['leads.read']) throw new AuthorizationAccessError();
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    if (!authorize(context, { permission: 'home.access' }).allowed) throw new AuthorizationAccessError();
+    const rows = await readHomeActivityInTransaction(trx, context, authority.grants);
+    return rows.map(({ domain, recordId, recordLabel, action, occurredAt }) => ({
+      domain, recordId, recordNumber: recordLabel.split(' / ', 1)[0], action, occurredAt,
+    }));
+  });
+}
+
 /** Latest native events across currently readable parents, without Reports permissions or note payloads. */
-export async function readHomeActivityInTransaction(trx: Knex.Transaction, context: AuthorizationContext) {
+export async function readHomeActivityInTransaction(trx: Knex.Transaction, context: AuthorizationContext, signed?: AIReadAuthority['grants']) {
   const sources: { sql: string; bindings: readonly Knex.RawBinding[] }[] = [];
   const leadScope = resolveAuthorizedCollectionScope(context, 'leads.read');
-  if (leadScope.allowed) {
+  if (leadScope.allowed && (!signed || signed['leads.read'] && signed['home.activity.leads'])) {
     const parents = scopedLeadQuery(trx, context).query;
-    if (context.membership.role === 'field') parents.where('l.ownerId', context.userId);
-    if (!authorize(context, { permission: 'leads.archive', resource: { kind: 'lead', id: context.workspaceId, workspaceId: context.workspaceId, ownerId: null } }).allowed) parents.whereNull('l.archivedAt');
+    if (context.membership.role === 'field' || signed?.['home.activity.detail'] === 'assigned' || signed?.['leads.read'] === 'assigned' || signed?.['home.activity.leads'] === 'assigned')
+      parents.where('l.ownerId', context.userId);
+    if ((signed && (signed['leads.archive'] !== 'workspace' || signed['home.activity.leadArchive'] !== 'workspace')) || !authorize(context, { permission: 'leads.archive', resource: { kind: 'lead', id: context.workspaceId, workspaceId: context.workspaceId, ownerId: null } }).allowed) parents.whereNull('l.archivedAt');
     sources.push(parents.join('leadActivity as h', join => join.on('h.workspaceId', 'l.workspaceId').andOn('h.leadId', 'l.id'))
       .whereNot('h.type', 'note').where('h.createdAt', '<=', trx.raw('CURRENT_TIMESTAMP'))
       .select(trx.raw(`'lead'::text AS domain, h.id AS "eventId", h."createdAt" AS "occurredAt", h."actorId", h."actorType" AS source,
@@ -104,8 +149,10 @@ export async function readHomeActivityInTransaction(trx: Knex.Transaction, conte
         ${leadActivityActionSQL} AS action`)).orderBy('h.createdAt', 'desc').orderBy('h.id').limit(5).toSQL());
   }
   const jobScope = resolveAuthorizedCollectionScope(context, 'jobs.read');
-  if (jobScope.allowed) {
-    sources.push(scopedJobQuery(trx, context, context.membership.role === 'field').query
+  if (jobScope.allowed && (!signed || signed['jobs.read'] && signed['home.activity.jobs'])) {
+    const assigned = context.membership.role === 'field' || signed?.['home.activity.detail'] === 'assigned' ||
+      signed?.['home.access'] === 'assigned' || signed?.['jobs.read'] === 'assigned' || signed?.['home.activity.jobs'] === 'assigned';
+    sources.push(scopedJobQuery(trx, context, assigned).query
       .join('jobActivity as h', join => join.on('h.workspaceId', 'j.workspaceId').andOn('h.jobId', 'j.id'))
       .whereNot('h.type', 'note').where('h.createdAt', '<=', trx.raw('CURRENT_TIMESTAMP'))
       .select(trx.raw(`'job'::text AS domain, h.id AS "eventId", h."createdAt" AS "occurredAt", h."actorId", h.source,

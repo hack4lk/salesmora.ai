@@ -1,9 +1,12 @@
 import {serviceDisplaySql} from '../services/store';
 import type { Knex } from "knex";
 import {
+  aiEstimateDraftInputs,
   estimateListQuerySchema,
   estimateStatusSchema,
   estimateParentTypeSchema,
+  type AIEstimateLookup,
+  type AIReadAuthority,
   type AuthorizationContext,
   type EstimateListQuery,
   type EstimateListResult,
@@ -28,6 +31,7 @@ import {
 } from "@salesmora/domain";
 import {
   AuthorizationAccessError,
+  withCurrentWorkspaceRead,
   withWorkspaceAuthorization,
   type WorkspaceIdentity,
 } from "../authorization/store";
@@ -120,6 +124,70 @@ function visibleQuery(
     hasLatestRevision(query, trx);
   }
   return query;
+}
+
+export async function lookupAIEstimate(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  { estimateNumber }: AIEstimateLookup,
+) {
+  const granted = authority.grants['estimates.read'];
+  if (granted !== 'workspace' && granted !== 'assigned_job') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    const current = resolveAuthorizedCollectionScope(context, 'estimates.read');
+    if (!current.allowed || (current.scope !== 'workspace' && current.scope !== 'assigned_job'))
+      throw new AuthorizationAccessError();
+    const scope = granted === 'assigned_job' ? granted : current.scope;
+    const row = await visibleQuery(trx, context, scope, false)
+      .where('e.estimateNumber', Number(estimateNumber.slice(4)))
+      .first('e.id', 'e.estimateNumber', 'e.revision', 'e.totalCents',
+        trx.raw(`${estimateEffectiveStatus} as status`),
+        trx.raw(`to_char(e."validUntil", 'YYYY-MM-DD') as "validUntil"`));
+    if (!row) throw new AuthorizationAccessError();
+    return {
+      id: row.id as string,
+      number: `EST-${String(row.estimateNumber).padStart(4, '0')}`,
+      revision: safeInteger(row.revision, 'revision'),
+      status: estimateStatusSchema.parse(row.status),
+      totalCents: row.totalCents === null ? null : safeInteger(row.totalCents, 'total'),
+      currency: 'USD' as const,
+      validUntil: row.validUntil as string | null,
+    };
+  });
+}
+
+export function searchAIEstimates(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiEstimateDraftInputs.search_estimates.parse(raw);
+  const signed = authority.grants['estimates.search'];
+  const signedRead = authority.grants['estimates.read'];
+  if (!signed || !signedRead) throw new AuthorizationAccessError();
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const current = resolveAuthorizedCollectionScope(context, 'estimates.read');
+    if (!current.allowed || (current.scope !== 'workspace' && current.scope !== 'assigned_job'))
+      throw new AuthorizationAccessError();
+    const scope = signed === 'assigned_job' || signedRead === 'assigned_job' ? 'assigned_job' : current.scope;
+    if (scope === 'assigned_job' && !resolveAuthorizedCollectionScope(context, 'jobs.read').allowed)
+      throw new AuthorizationAccessError();
+    const query = filteredEstimateQuery(trx, context, scope, estimateListQuerySchema.parse({
+      workspaceId: context.workspaceId, status: input.status ?? 'all',
+    }));
+    const term = input.search.toLocaleLowerCase('en-US');
+    query.andWhere(search => search.whereRaw('position(? in lower(e.name)) > 0', [term])
+      .orWhereRaw(`position(? in lower('EST-' || lpad(e."estimateNumber"::text, greatest(4, length(e."estimateNumber"::text)), '0'))) > 0`, [term]));
+    const rows = await query.select('e.id', 'e.estimateNumber', 'e.revision', 'e.name', 'e.totalCents',
+      trx.raw(`${estimateEffectiveStatus} as status`))
+      .orderBy('e.updatedAt', 'desc').orderBy('e.id', 'desc').limit(26);
+    return {
+      rows: rows.slice(0, 25).map(row => ({
+        id: row.id as string, number: `EST-${String(row.estimateNumber).padStart(4, '0')}`,
+        revision: safeInteger(row.revision, 'revision'), name: row.name as string, status: estimateStatusSchema.parse(row.status),
+        totalCents: row.totalCents === null ? null : safeInteger(row.totalCents, 'total'),
+      })),
+      hasMore: rows.length > 25,
+    };
+  });
 }
 
 export function filteredEstimateQuery(

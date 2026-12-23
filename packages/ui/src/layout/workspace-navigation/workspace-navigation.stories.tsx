@@ -26,6 +26,7 @@ export const CustomDestinations: Story = {
     materialsHref: '/materials?workspace=fixture',
     reportsHref: '/reports?workspace=fixture',
     workflowsHref: '/workflows?workspace=fixture',
+    aiConnectionsHref: '/ai-connections?workspace=fixture',
     integrationsHref: '/integrations?workspace=fixture',
     leadCaptureHref: '/lead-capture?workspace=fixture',
     settingsHref: '/settings?workspace=fixture',
@@ -59,9 +60,9 @@ export const Admin: Story = {args:{user:{name:copy.stories.name,email:copy.stori
   const c=await openNavigationIfMobile(canvasElement);
   await expect(c.getByRole('link',{name:copy.items.find(item=>item.id==='settings')!.label})).toHaveAttribute('aria-current','page');
 }};
-export const Field: Story = {args:{authorizedPages:['home','leads','customers','jobs','calendar','estimates'],user:{name:copy.stories.memberName,email:copy.stories.memberEmail,role:'field'},currentPage:'jobs'},play:async({canvasElement})=>{
+export const Field: Story = {args:{authorizedPages:['home','leads','customers','jobs','calendar','estimates','ai-connections'],user:{name:copy.stories.memberName,email:copy.stories.memberEmail,role:'field'},currentPage:'jobs'},play:async({canvasElement})=>{
   const c=await openNavigationIfMobile(canvasElement);
-  for (const id of ['calendar','estimates'] as const) {
+  for (const id of ['calendar','estimates','ai-connections'] as const) {
     const item=copy.items.find(item=>item.id===id)!;
     await expect(c.getByRole('link',{name:item.label})).toHaveAttribute('href',item.href);
   }

@@ -12,6 +12,7 @@ import { removeOtherWorkspaceQueries } from "../../api/api-query";
 import {
   AssistantPanel,
   FormFeedback,
+  HelpOutlineOutlined,
   WorkspaceNavigation,
   type WorkspaceNavigationAuthorizedPage,
   type WorkspaceNavigationProps,
@@ -111,6 +112,23 @@ export function WorkspaceShell({
       }
     });
   }
+  const headerActions = (
+    <div className="flex items-center gap-3">
+      <ConnectedNotificationMenu
+        key={workspaceId}
+        workspaceId={workspaceId}
+        workspaceName={workspaceName}
+      />
+      <a
+        href={`/help?workspace=${encodeURIComponent(workspaceId)}`}
+        aria-label={copy.help}
+        title={copy.help}
+        className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-paper px-3 py-2 text-primary hover:bg-canvas focus-visible:focus-ring"
+      >
+        <HelpOutlineOutlined aria-hidden="true" />
+      </a>
+    </div>
+  );
   return (
     <WorkspaceAssistantProvider
       key={workspaceId}
@@ -161,6 +179,7 @@ export function WorkspaceShell({
             calendarHref={`/calendar?workspace=${encodeURIComponent(workspaceId)}`}
             estimatesHref={`/estimates?workspace=${encodeURIComponent(workspaceId)}`}
             invoicesHref={`/invoices?workspace=${encodeURIComponent(workspaceId)}`}
+            aiConnectionsHref={`/ai-connections?workspace=${encodeURIComponent(workspaceId)}`}
             integrationsHref={`/integrations?workspace=${encodeURIComponent(workspaceId)}`}
             workflowsHref={`/workflows?workspace=${encodeURIComponent(workspaceId)}`}
             reportsHref={`/reports?workspace=${encodeURIComponent(workspaceId)}`}
@@ -206,6 +225,7 @@ export function WorkspaceShell({
               "estimates",
               "invoices",
               "reports",
+              "ai-connections",
               "integrations",
               "settings",
             ]}
@@ -233,22 +253,12 @@ export function WorkspaceShell({
               className={`mx-auto w-full ${contentWidth === "standard" ? "max-w-4xl" : ""}`}
             >
               {beforeAssistant ? (
-                beforeAssistant(
-                  <ConnectedNotificationMenu
-                    key={workspaceId}
-                    workspaceId={workspaceId}
-                    workspaceName={workspaceName}
-                  />,
-                )
+                beforeAssistant(headerActions)
               ) : (
                 <div
                   className={`mb-6 flex justify-end ${printChromeHidden ? "print:hidden" : ""}`}
                 >
-                  <ConnectedNotificationMenu
-                    key={workspaceId}
-                    workspaceId={workspaceId}
-                    workspaceName={workspaceName}
-                  />
+                  {headerActions}
                 </div>
               )}
               {assistantAvailable &&

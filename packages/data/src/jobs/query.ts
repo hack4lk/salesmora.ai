@@ -5,6 +5,10 @@ import { AuthorizationAccessError } from '../authorization/store';
 
 export type JobScope = 'workspace' | 'assigned';
 
+export function formatJobNumber(number: number) {
+  return `J-${String(number).padStart(4, '0')}`;
+}
+
 export function scopedJobQuery(
   trx: Knex.Transaction,
   context: AuthorizationContext,
