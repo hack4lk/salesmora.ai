@@ -169,6 +169,9 @@ export async function runConversation(
           capabilities.workflowRecipes,
           capabilities.workflowEditing,
         );
+        if (input.surface === 'help' && (calls.length !== 1 || calls[0].name !== 'search_help')) {
+          throw Error('Help chat requires one help search');
+        }
         if (
           calls.length > 2 ||
           new Set(calls.map((call) => call.name)).size !== calls.length
@@ -272,6 +275,18 @@ export async function runConversation(
       safeNode(async () => {
         assertActive();
         const capabilities = await deps.capabilities();
+        if (input.surface === 'help' && evidence.length === 1) {
+          const result = evidence[0];
+          if (result && typeof result === 'object' && 'matches' in result && Array.isArray(result.matches) && result.matches.length === 0) {
+            const text = 'I could not find enough information in the available help to answer that question.';
+            if (deps.deliverText) await deps.deliverText(text);
+            else {
+              await deps.authorize();
+              await deps.emit({ type: 'text', text });
+            }
+            return { phase: 'answered' };
+          }
+        }
         if (workflowDraft && executedTools.length === 1 && executedTools[0] === "workflows_prepare") {
           const text = workflowDraft.editing ? "Review the changes below, then save when you're ready." : "Review the workflow below, then publish when you're ready.";
           if (deps.deliverText) await deps.deliverText(text);

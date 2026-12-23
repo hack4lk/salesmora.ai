@@ -29,7 +29,7 @@ export { HelpTooltip, type HelpTooltipProps } from './feedback/help-tooltip/help
 export { DragIndicatorOutlined } from './icons';
 
 export { HomeOutlined } from './icons';
-export { NotificationsNoneOutlined } from './icons';
+export { NotificationsNoneOutlined, HelpOutlineOutlined } from './icons';
 export { PersonAddAlt1Outlined, CalendarTodayOutlined } from './icons';
 export { CloseOutlined, MenuOutlined } from './icons';
 export { ArrowUpwardOutlined, ArrowDownwardOutlined, DeleteOutlineOutlined } from './icons';

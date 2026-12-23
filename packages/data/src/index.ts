@@ -1,14 +1,17 @@
 export { createDatabase } from './database';
-export { homeClock, readHomeLeadsInTransaction, readHomeJobsInTransaction, canReadHomeWorkload, readHomeWorkloadInTransaction, readHomeActivityInTransaction } from './home/read';
+export { activeServiceNameQuery, readAIActiveServices } from './services/store';
+export { readAISlackIntegrationStatus, slackSetupStatus } from './integrations/slack-status';
+export { googleCalendarConnectionsTable, googleCalendarSavedStatus, readAIIntegrationSetupStatus, readAISavedProviderStatus } from './integrations/setup-status';
+export { homeClock, readHomeLeadsInTransaction, readHomeJobsInTransaction, readAIHomeJobAttentionCount, readAIHomeJobSummary, readAIHomeActivity, canReadHomeWorkload, readHomeWorkloadInTransaction, readHomeActivityInTransaction } from './home/read';
 export { readHomeScheduleInTransaction } from './calendar/read';
-export { listHomeIntakeInTransaction } from './lead-capture/intake-store';
+export { listHomeIntakeInTransaction, readAIHomeIntakeCounts, readAIIntake, prepareAIIntakeDismissal, dismissAIIntake } from './lead-capture/intake-store';
 export { createAuthPool } from './auth-pool';
 export { createDatabaseMeasurement, withDatabasePhase, withDatabaseOperation } from './database-metrics';
 export { notifyChatCancellation, subscribeChatCancellation } from './chat-cancellation';
 export { assertRuntimeDatabaseRole, databaseRoleProblems, readDatabaseRoleFacts } from './runtime-roles';
 export type { DatabaseRoleFacts } from './runtime-roles';
 export { readLeads, readLead } from './leads/read';
-export { readLeadReportInTransaction } from './reports/leads';
+export { readLeadReportInTransaction, readAILeadIntakeTotal, readAIFilteredLeadIntake, checkAILeadReportExport } from './reports/leads';
 export { readJobWorkloadReportInTransaction } from './reports/jobs';
 export { readJobLifecycleReportInTransaction } from './reports/job-lifecycle';
 export { readJobCompletionReportInTransaction } from './reports/job-completion';
@@ -107,13 +110,14 @@ export { previewRenewalRecovery, confirmRenewalRecovery, renewalRecoveryStatus, 
 export { previewAdminRenewalRecovery, retryAdminRenewalRecovery, extendAdminRecoveryGrace, cancelAdminRenewalRecovery } from './billing/payment-recovery';
 export { initialRecoveryGraceUntil, maximumRecoveryGraceUntil, nextRecoveryGraceUntil } from './billing/recovery-grace';
 
+export { admitAIConnection, type AIApplication } from './ai-connections/capacity';
 export { PlanCapacityError, workspaceEntitlements, assertLeadCapacity, assertSeatCapacity, workspaceSeatUsage } from './billing/entitlements';
 export { applyPlanOverride, clearPlanOverride, recordExpiredPlanOverrides, PlanOverrideError, type PlanOverrideActor, type PlanOverrideResult } from './billing/plan-override';
 
 export {readWorkspaceInvoices} from './billing/invoices';
-export { createInvoiceDraft, readInvoiceDraft, readInvoiceDraftEditorContext, resolveInvoiceDraftCreation, updateInvoiceDraft, InvoiceDraftCancelledError, InvoiceDraftConflictError, InvoiceDraftContextError, InvoiceDraftValidationError } from './invoices/drafts';
-export { readInvoiceConversionReview, searchInvoiceConversionEstimates, convertEstimateToInvoiceDraft, resolveInvoiceConversion, InvoiceConversionConflictError } from './invoices/conversion';
-export { readInvoiceDraftList, readInvoiceList } from './invoices/list';
+export { createInvoiceDraft, readInvoiceDraft, readInvoiceDraftEditorContext, resolveInvoiceDraftCreation, updateInvoiceDraft, createAIInvoiceDraft, readAIInvoiceDraft, updateAIInvoiceDraft, InvoiceDraftCancelledError, InvoiceDraftConflictError, InvoiceDraftContextError, InvoiceDraftValidationError } from './invoices/drafts';
+export { readInvoiceConversionReview, searchInvoiceConversionEstimates, convertEstimateToInvoiceDraft, resolveInvoiceConversion, InvoiceConversionConflictError, openAIInvoiceConversion } from './invoices/conversion';
+export { readInvoiceDraftList, readInvoiceList, searchAIInvoiceDrafts, searchAIIssuedInvoices } from './invoices/list';
 export { readInvoiceForAssistant, invoiceChatReadEvidenceAllowed } from './invoices/assistant-read';
 export {
   createInvoicePublicLink, revokeInvoicePublicLinkInTransaction, revokeInvoicePublicLink,
@@ -124,7 +128,7 @@ export {
   invoiceDeliveryFailureMessages, type InvoiceEmailDelivery,
 } from './invoices/delivery';
 export {
-  readInvoicePayment, mutateInvoicePayment,
+  lookupAIInvoice, readAIIssuedInvoice, readInvoicePayment, mutateInvoicePayment,
   InvoicePaymentConflictError, InvoicePaymentValidationError,
 } from './invoices/payments';
 export { readInvoiceVoid, voidInvoice } from './invoices/void';
@@ -138,7 +142,7 @@ export { proposeInvoiceChatDraft, visibleInvoiceChatDraft, readInvoiceChatDraft,
 export { moveLeadStage, moveLeadStageInTransaction, LeadStageConflictError } from './leads/stage';
 
 export { addLeadNote, addLeadNoteInTransaction, LeadNoteConflictError } from './leads/notes';
-export { updateLead, updateLeadInTransaction, LeadEditConflictError, LeadSourceLockedError } from './leads/update';
+export { updateLead, patchLeadInTransaction, updateLeadInTransaction, LeadEditConflictError, LeadSourceLockedError } from './leads/update';
 
 export * from './leads/assign';
 export * from './notifications/store';
@@ -179,12 +183,13 @@ export { generateThumbnail, convertHeicToJpeg, isHeic, isProcessableImage, type 
 export * from './calendar/commands';
 export { CalendarSharedReviewRequiredError } from './calendar/sync';
 export * from './calendar/read';
+export * from './field-operations/assistant';
 export * from './gantt/read';
 
 export { processVisitEmails } from './notifications/visits';
 export { processEstimateNotificationEmails, scheduleEstimateReminders } from './notifications/estimates';
 export * from './job-notification-settings/store';
-export { readEstimates, readEstimatesForChat, readEstimateAgingForChat, estimateCreationAvailability, readRelatedEstimates, readEstimateCustomerParents, readEstimateCustomerSources, readEstimateIntake } from './estimates/read';
+export { lookupAIEstimate, searchAIEstimates, readEstimates, readEstimatesForChat, readEstimateAgingForChat, estimateCreationAvailability, readRelatedEstimates, readEstimateCustomerParents, readEstimateCustomerSources, readEstimateIntake } from './estimates/read';
 export { readInvoiceIntake, readInvoiceCreationSeed } from './invoices/intake';
 export { estimateChatStamp, estimateChatEvidenceAllowed } from './estimates/chat-evidence';
 export * from './estimates/export';
@@ -201,6 +206,8 @@ export * from './estimates/business-profile';
 export * from './estimates/sharing';
 export * from './estimates/lifecycle';
 export * from './estimates/decisions';
+export { reviewAIEstimateAction } from './estimates/ai-action-review';
+export { reviewAIInvoiceAction } from './invoices/ai-action-review';
 export * from './estimates/lead-stage';
 export * from './estimates/conversion';
 export { expireEstimates } from './estimates/expiry';
@@ -212,7 +219,7 @@ export { scheduleDeadlineReminders, processDeadlineEmails } from './notification
 export { processJobEmails } from './notifications/jobs';
 export { CalendarFocusUnavailableError, readCalendarFocusForChat, readCalendarForChat, calendarChatStamp, calendarChatEvidenceAllowed, calendarChatClock, calendarChatClockInTransaction } from './calendar/chat';
 export * from './calendar/proposals';
-export { captureBusinessContextInTransaction, captureDraftFingerprint, captureDraftStartContext, listCaptureSources, readCaptureSource, createCaptureDraft, saveCaptureDraft, beginCaptureRevision, CaptureDraftConflictError, CaptureDraftValidationError, CaptureDraftEntitlementError } from './lead-capture/store';
+export { captureBusinessContextInTransaction, captureDraftFingerprint, captureDraftStartContext, listCaptureSources, readCaptureSource, readAIWebsiteCaptureSources, searchAIWebsiteDrafts, readAIWebsiteDraft, createAIWebsiteDraft, updateAIWebsiteDraft, readAIPublishedWebsite, changeAIWebsiteRevision, openAIWebsiteReview, createCaptureDraft, saveCaptureDraft, beginCaptureRevision, CaptureDraftConflictError, CaptureDraftValidationError, CaptureDraftEntitlementError } from './lead-capture/store';
 
 export * from './lead-capture/publication';
 export * from './lead-capture/lifecycle';
@@ -237,7 +244,7 @@ export { assistantCapturedRecordsAllowed, type AssistantCapturedRecords } from '
 export * from './chat-proposals';
 export { initializeProposalStorage } from './proposal-storage-authority';
 export { leadProposalStorage, customerProposalStorage, workOrderProposalStorage } from './proposal-storage';
-export { workflowAccess, readWorkflows, readWorkflowsInTransaction, changeWorkflow, WorkflowConflictError } from './workflows/store';
+export { workflowAccess, readWorkflows, readWorkflowsInTransaction, readAIPausedWorkflows, searchAIWorkflows, readAIWorkflow, readAIWorkflowConfiguration, pauseAIWorkflow, changeWorkflow, WorkflowConflictError } from './workflows/store';
 export { canPublishWorkflow, prepareWorkflowInTransaction, visibleWorkflowDraft, decideWorkflow, WorkflowDraftError } from './workflows/proposals';
 
 export { processWorkflowReminders } from './workflows/execution';
@@ -286,4 +293,11 @@ export * from "./invoices/issuance";
 export { readInvoiceCustomerDecision, recordInvoiceCustomerDecision } from "./invoices/customer-responses";
 export { readInvoicePreview, readInvoicePreviewLogo } from "./invoices/issuance";
 
-export { quickBooksReleased, quickBooksSettings, changeQuickBooksSettings, mayDownloadQuickBooks, previewQuickBooksInvoiceExport, generateQuickBooksInvoiceExport } from './invoices/quickbooks';
+export { quickBooksReleased, quickBooksSettings, readQuickBooksSetupInTransaction, changeQuickBooksSettings, mayDownloadQuickBooks, previewQuickBooksInvoiceExport, generateQuickBooksInvoiceExport } from './invoices/quickbooks';
+export { aiConsentWorkspace, listAIConnections, readAIConnectionsPage, changeAIConnection } from './ai-connections/management';
+export { readAILeads } from './leads/ai-read';
+
+export { readAIOperationalDefaults } from './ai-connections/operational-defaults';
+export { readAIReportSummary } from './reports/ai-operations';
+export { readAIMaterialPrice, checkAIMaterialExport } from './materials/store';
+export { openAIWorkflowReview } from './workflows/manual-runs';

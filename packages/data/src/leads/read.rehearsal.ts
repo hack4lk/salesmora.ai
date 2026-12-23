@@ -222,7 +222,7 @@ try {
     const second = await readLead(db, { userId: 'field', workspaceId: a }, enabled, ids[12], 1, 2);
     assert.equal(first.notesTotal, 25); assert.equal(first.teamNotes.length, 20); assert.equal(second.teamNotes.length, 5); assert(!second.teamNotes.some(note => first.teamNotes.some(old => old.id === note.id)));
   });
-  const valuesFor = (row: Record<string, string>) => Object.fromEntries(leadEditableFields.map(field => [field, row[field]])) as UpdateLeadInput['values'];
+  const valuesFor = (row: Record<string, string | null>) => Object.fromEntries(leadEditableFields.map(field => [field, field === 'postalCode' ? row[field] ?? '' : row[field]])) as UpdateLeadInput['values'];
   const edit = async (userId: string, id: string, patch = {}, extra = {}) => {
     const row = await db('leads').where({ id }).first();
     return updateLead(db, { userId, workspaceId: a }, enabled, { workspaceId: a, leadId: id, submissionId: randomUUID(), expectedVersion: row.version, values: { ...valuesFor(row), ...patch }, ...extra });

@@ -43,25 +43,30 @@ export async function readInvoiceVoid(
 ) {
   const input = invoiceVoidQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
-  return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
-    requireRead(context, input.invoiceId);
-    const { row, snapshot } = await issuance(trx, context.workspaceId, input.invoiceId);
-    const voided = await trx("invoiceVoids").where(input).first("id");
-    const payment = await currentInvoicePayment(trx, context.workspaceId, input.invoiceId, snapshot.amounts.totalCents);
-    if (voided && payment) throw new Error("A void invoice cannot have an active payment.");
-    const clock = await trx("workspaces").where({ id: context.workspaceId })
-      .select(trx.raw(`to_char(clock_timestamp() AT TIME ZONE "timezone", 'YYYY-MM-DD') AS today`))
-      .first<{ today: string }>();
-    if (!clock?.today) throw new AuthorizationAccessError();
-    const status = voided ? "void" : snapshot.amounts.totalCents === 0 ? "noPaymentRequired"
-      : payment ? "paid" : snapshot.content.dueDate < clock.today ? "overdue" : "unpaid";
-    return invoiceVoidReadSchema.parse({
-      ...input, snapshotHash: row.snapshotHash, status, invoiceNumber: snapshot.content.number,
-      invoiceName: snapshot.content.name, customerName: snapshot.content.recipientName,
-      issueDate: snapshot.content.issueDate, totalCents: snapshot.amounts.totalCents,
-      canVoid: mayVoid(context, input.invoiceId) &&
-        !await squareInvoiceMayBePayable(trx, context.workspaceId, input.invoiceId),
-    });
+  return withWorkspaceAuthorization(db, identity, enabled, false, (trx, context) =>
+    readInvoiceVoidInTransaction(trx, context, input.invoiceId));
+}
+
+export async function readInvoiceVoidInTransaction(
+  trx: Knex.Transaction, context: AuthorizationContext, invoiceId: string,
+) {
+  requireRead(context, invoiceId);
+  const { row, snapshot } = await issuance(trx, context.workspaceId, invoiceId);
+  const voided = await trx("invoiceVoids").where({ workspaceId: context.workspaceId, invoiceId }).first("id");
+  const payment = await currentInvoicePayment(trx, context.workspaceId, invoiceId, snapshot.amounts.totalCents);
+  if (voided && payment) throw new Error("A void invoice cannot have an active payment.");
+  const clock = await trx("workspaces").where({ id: context.workspaceId })
+    .select(trx.raw(`to_char(clock_timestamp() AT TIME ZONE "timezone", 'YYYY-MM-DD') AS today`))
+    .first<{ today: string }>();
+  if (!clock?.today) throw new AuthorizationAccessError();
+  const status = voided ? "void" : snapshot.amounts.totalCents === 0 ? "noPaymentRequired"
+    : payment ? "paid" : snapshot.content.dueDate < clock.today ? "overdue" : "unpaid";
+  return invoiceVoidReadSchema.parse({
+    workspaceId: context.workspaceId, invoiceId, snapshotHash: row.snapshotHash, status, invoiceNumber: snapshot.content.number,
+    invoiceName: snapshot.content.name, customerName: snapshot.content.recipientName,
+    issueDate: snapshot.content.issueDate, totalCents: snapshot.amounts.totalCents,
+    canVoid: mayVoid(context, invoiceId) &&
+      !await squareInvoiceMayBePayable(trx, context.workspaceId, invoiceId),
   });
 }
 

@@ -7,7 +7,16 @@ const quote={id:'a0000000-0000-4000-8000-000000000001',plan:'premium',kind:'upgr
 export const Default:Story={play:async({canvasElement,args})=>{const c=within(canvasElement);await expect(c.getByRole('button',{name:'Current plan'})).toBeDisabled();await userEvent.click(c.getAllByRole('button',{name:'Review plan'})[1]);await expect(args.onPreview).toHaveBeenCalledWith('premium');}};
 export const UpgradeReview:Story={args:{quote},play:async({canvasElement,args})=>{const c=within(canvasElement);await expect(c.getByText('$13.75')).toBeVisible();await userEvent.click(c.getByRole('button',{name:'Confirm plan change'}));await expect(args.onConfirm).toHaveBeenCalled();}};
 export const CheckoutReview:Story={args:{currentPlan:'free',quote:{...quote,plan:'starter',kind:'checkout',amountDue:499}},play:async({canvasElement})=>{const c=within(canvasElement);await expect(c.getByText('Monthly price before tax')).toBeVisible();await expect(c.getByText(/Applicable tax and the total are calculated in Checkout/)).toBeVisible();}};
-export const DowngradeReview:Story={args:{currentPlan:'premium',quote:{...quote,plan:'standard',kind:'downgrade',amountDue:0,effectiveAt:'2026-11-13T00:00:00.000Z'}}};
+export const DowngradeReview:Story={args:{currentPlan:'premium',quote:{...quote,plan:'standard',kind:'downgrade',amountDue:0,effectiveAt:'2026-11-13T00:00:00.000Z'}},play:async({canvasElement,args})=>{
+ const c=within(canvasElement);
+ const schedule=c.getByRole('button',{name:'Schedule downgrade'});
+ const checkbox=c.getByRole('checkbox',{name:/all workspace AI apps/});
+ await expect(schedule).toBeDisabled();
+ await userEvent.click(checkbox);
+ await expect(schedule).toBeEnabled();
+ await userEvent.click(schedule);
+ await expect(args.onConfirm).toHaveBeenCalledWith(true);
+}};
 export const FreeAtPeriodEnd:Story={args:{quote:{...quote,plan:'free',kind:'free',amountDue:0,effectiveAt:'2026-11-13T00:00:00.000Z'}}};
 export const PaymentPending:Story={args:{quote,result:{status:'payment'}}};
 export const Scheduled:Story={args:{quote,result:{status:'scheduled'}}};

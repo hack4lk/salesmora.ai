@@ -43,6 +43,10 @@ export const PlanSelection: Story = { play: async ({ canvasElement }) => {
   const starter = c.getByRole('radio', { name: 'Starter' });
   await expect(starter).toBeChecked();
   await expect(starter).toHaveAccessibleDescription(/\$4\.99 \/ month.*1 user/s);
+  await expect(starter).not.toHaveAccessibleDescription(/AI Connections/);
+  for (const name of ['Standard', 'Premium']) {
+    await expect(c.getByRole('radio', { name })).toHaveAccessibleDescription(/\/ month AI Connections/);
+  }
   for (const price of ['$4.99', '$29', '$49']) await expect(c.getByText(price, { exact: true })).toBeVisible();
   await expect(c.getAllByText('(planned)')).toHaveLength(3);
   await expect(c.queryByText(/Draft monthly prices in USD; final pricing is not yet approved/)).not.toBeInTheDocument();

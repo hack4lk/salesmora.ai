@@ -1,18 +1,21 @@
 import type { Knex } from 'knex';
 import { randomUUID } from 'node:crypto';
 import {
+  aiLeadIntakeReportSchema,
   leadReportQuerySchema,
   leadReportResultSchema,
   leadSources,
   leadStages,
+  type AIReadAuthority,
   type AuthorizationContext,
+  type PermissionId,
   type LeadReportQuery,
   type LeadReportResult,
   leadReportExportInputSchema,
   type LeadReportExportInput,
 } from '@salesmora/contracts';
-import { authorize, resolveAuthorizedCollectionScope } from '@salesmora/domain';
-import { AuthorizationAccessError } from '../authorization/store';
+import { addCalendarDays, authorize, resolveAuthorizedCollectionScope } from '@salesmora/domain';
+import { AuthorizationAccessError, withCurrentWorkspaceRead } from '../authorization/store';
 import { scopedLeadQuery } from '../leads/query';
 import { resolveLeadReportExportScope } from './lead-export-access';
 
@@ -357,6 +360,55 @@ function intakeCohort(
     period.to,
     auth.timezone,
   );
+}
+
+async function withAILeadReport<T>(
+  db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[],
+  run: (trx: Knex.Transaction, context: AuthorizationContext, report: Awaited<ReturnType<typeof leadReportContext>>) => Promise<T>,
+) {
+  const reportGrant = authority.grants['reports.read'];
+  const leadGrant = authority.grants['leads.read'];
+  if (!reportGrant || !leadGrant) throw new AuthorizationAccessError();
+  const assigned = reportGrant === 'assigned' || leadGrant === 'assigned';
+  const permissions = authority.grants['leads.archive'] === 'workspace'
+    ? enabled : enabled.filter(permission => permission !== 'leads.archive');
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, permissions, async (trx, context) =>
+    run(trx, context, await leadReportContext(trx, context, assigned)));
+}
+
+const intakeDefaultPeriod = (today: string) => ({ from: addCalendarDays(today, -29), to: today });
+
+export async function readAILeadIntakeTotal(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  return withAILeadReport(db, authority, enabled, async (trx, context, auth) => {
+    const period = intakeDefaultPeriod(auth.today);
+    const filters = { stages: [], owners: [], sources: [] };
+    const total = await countQuery(intakeCohort(trx, context, period, auth, filters, []));
+    return { total, period, scope: auth.scope, archiveVisibility: auth.archiveVisibility };
+  });
+}
+
+export async function readAIFilteredLeadIntake(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  if (authority.grants['reports.leads.intake.detail'] !== 'enabled') throw new AuthorizationAccessError();
+  const { period, stages = [], sources = [] } = aiLeadIntakeReportSchema.parse(raw);
+  return withAILeadReport(db, authority, enabled, async (trx, context, auth) => {
+    validatePeriod({ period }, auth.today);
+    const filters = { stages, sources };
+    const total = await countQuery(intakeCohort(trx, context, period, auth, { ...filters, owners: [] }, []));
+    return { total, period, filters, scope: auth.scope, archiveVisibility: auth.archiveVisibility };
+  });
+}
+
+export async function checkAILeadReportExport(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  const grant = authority.grants['reports.leads.export'];
+  const leadExport = authority.grants['leads.export'];
+  if (!grant || !leadExport) throw new AuthorizationAccessError();
+  return withAILeadReport(db, authority, enabled, async (_trx, context, report) => {
+    const native = resolveLeadReportExportScope(context);
+    if (!native) throw new AuthorizationAccessError();
+    const scope: Scope = [native, report.scope, grant, leadExport].includes('assigned') ? 'assigned' : 'workspace';
+    return { period: intakeDefaultPeriod(report.today), scope };
+  });
 }
 
 async function pipelineCounts(trx: Knex.Transaction, base: Knex.QueryBuilder, asOf: Date) {

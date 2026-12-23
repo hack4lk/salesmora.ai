@@ -1,3 +1,4 @@
+import { HomeAiConnections } from '../home-ai-connections/home-ai-connections';
 import { HomeCta } from '../home-cta/home-cta';
 import { HomeFaq } from '../home-faq/home-faq';
 import { HomeHero } from '../home-hero/home-hero';
@@ -22,6 +23,7 @@ export function HomePage({ links, year }: HomePageProps) {
       <main id="main" className="min-[1000px]:scroll-mt-[86px]">
         <HomeHero links={links} />
         <HomeJourney />
+        <HomeAiConnections createAccountHref={links.createAccount} />
         <HowItWorks />
         <ProductFeatures />
         <PlanOverview createAccountHref={links.createAccount} />

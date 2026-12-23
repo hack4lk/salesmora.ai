@@ -33,7 +33,7 @@ export async function POST(request: Request) {
         const rate = await db('rateLimits').insert({ id: randomUUID(), key: `billing-plan:${session.user.id}`, count: 1, lastRequest: now }).onConflict('key').merge({ count: db.raw('CASE WHEN "rateLimits"."lastRequest" < ? THEN 1 ELSE "rateLimits".count+1 END', [now - 60000]), lastRequest: db.raw('CASE WHEN "rateLimits"."lastRequest" < ? THEN ? ELSE "rateLimits"."lastRequest" END', [now - 60000, now]) }).returning('count');
         if (Number(rate[0].count) > 20)
             return reply({ error: 'Too many requests. Try again in a minute.' }, 429);
-        return reply(body.action === 'preview' ? await previewPlanChange(db, session.user.id, body.workspaceId, body.plan) : body.action === 'undo' ? await undoPlanChange(db, session.user.id, body.workspaceId, body.quoteId) : await confirmPlanChange(db, session.user.id, body.workspaceId, body.quoteId, body.action === 'refresh', undefined, cancellationOnly));
+        return reply(body.action === 'preview' ? await previewPlanChange(db, session.user.id, body.workspaceId, body.plan) : body.action === 'undo' ? await undoPlanChange(db, session.user.id, body.workspaceId, body.quoteId) : await confirmPlanChange(db, session.user.id, body.workspaceId, body.quoteId, body.action === 'refresh', undefined, { cancellationOnly, acknowledgeAiDisconnect: body.acknowledgeAiDisconnect }));
     }
     catch (error) {
         if (error instanceof CaptureCapacityError) return reply({ error: error.message, sources: error.sources.slice(0,100), total: error.sources.length, limit: error.limit, gmail: error.gmail }, 409);

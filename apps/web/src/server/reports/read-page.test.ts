@@ -119,6 +119,44 @@ describe.each(reportSelectionExamples)('report link $area / $query.view', select
     await expect(renderPage(params())).rejects.toThrow('NOT_FOUND');
   });
 });
+describe('ChatGPT Jobs report handoff', () => {
+  const selection = reportSelectionExamples.find(item => item.area === 'jobs' && item.query.view === 'lifecycle')!;
+  const url = new URL(reportHref(selection), 'http://localhost');
+  url.searchParams.set('utm_source', 'chatgpt.com');
+  const tagged = Object.fromEntries(url.searchParams);
+
+  beforeEach(() => {
+    mocks.context.mockResolvedValue({ membership: { role: 'owner' } });
+    mocks.reports.mockReturnValue({ allowed: true, sourceScopes: { job: 'workspace' } });
+    mocks.selectedJob.mockResolvedValue({ query: selection.query });
+  });
+
+  it('preserves the authenticated workspace, dates and filters when ChatGPT adds its source tag', async () => {
+    const page = await renderJobReportsPage(tagged);
+    expect(mocks.workspace).toHaveBeenCalledWith('session-user', selection.query.workspaceId);
+    expect(mocks.selectedJob).toHaveBeenCalledWith('session-user', selection.query);
+    expect(page.props.children.props.initial).toEqual({ query: selection.query });
+  });
+
+  it('rejects other tags, duplicate tags and unexpected parameters on a tagged handoff', async () => {
+    for (const params of [
+      { ...tagged, utm_source: 'other' },
+      { ...tagged, utm_source: ['chatgpt.com', 'chatgpt.com'] },
+      { ...tagged, scope: 'workspace' },
+    ]) {
+      await expect(renderJobReportsPage(params)).rejects.toThrow('NOT_FOUND');
+    }
+    expect(mocks.selectedJob).not.toHaveBeenCalled();
+  });
+
+  it('still requires authentication and native report access', async () => {
+    mocks.session.mockResolvedValueOnce(null);
+    await expect(renderJobReportsPage(tagged)).rejects.toThrow('REDIRECT:/login');
+    mocks.reports.mockReturnValueOnce({ allowed: false });
+    await expect(renderJobReportsPage(tagged)).rejects.toThrow('NOT_FOUND');
+    expect(mocks.selectedJob).not.toHaveBeenCalled();
+  });
+});
 describe('Financial deep-link authority', () => {
   it('requires explicit Financial access before invoking its reader', async () => {
     const selection = reportSelectionExamples.find(item => item.area === 'financial')!;

@@ -1,9 +1,10 @@
 import { createHash } from 'node:crypto';
 import type { Knex } from 'knex';
-import { calendarQuerySchema, calendarAdvisorySchema, type CalendarQuery, type CalendarVisit, type CalendarResult,
-  type CalendarQueryValue, type CalendarExportOutputScopes, type AuthorizationContext, type PermissionId, type AuthorizationResource, type JobStatus, type WorkOrderStatus, type arrivalWindows } from '@salesmora/contracts';
+import { aiCalendarVisitRangeSchema, calendarQuerySchema, calendarAdvisorySchema, type CalendarQuery, type CalendarVisit, type CalendarResult,
+  type CalendarQueryValue, type CalendarExportOutputScopes, type AuthorizationContext, type AIReadAuthority, type PermissionId, type AuthorizationResource, type JobStatus, type WorkOrderStatus, type arrivalWindows } from '@salesmora/contracts';
 import { addCalendarDays, calendarWeekStart, calendarAvailabilityWarnings, authorize, resolveAuthorizedCollectionScope, CalendarRevisionError } from '@salesmora/domain';
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from '../authorization/store';
+import { AuthorizationAccessError, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from '../authorization/store';
+import { formatJobNumber } from '../jobs/query';
 
 type Row = {
   visitId: string; visitVersion: number; workspaceId: string; id: string; type: 'job' | 'work_order'; number: number; title: string; status: JobStatus | WorkOrderStatus; version: number;
@@ -11,26 +12,33 @@ type Row = {
   workTime: CalendarVisit["workTime"]; workTimezone: string | null; workStartsAt: Date | null; workEndsAt: Date | null; bookingGapMinutes: number | null;
   primaryId: string | null; people: string[]; jobId: string; jobOwnerId: string | null; jobTeam: string[]; activeCount: number;
 };
+type TodayJobVisitRow = Pick<Row, 'visitId' | 'arrivalWindow'> & { jobNumber: number };
+type PersonalJobVisitRow = TodayJobVisitRow & { date: string };
 const peopleSQL = (primary: string, table: string, alias: string, foreign: string, row: string) =>
   `ARRAY(SELECT DISTINCT p FROM unnest(ARRAY[${primary}]::text[] || ARRAY(SELECT ${alias}."userId" FROM "${table}" ${alias} WHERE ${alias}."workspaceId"=${row}."workspaceId" AND ${alias}."${foreign}"=${row}.id)) p WHERE p IS NOT NULL)`;
 const jobTeamSQL = `ARRAY(SELECT jt."userId" FROM "jobTeamMembers" jt WHERE jt."workspaceId"=j."workspaceId" AND jt."jobId"=j.id)`;
 const jobPeople = peopleSQL('j."primaryOwnerId"', 'jobTeamMembers', 'jt', 'jobId', 'j');
 const orderPeople = peopleSQL('w."primaryAssigneeId"', 'workOrderCrew', 'wc', 'workOrderId', 'w');
-const scopes = (context: AuthorizationContext) => ({ calendar: resolveAuthorizedCollectionScope(context, 'calendar.read'),
+const scopes = (context: AuthorizationContext) => ({
   job: resolveAuthorizedCollectionScope(context, 'jobs.read'), work_order: resolveAuthorizedCollectionScope(context, 'workorders.read') });
 function calendarScope(context: AuthorizationContext) {
-  const scope = scopes(context).calendar;
+  const scope = resolveAuthorizedCollectionScope(context, 'calendar.read');
   if (!scope.allowed || !['workspace', 'own_assigned'].includes(scope.scope)) throw new AuthorizationAccessError();
   return scope.scope === 'own_assigned' ? 'own' as const : 'workspace' as const;
+}
+function calendarJobVisits(trx: Knex.Transaction, context: AuthorizationContext, assignedOnly: boolean) {
+  const jobs = trx('jobs as j').join('calendarVisitRecords as r', q => q.on('r.workspaceId', 'j.workspaceId').andOn('r.jobId', 'j.id'))
+    .join('calendarVisits as v', q => q.on('v.workspaceId', 'r.workspaceId').andOn('v.id', 'r.visitId'))
+    .where('j.workspaceId', context.workspaceId).whereNull('r.endedAt').whereNotIn('j.status', ['completed', 'canceled']);
+  if (assignedOnly) jobs.whereRaw('? = ANY(' + jobPeople + ')', [context.userId]);
+  return jobs;
 }
 export function scopedCalendarRecordsQuery(
   trx: Knex.Transaction, context: AuthorizationContext, range?: { from:string;to:string }, ownOnly = false,
   exportScopes?: CalendarExportOutputScopes,
 ) {
   const scope = scopes(context), own = ownOnly || calendarScope(context) === 'own';
-  const jobs = trx('jobs as j').join('calendarVisitRecords as r', q => q.on('r.workspaceId', 'j.workspaceId').andOn('r.jobId', 'j.id'))
-    .join('calendarVisits as v', q => q.on('v.workspaceId', 'r.workspaceId').andOn('v.id', 'r.visitId'))
-    .where('j.workspaceId', context.workspaceId).whereNull('r.endedAt').whereNotIn('j.status', ['completed', 'canceled']);
+  const jobs = calendarJobVisits(trx, context, own || (scope.job.allowed && scope.job.scope === 'assigned'));
   const orders = trx('workOrders as w').join('jobs as j', q => q.on('j.workspaceId', 'w.workspaceId').andOn('j.id', 'w.jobId'))
     .join('calendarVisitRecords as r', q => q.on('r.workspaceId', 'w.workspaceId').andOn('r.workOrderId', 'w.id'))
     .join('calendarVisits as v', q => q.on('v.workspaceId', 'r.workspaceId').andOn('v.id', 'r.visitId'))
@@ -41,7 +49,6 @@ export function scopedCalendarRecordsQuery(
   const jobAllowed = scope.job.allowed && ['workspace', 'assigned'].includes(scope.job.scope);
   const orderAllowed = scope.work_order.allowed && ['workspace', 'assigned_job'].includes(scope.work_order.scope);
   if (!jobAllowed) jobs.whereRaw('false');
-  if (own || (scope.job.allowed && scope.job.scope === 'assigned')) jobs.whereRaw('? = ANY(' + jobPeople + ')', [context.userId]);
   if (!orderAllowed) orders.whereRaw('false');
   if (ownOnly) orders.whereNot('w.status', 'draft');
   if (scope.work_order.allowed && scope.work_order.scope === 'assigned_job') {
@@ -93,6 +100,57 @@ async function metadata(trx: Knex.Transaction, context: AuthorizationContext) {
   const { today } = (await trx.raw(`SELECT to_char(current_timestamp AT TIME ZONE ?, 'YYYY-MM-DD') AS today`, [workspace.timezone])).rows[0];
   return { scope, timezone: workspace.timezone as string, today: today as string };
 }
+function requireAIJobScheduleRead(context: AuthorizationContext) {
+  const jobs = resolveAuthorizedCollectionScope(context, 'jobs.read');
+  if (!jobs.allowed || (jobs.scope !== 'workspace' && jobs.scope !== 'assigned')) throw new AuthorizationAccessError();
+}
+
+function personalJobVisitWindow(trx: Knex.Transaction, context: AuthorizationContext, from: string, to: string, limit: number) {
+  return calendarJobVisits(trx, context, true).whereBetween('v.scheduledDate', [from, to])
+    .groupBy('v.id', 'v.scheduledDate', 'v.arrivalWindow')
+    .select<PersonalJobVisitRow[]>('v.id as visitId', 'v.arrivalWindow',
+      trx.raw(`to_char(v."scheduledDate", 'YYYY-MM-DD') as date`), trx.raw('min(j."jobNumber") as "jobNumber"'))
+    .orderBy('v.scheduledDate').orderBy('v.arrivalWindow', 'asc', 'last').orderBy('v.id')
+    .limit(limit + 1);
+}
+
+export async function readAITodayJobVisits(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  if (!authority.grants['calendar.read'] || !authority.grants['jobs.read']) throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    requireAIJobScheduleRead(context);
+    const { today, timezone } = await metadata(trx, context);
+    const limit = 10;
+    const rows = await personalJobVisitWindow(trx, context, today, today, limit);
+    return {
+      date: today,
+      timezone,
+      visits: rows.slice(0, limit).map(({ visitId, arrivalWindow, jobNumber }) => ({
+        visitId, arrivalWindow, jobNumber: formatJobNumber(jobNumber),
+      })),
+      hasMore: rows.length > limit,
+    };
+  });
+}
+export async function readAIJobVisitRange(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  if (!authority.grants['calendar.read'] || !authority.grants['jobs.read'] || authority.grants['calendar.visits.detail'] !== 'enabled')
+    throw new AuthorizationAccessError();
+  const { from, to } = aiCalendarVisitRangeSchema.parse(raw);
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    requireAIJobScheduleRead(context);
+    const { timezone } = await metadata(trx, context);
+    const limit = 25;
+    const rows = await personalJobVisitWindow(trx, context, from, to, limit);
+    return {
+      from, to, timezone, hasMore: rows.length > limit,
+      visits: rows.slice(0, limit).map(({ visitId, date, arrivalWindow, jobNumber }) => ({
+        visitId, date, arrivalWindow, jobNumber: formatJobNumber(jobNumber),
+      })),
+    };
+  });
+}
+
 async function project(trx: Knex.Transaction, context: AuthorizationContext, rows: Row[], meta: Awaited<ReturnType<typeof metadata>>): Promise<CalendarVisit[]> {
   const ids = [...new Set(rows.flatMap(row => row.people))];
   const names = await trx('users').whereIn('id', meta.scope === 'own' ? [context.userId] : ids).select('id', 'name');
@@ -108,7 +166,7 @@ async function project(trx: Knex.Transaction, context: AuthorizationContext, row
     return { id: row.visitId, title: row.title, customerName: row.customerName, location: row.location || null, nextStep: null,
       scheduledDate: row.scheduledDate, arrivalWindow: row.arrivalWindow, timezone: meta.timezone,
       workTime: row.workTime ?? null, workTimezone: row.workTimezone, workStartsAt: row.workStartsAt?.toISOString() ?? null, workEndsAt: row.workEndsAt?.toISOString() ?? null,
-      records: records.map(r => r.type === 'job' ? { type: 'job' as const, id: r.id, number: `J-${String(r.number).padStart(4, '0')}`, title: r.title, status: r.status as JobStatus }
+      records: records.map(r => r.type === 'job' ? { type: 'job' as const, id: r.id, number: formatJobNumber(r.number), title: r.title, status: r.status as JobStatus }
         : { type: 'work_order' as const, id: r.id, number: `WO-${String(r.number).padStart(4, '0')}`, title: r.title, status: r.status as WorkOrderStatus }),
       crew: people.map(id => ({ id, name: name.get(id) ?? 'Former teammate' })),
       completionDeadline: deadlines.length ? { date: deadlines[0], overdue: deadlines[0] < meta.today } : null,

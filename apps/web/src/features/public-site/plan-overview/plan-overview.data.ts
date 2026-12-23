@@ -14,6 +14,7 @@ export const planOverviewData = {
   }).format(cents / 100),
   monthly: '/ month',
   workflows: (count: number) => `${count} AI-assisted workflows`,
+  aiConnections: 'AI Connections (Claude/ChatGPT)',
   planned: '(planned)',
   action: 'Create an account',
 } as const;

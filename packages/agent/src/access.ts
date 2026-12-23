@@ -30,7 +30,7 @@ import {
 export const chatSurfaceRegistry = Object.fromEntries(
   chatSurfaceKeys.map((surface) => [
     surface,
-    surface === "workflows.list" ? ["workflows_prepare", "search_help"] : [
+    surface === 'help' ? ['search_help'] : surface === "workflows.list" ? ["workflows_prepare", "search_help"] : [
       "search_help",
       "reports_query",
       ...(surface === "home" || surface === "reports" || surface === "invoices.list" || surface === "invoice.detail"

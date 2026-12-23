@@ -1,6 +1,6 @@
 import 'server-only';
 import { authorize } from '@salesmora/domain';
-import { AuthorizationAccessError, withCurrentWorkspaceMutation } from '@salesmora/data';
+import { activeServiceNameQuery, AuthorizationAccessError, withCurrentWorkspaceMutation } from '@salesmora/data';
 import { businessProfileSchema, type BusinessProfileDetails } from '@salesmora/contracts';
 import { authorizedWorkspace, enabledPermissions } from '../authorization/permissions';
 import { database } from './store';
@@ -12,7 +12,7 @@ export async function workspaceSettings(userId: string, workspaceId: string) {
     if (!readBusiness) return { context, profile: null };
     const profile = await trx<BusinessProfileDetails>('workspaces').where('id', workspaceId).first('businessName', 'businessType', 'postalCode', 'serviceRange');
     if (!profile) throw new AuthorizationAccessError();
-    const services = await trx('workspaceServices').where({ workspaceId }).whereNull('archivedAt').select<{ name: string }[]>('name').orderBy('name');
+    const services = await activeServiceNameQuery(trx, context.workspaceId);
     return { context, profile: { ...profile, services: services.map(row => row.name) } };
   });
 }

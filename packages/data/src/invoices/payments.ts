@@ -2,10 +2,13 @@ import { squareInvoiceBlocksManualPayment } from '../integrations/square-checkou
 import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
+  aiInvoiceDraftInputs,
   invoicePaymentMutationResultSchema,
   invoicePaymentMutationSchema,
   invoicePaymentReadQuerySchema,
   invoicePaymentReadSchema,
+  type AIInvoiceLookup,
+  type AIReadAuthority,
   type AuthorizationContext,
   type InvoicePaymentHistoryEntry,
   type PermissionId,
@@ -14,11 +17,13 @@ import { authorize, resolveAuthorizedCollectionScope } from "@salesmora/domain";
 import {
   AuthorizationAccessError,
   withCurrentWorkspaceMutation,
+  withCurrentWorkspaceRead,
   withWorkspaceAuthorization,
   type WorkspaceIdentity,
 } from "../authorization/store";
 import { InvoiceDraftConflictError, InvoiceDraftValidationError } from "./drafts";
 import { verifyInvoiceIssuedSnapshot } from "./issuance";
+import { invoiceAssistantWorkspaceAllowed } from "./assistant-workspace";
 
 type IssuanceRow = {
   number: number;
@@ -212,6 +217,77 @@ export async function currentInvoicePayment(
   return historyFor(rows, totalCents).currentPayment;
 }
 
+async function readPaymentState(
+  trx: Knex.Transaction,
+  workspaceId: string,
+  invoiceId: string,
+  totalCents: number,
+  dueDate: string,
+) {
+  const rows = await paymentEvents(trx, workspaceId, invoiceId);
+  const { history, currentPayment } = historyFor(rows, totalCents);
+  if (totalCents === 0 && rows.length) {
+    throw new Error("Zero-total invoices cannot have payment events.");
+  }
+  const voided = await trx("invoiceVoids").where({ workspaceId, invoiceId }).first("id");
+  if (voided && currentPayment) throw new Error("A void invoice cannot have an active payment.");
+  const today = await workspaceToday(trx, workspaceId);
+  const status = voided ? "void" : totalCents === 0
+    ? "noPaymentRequired"
+    : currentPayment
+      ? "paid"
+      : dueDate < today
+        ? "overdue"
+        : "unpaid";
+  return { history, currentPayment, today, status };
+}
+
+export async function lookupAIInvoice(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  { invoiceNumber }: AIInvoiceLookup,
+) {
+  return (await aiIssuedInvoice(db, authority, enabled, invoiceNumber)).summary;
+}
+
+export async function readAIIssuedInvoice(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { invoiceNumber } = aiInvoiceDraftInputs.get_issued_invoice.parse(raw);
+  if (authority.grants['invoices.issued.detail'] !== 'workspace') throw new AuthorizationAccessError();
+  const { summary, snapshot } = await aiIssuedInvoice(db, authority, enabled, invoiceNumber);
+  const { name, recipientName, recipientEmail, serviceAddress, issueDate, scope, items, message, paymentTerms, termsNote } = snapshot.content;
+  return { ...summary, name, recipientName, recipientEmail, serviceAddress, issueDate, scope, items, message, paymentTerms, termsNote };
+}
+
+function aiIssuedInvoice(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], invoiceNumber: string) {
+  if (authority.grants['invoices.read'] !== 'workspace') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    const scope = resolveAuthorizedCollectionScope(context, 'invoices.read');
+    if (!scope.allowed || scope.scope !== 'workspace' || !await invoiceAssistantWorkspaceAllowed(trx, context))
+      throw new AuthorizationAccessError();
+    const row = await trx('invoiceIssuances')
+      .where({ workspaceId: context.workspaceId, number: Number(invoiceNumber.slice(4)) })
+      .first<IssuanceRow & { invoiceId: string }>('invoiceId', 'number', 'snapshot', 'snapshotHash');
+    if (!row) throw new AuthorizationAccessError();
+    requireRead(context, row.invoiceId);
+    const snapshot = verifyInvoiceIssuedSnapshot(row.snapshot, row.number, row.snapshotHash);
+    const { number, dueDate } = snapshot.content;
+    const { totalCents } = snapshot.amounts;
+    const { status } = await readPaymentState(trx, context.workspaceId, row.invoiceId, totalCents, dueDate);
+    const summary = {
+      id: row.invoiceId,
+      number,
+      status,
+      currency: 'USD' as const,
+      totalCents,
+      outstandingCents: status === 'void' ? null : status === 'unpaid' || status === 'overdue' ? totalCents : 0,
+      dueDate,
+    };
+    return { summary, snapshot };
+  });
+}
+
 export async function readInvoicePayment(
   db: Knex,
   identity: WorkspaceIdentity,
@@ -220,52 +296,44 @@ export async function readInvoicePayment(
 ) {
   const input = invoicePaymentReadQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
-  return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
-    requireRead(context, input.invoiceId);
-    const { row, snapshot } = await loadIssuance(
-      trx,
-      context.workspaceId,
-      input.invoiceId,
-    );
-    const totalCents = snapshot.amounts.totalCents;
-    const rows = await paymentEvents(trx, context.workspaceId, input.invoiceId);
-    const { history, currentPayment } = historyFor(rows, totalCents);
-    if (totalCents === 0 && rows.length) {
-      throw new Error("Zero-total invoices cannot have payment events.");
-    }
-    const voided = await trx("invoiceVoids")
-      .where({ workspaceId: context.workspaceId, invoiceId: input.invoiceId }).first("id");
-    if (voided && currentPayment) throw new Error("A void invoice cannot have an active payment.");
-    const today = await workspaceToday(trx, context.workspaceId);
-    const status = voided ? "void" : totalCents === 0
-      ? "noPaymentRequired"
-      : currentPayment
-        ? "paid"
-        : snapshot.content.dueDate < today
-          ? "overdue"
-          : "unpaid";
-    return invoicePaymentReadSchema.parse({
-      workspaceId: context.workspaceId,
-      invoiceId: input.invoiceId,
-      snapshotHash: row.snapshotHash,
-      status,
-      invoiceNumber: snapshot.content.number,
-      customerName: snapshot.content.recipientName,
-      issueDate: snapshot.content.issueDate,
-      dueDate: snapshot.content.dueDate,
-      totalCents,
-      defaultPaymentDate: today,
-      currentPaymentId: currentPayment?.id ?? null,
-      paymentDate: currentPayment ? dateOnly(currentPayment.paymentDate) : null,
-      recordedBy: currentPayment
-        ? currentPayment.activeMemberId
-          ? currentPayment.actorName?.trim() || "Former member"
-          : "Former member"
-        : null,
-      history,
-      canManagePayments: !voided && canManagePayments(context, input.invoiceId) &&
-        !await squareInvoiceBlocksManualPayment(trx, context.workspaceId, input.invoiceId),
-    });
+  return withWorkspaceAuthorization(db, identity, enabled, false, (trx, context) =>
+    readInvoicePaymentInTransaction(trx, context, input.invoiceId));
+}
+
+export async function readInvoicePaymentInTransaction(
+  trx: Knex.Transaction, context: AuthorizationContext, invoiceId: string,
+) {
+  requireRead(context, invoiceId);
+  const { row, snapshot } = await loadIssuance(
+    trx,
+    context.workspaceId,
+    invoiceId,
+  );
+  const totalCents = snapshot.amounts.totalCents;
+  const { history, currentPayment, today, status } = await readPaymentState(
+    trx, context.workspaceId, invoiceId, totalCents, snapshot.content.dueDate,
+  );
+  return invoicePaymentReadSchema.parse({
+    workspaceId: context.workspaceId,
+    invoiceId,
+    snapshotHash: row.snapshotHash,
+    status,
+    invoiceNumber: snapshot.content.number,
+    customerName: snapshot.content.recipientName,
+    issueDate: snapshot.content.issueDate,
+    dueDate: snapshot.content.dueDate,
+    totalCents,
+    defaultPaymentDate: today,
+    currentPaymentId: currentPayment?.id ?? null,
+    paymentDate: currentPayment ? dateOnly(currentPayment.paymentDate) : null,
+    recordedBy: currentPayment
+      ? currentPayment.activeMemberId
+        ? currentPayment.actorName?.trim() || "Former member"
+        : "Former member"
+      : null,
+    history,
+    canManagePayments: status !== 'void' && canManagePayments(context, invoiceId) &&
+      !await squareInvoiceBlocksManualPayment(trx, context.workspaceId, invoiceId),
   });
 }
 

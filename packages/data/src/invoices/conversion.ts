@@ -3,19 +3,21 @@ import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import type { Knex } from "knex";
 import {
+  aiInvoiceDraftInputs,
   invoiceConversionCommandSchema, invoiceConversionReviewQuerySchema, invoiceConversionReviewSchema,
   invoiceConversionSearchQuerySchema, invoiceConversionSearchResultsSchema,
   invoiceDraftValuesSchema, type AuthorizationContext, type EstimateFrozenSnapshot,
-  type InvoiceConversionCommand, type PermissionId,
+  type AIReadAuthority, type InvoiceConversionCommand, type PermissionId,
 } from "@salesmora/contracts";
 import { authorize, resolveAuthorizedCollectionScope, reviewInvoiceDraftAmounts } from "@salesmora/domain";
 import {
-  AuthorizationAccessError, withCurrentWorkspaceMutation, withWorkspaceAuthorization, type WorkspaceIdentity,
+  AuthorizationAccessError, withCurrentWorkspaceMutation, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity,
 } from "../authorization/store";
 import { loadEstimateLifecycleContext, readDocumentParentInTransaction } from "../estimates/drafts";
 import { estimateParentId } from "../estimates/parent-context";
 import { readableParents, scopedEstimateQuery } from "../estimates/read";
 import { verifiedEstimateFrozenSnapshot } from "../estimates/sharing-paper";
+import { invoiceAssistantWorkspaceAllowed } from "./assistant-workspace";
 import {
   createInvoiceDraft, InvoiceDraftCancelledError, InvoiceDraftConflictError,
   InvoiceDraftContextError, InvoiceDraftValidationError, requireInvoiceCreation, requireUnissuedInvoice,
@@ -159,6 +161,34 @@ export async function readInvoiceConversionReview(
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) =>
     (await loadReview(trx, context, input.estimateId, false)).review);
+}
+
+export function openAIInvoiceConversion(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { estimateId } = aiInvoiceDraftInputs.open_invoice_conversion.parse(raw);
+  const signedRead = authority.grants['estimates.read'];
+  const signedHandoff = authority.grants['invoices.conversion.handoff'];
+  if (authority.grants['invoices.read'] !== 'workspace' || authority.grants['customers.read'] !== 'workspace' ||
+      !signedRead || !signedHandoff) throw new AuthorizationAccessError();
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    if (!await invoiceAssistantWorkspaceAllowed(trx, context)) throw new AuthorizationAccessError();
+    const current = resolveAuthorizedCollectionScope(context, "estimates.read");
+    if (!current.allowed || (current.scope !== "workspace" && current.scope !== "assigned_job"))
+      throw new AuthorizationAccessError();
+    const scope = signedRead === "assigned_job" || signedHandoff === "assigned_job" ? "assigned_job" : current.scope;
+    if (scope === "assigned_job" && !resolveAuthorizedCollectionScope(context, "jobs.read").allowed)
+      throw new AuthorizationAccessError();
+    const estimate = await scopedEstimateQuery(trx, context, scope).where("e.id", estimateId).first("e.id");
+    if (!estimate) throw new AuthorizationAccessError();
+    const { review, estimateNumber } = await loadReview(trx, context, estimateId, false);
+    if (await trx("invoiceEstimateConversions").where({ workspaceId: context.workspaceId, estimateNumber }).first("estimateNumber"))
+      throw new InvoiceConversionConflictError();
+    return {
+      id: estimateId, number: review.number, revision: review.revision, version: review.expectedVersion,
+      name: review.name, totalCents: review.totalCents, customerName: review.customer.name,
+      customerAssociationUnverified: review.customerAssociationUnverified,
+      nextStep: "In SalesMora, select the estimate to review and confirm creation of an unissued invoice draft.",
+    };
+  });
 }
 
 export async function searchInvoiceConversionEstimates(

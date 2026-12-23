@@ -90,6 +90,7 @@ export function AdminWorkspacePlanChange({
   const [stage, setStage] = useState<Stage>('review');
   const [plan, setPlan] = useState<Plan>('premium');
   const [reason, setReason] = useState('');
+  const [acknowledged, setAcknowledged] = useState(false);
   const [quote, setQuote] = useState<Quote | null>(null);
   const [methods, setMethods] = useState<Method[]>([]);
   const [method, setMethod] = useState<Method>('passkey');
@@ -146,6 +147,7 @@ export function AdminWorkspacePlanChange({
           preview.data.quote.plan !== plan || !isAdminManagedQuote(preview.data.quote)) {
           throw new WorkspacePlanChangeRequestError(copy.responseInvalid, 502);
         }
+        setAcknowledged(false);
         setQuote(preview.data.quote);
         setStage('quote');
         return;
@@ -164,6 +166,7 @@ export function AdminWorkspacePlanChange({
             operation: 'start',
             workspaceId,
             quoteId: quote.id,
+            ...(quote.kind === 'downgrade' && acknowledged ? { acknowledgeAiDisconnect: true } : {}),
             reason: reason.trim(),
           }),
         );
@@ -214,7 +217,7 @@ export function AdminWorkspacePlanChange({
     (stage === 'review' && (
       reason.trim().length < 10 || reason.trim().length > 500 || plan === subscription?.plan
     )) ||
-    (stage === 'quote' && (!quote || quoteExpired)) ||
+    (stage === 'quote' && (!quote || quoteExpired || (quote.kind === 'downgrade' && !acknowledged))) ||
     (stage === 'verification' && (
       !methods.includes(method) || (method === 'totp' && !/^\d{6}$/.test(code.trim()))
     ));
@@ -315,6 +318,13 @@ export function AdminWorkspacePlanChange({
                 <dt className="text-muted">{copy.expiresAt}</dt>
                 <dd className="m-0">{copy.date(quote.expiresAt)}</dd>
               </dl>
+              {quote.kind === 'downgrade' && (
+                <label className="flex min-h-11 cursor-pointer items-start gap-3 text-sm leading-6 text-ink">
+                  <input type="checkbox" required checked={acknowledged} disabled={pending}
+                    className="mt-1 size-4 shrink-0 accent-primary" onChange={event => setAcknowledged(event.target.checked)} />
+                  {copy.disconnectAI}
+                </label>
+              )}
               {quoteExpired && <p className="m-0 text-sm text-error" role="alert">{copy.quoteExpired}</p>}
             </section>
           )}

@@ -105,6 +105,13 @@ function rowResult(row: DeliveryRow) {
   return invoiceDeliveryQueueResultSchema.parse({ state: row.status, deliveryId: row.id });
 }
 
+export async function canQueueInvoiceEmail(trx: Knex.Transaction, context: AuthorizationContext, invoiceId: string) {
+  requireRead(context, invoiceId);
+  return maySend(context, invoiceId) &&
+    invoiceEmailDeliveryAvailable(process.env.BETTER_AUTH_URL ?? "") &&
+    await isFeatureFlagEnabled(trx, "invoice.sharing.enabled", context.workspaceId);
+}
+
 export async function readInvoiceDelivery(
   db: Knex,
   identity: WorkspaceIdentity,
@@ -184,10 +191,7 @@ export async function createInvoiceDelivery(
   const input = invoiceDeliveryRequestSchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
-    requireRead(context, input.invoiceId);
-    if (!maySend(context, input.invoiceId) ||
-        !invoiceEmailDeliveryAvailable(process.env.BETTER_AUTH_URL ?? "") ||
-        !await isFeatureFlagEnabled(trx, "invoice.sharing.enabled", context.workspaceId)) {
+    if (!await canQueueInvoiceEmail(trx, context, input.invoiceId)) {
       throw new AuthorizationAccessError();
     }
     const issuance = await trx<IssuanceRow>("invoiceIssuances")

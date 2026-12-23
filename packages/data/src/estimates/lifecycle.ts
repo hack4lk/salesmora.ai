@@ -2,11 +2,13 @@ import { squareEstimateCheckouts } from "../integrations/square-checkout-store";
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
-  estimateArchiveCommandSchema, estimateHistoryQuerySchema, voidEstimateSchema,
-  type AuthorizationContext, type EstimateArchiveReceipt, type EstimateLifecycleRead, type EstimateVoidReceipt, type PermissionId,
+  aiEstimateDraftInputs, estimateArchiveCommandSchema, estimateHistoryQuerySchema, voidEstimateSchema,
+  type AIReadAuthority, type AuthorizationContext, type EstimateArchiveReceipt, type EstimateLifecycleRead, type EstimateStatus, type EstimateVoidReceipt, type PermissionId,
 } from "@salesmora/contracts";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { resolveAuthorizedCollectionScope } from "@salesmora/domain";
+import { AuthorizationAccessError, withCurrentWorkspaceMutation, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 import { EstimateDraftConflictError, EstimateDraftValidationError, loadEstimateLifecycleContext } from "./drafts";
+import { scopedEstimateQuery } from "./read";
 import { stopEstimateDeliveries } from "./delivery";
 import { projectEstimateActivity, type EstimateActivityRow } from "./history";
 
@@ -105,6 +107,77 @@ export async function setEstimateArchived(
     setEstimateArchivedInTransaction(trx, context, input));
 }
 
+function checkArchiveState(mode: "archive" | "restore", status: EstimateStatus, archived: boolean) {
+  if (mode === "archive" && (archived || !["accepted", "declined", "expired", "superseded", "void"].includes(status)))
+    throw new EstimateDraftValidationError("Only an unarchived Accepted, Declined, Expired, Superseded or Void estimate can be archived.");
+  if (mode === "restore" && !archived)
+    throw new EstimateDraftValidationError("Only an archived estimate can be restored.");
+}
+
+function aiArchiveEstimates(trx: Knex.Transaction, context: AuthorizationContext, authority: AIReadAuthority) {
+  const granted = authority.grants['estimates.archive'];
+  const signedRead = authority.grants['estimates.read'];
+  const read = resolveAuthorizedCollectionScope(context, 'estimates.read');
+  if (!granted || !signedRead || !read.allowed || (read.scope !== 'workspace' && read.scope !== 'assigned_job'))
+    throw new AuthorizationAccessError();
+  const scope = granted === 'assigned_job' || signedRead === 'assigned_job' ? 'assigned_job' : read.scope;
+  if (scope === 'assigned_job' && !resolveAuthorizedCollectionScope(context, 'jobs.read').allowed)
+    throw new AuthorizationAccessError();
+  return scopedEstimateQuery(trx, context, scope);
+}
+
+export function prepareAIEstimateArchive(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { estimateNumber, revision, action } = aiEstimateDraftInputs.prepare_estimate_archive.parse(raw);
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    const match = await aiArchiveEstimates(trx, context, authority)
+      .where({ "e.estimateNumber": Number(estimateNumber.slice(4)), "e.revision": revision }).first("e.id");
+    if (!match) throw new AuthorizationAccessError();
+    const { row, status, canArchive } = await loadEstimateLifecycleContext(trx, context, match.id);
+    if (!canArchive) throw new AuthorizationAccessError();
+    const archived = row.archivedAt !== null;
+    checkArchiveState(action, status, archived);
+    const reviewId = randomUUID();
+    const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
+    await trx("aiEstimateArchiveReviews").insert({
+      workspaceId: context.workspaceId, actorId: context.userId, id: reviewId,
+      estimateId: row.id, estimateVersion: row.version, mode: action, status, expiresAt,
+    });
+    const effect = action === "archive" ? "Moves this revision to the Estimates archive."
+      : "Removes this revision from the Estimates archive. Normal revision visibility rules still apply.";
+    return {
+      id: row.id, number: `EST-${String(row.estimateNumber).padStart(4, "0")}`, revision: row.revision,
+      name: row.name, status, version: row.version, archived, action, reviewId, expiresAt: expiresAt.toISOString(),
+      effect: status === "accepted" ? `${effect} This changes the estimate version. Invoice draft conversion requires an acceptance for the current version.` : effect,
+    };
+  });
+}
+
+export function confirmAIEstimateArchive(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiEstimateDraftInputs.confirm_estimate_archive.parse(raw);
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    const match = await aiArchiveEstimates(trx, context, authority).where("e.id", input.estimateId).first("e.id");
+    if (!match) throw new AuthorizationAccessError();
+    const { status, canArchive } = await loadEstimateLifecycleContext(trx, context, input.estimateId);
+    if (!canArchive) throw new AuthorizationAccessError();
+    const review = await trx("aiEstimateArchiveReviews").where({
+      workspaceId: context.workspaceId, actorId: context.userId, id: input.reviewId,
+      estimateId: input.estimateId, estimateVersion: input.expectedVersion, mode: input.action,
+    }).first<{ status: EstimateStatus; expiresAt: Date }>();
+    if (!review) throw new EstimateDraftConflictError("Prepare a review for this revision and action before confirming.");
+    const committed = await trx("estimate_operation_receipts")
+      .where({ workspaceId: context.workspaceId, submissionId: input.reviewId }).first("submissionId");
+    if (!committed && (review.status !== status || review.expiresAt.getTime() <= Date.now()))
+      throw new EstimateDraftConflictError("The review expired or the estimate changed. Prepare a new review.");
+    const receipt = await setEstimateArchivedInTransaction(trx, context, {
+      workspaceId: context.workspaceId, estimateId: input.estimateId, expectedVersion: input.expectedVersion,
+      submissionId: input.reviewId, mode: input.action,
+    }, "assistant-confirmed");
+    return { id: receipt.estimateId, version: receipt.version, archived: receipt.archived, updatedAt: receipt.updatedAt };
+  });
+}
+
 /** Callers must hold the exclusive workspace authorization transaction. */
 export async function setEstimateArchivedInTransaction(
   trx: Knex.Transaction, context: AuthorizationContext, raw: unknown,
@@ -130,13 +203,7 @@ export async function setEstimateArchivedInTransaction(
     return { estimateId: row.id, version: row.version, archived, updatedAt: row.updatedAt.toISOString() };
   }
   if (row.version !== input.expectedVersion) throw new EstimateDraftConflictError();
-  if (archived) {
-    if (row.archivedAt || !["accepted", "declined", "expired", "superseded", "void"].includes(status)) {
-      throw new EstimateDraftValidationError("Only an unarchived Accepted, Declined, Expired, Superseded or Void estimate can be archived.");
-    }
-  } else if (!row.archivedAt) {
-    throw new EstimateDraftValidationError("Only an archived estimate can be restored.");
-  }
+  checkArchiveState(input.mode, status, row.archivedAt !== null);
   const [updated] = await trx("estimates")
     .where({ workspaceId: identity.workspaceId, id: row.id, version: input.expectedVersion })
     .update({

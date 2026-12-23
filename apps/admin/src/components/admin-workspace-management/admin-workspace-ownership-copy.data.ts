@@ -24,6 +24,6 @@ export const adminWorkspaceOwnershipCopy = {
   continue: 'Continue to verification',
   confirm: 'Verify and transfer ownership',
   pending: 'Working…',
-  completed: 'Ownership transferred. Both people have been queued for email notification.',
-  preview: 'The current Owner becomes an Admin, and the selected member becomes Owner. The new Owner receives full control, including billing and workspace deletion.',
+  completed: 'Ownership transferred. Both people have been queued for email notification. Allow up to 15 minutes for changes to take effect in connected AI assistants.',
+  preview: 'The current Owner becomes an Admin, and the selected member becomes Owner. The new Owner receives full control, including billing and workspace deletion. Connected AI assistants may retain the previous permissions for up to 15 minutes.',
 } as const;

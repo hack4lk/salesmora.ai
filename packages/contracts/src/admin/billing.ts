@@ -119,6 +119,7 @@ export const adminWorkspacePlanChangeOperationSchema = z.union([
     operation: z.literal('start'),
     workspaceId: z.uuid(),
     quoteId: z.uuid(),
+    acknowledgeAiDisconnect: z.literal(true).optional(),
     reason: adminPlanChangeReason,
   }).strict(),
   z.object({

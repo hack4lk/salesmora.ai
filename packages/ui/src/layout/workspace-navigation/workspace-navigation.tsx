@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import HubOutlined from "@mui/icons-material/HubOutlined";
 import HomeOutlined from "@mui/icons-material/HomeOutlined";
 import InboxOutlined from "@mui/icons-material/InboxOutlined";
 import PeopleOutlined from "@mui/icons-material/PeopleOutlined";
@@ -46,6 +47,7 @@ export interface WorkspaceNavigationProps {
   invoicesHref?: string;
   reportsHref?: string;
   workflowsHref?: string;
+  aiConnectionsHref?: string;
   integrationsHref?: string;
   /** Supply only when the server authorizes the Gantt chart. Omitted means deny. */
   ganttHref?: string;
@@ -100,6 +102,7 @@ const icons = {
   reports: BarChartOutlined,
   workflows: AssignmentOutlined,
   campaigns: CampaignOutlined,
+  "ai-connections": HubOutlined,
   integrations: IntegrationInstructionsOutlined,
   settings: SettingsOutlined,
 };
@@ -123,6 +126,7 @@ export function WorkspaceNavigation({
   invoicesHref = "/invoices",
   reportsHref = "/reports",
   workflowsHref = "/workflows",
+  aiConnectionsHref = "/ai-connections",
   integrationsHref = "/integrations",
   ganttHref,
   workOrdersHref = "/work-orders",
@@ -166,6 +170,7 @@ export function WorkspaceNavigation({
     invoices: invoicesHref,
     reports: reportsHref,
     workflows: workflowsHref,
+    "ai-connections": aiConnectionsHref,
     integrations: integrationsHref,
     "work-orders": workOrdersHref,
     materials: materialsHref,

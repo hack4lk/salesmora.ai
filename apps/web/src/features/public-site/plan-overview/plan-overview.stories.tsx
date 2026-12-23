@@ -28,6 +28,12 @@ export const Default: Story = {
     for (const [index, link] of links.entries()) {
       await expect(link).toHaveAttribute('href', `${args.createAccountHref}?plan=${paidWorkspacePlanIds[index]}`);
     }
+    const cards = canvas.getAllByRole('article');
+    await expect(within(cards[0]).queryByText(copy.aiConnections)).not.toBeInTheDocument();
+    for (const card of cards.slice(1)) {
+      await expect(within(card).getByText(copy.aiConnections)).toBeVisible();
+      await expect(within(card).getByRole('list').firstElementChild).toHaveTextContent(copy.aiConnections);
+    }
     await expect(canvas.getByText('Unlimited published capture sources', { exact: false })).toBeVisible();
     for (const count of [2, 10, 25]) {
       await expect(canvas.getByText(`${count} AI-assisted workflows`, { exact: false })).toBeVisible();

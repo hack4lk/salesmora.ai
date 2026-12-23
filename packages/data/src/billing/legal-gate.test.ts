@@ -25,14 +25,14 @@ beforeEach(() => {
 
 describe('cancellation-only confirmation', () => {
   it('rejects a paid-plan quote before any provider action', async () => {
-    await expect(confirmPlanChange(db, 'user', 'workspace', 'quote', false, undefined, true))
+    await expect(confirmPlanChange(db, 'user', 'workspace', 'quote', false, undefined, { cancellationOnly: true }))
       .rejects.toThrow('Only subscription cancellation is available.');
     expect(mocks.lock).toHaveBeenCalled();
     expect(mocks.owner).toHaveBeenCalled();
   });
   it('permits an existing cancellation quote', async () => {
     mocks.quote = { kind: 'free', targetPlan: 'free', state: 'scheduled' };
-    await expect(confirmPlanChange(db, 'user', 'workspace', 'quote', false, undefined, true))
+    await expect(confirmPlanChange(db, 'user', 'workspace', 'quote', false, undefined, { cancellationOnly: true }))
       .resolves.toEqual({ status: 'scheduled' });
   });
 });

@@ -68,7 +68,9 @@ export async function liveChatResponse(
   const authorize = async (tool?: ChatToolId, operation?: LeadOperationId) =>
     checkTool(await currentAuthority(), tool, operation);
   const history: Awaited<ReturnType<typeof readThreads>> = request.threadId
-    ? await withDatabaseOperation("history", () => readThreads(identity, turn.threadId, "runtime"))
+    ? await withDatabaseOperation("history", () => request.surfaceKey === 'help'
+      ? readThreads(identity, turn.threadId, 'runtime', 'help')
+      : readThreads(identity, turn.threadId, "runtime"))
     : { threadId: turn.threadId, turns: [], messages: [{ id: turn.id, turnId: turn.id, role: "user", text: request.message }] };
   if (!("messages" in history) || !history.messages)
     throw new AuthorizationAccessError();
@@ -137,12 +139,12 @@ export async function liveChatResponse(
   const presentationCapabilities = {
     tools: availableChatTools(setupAuthority, request.surfaceKey, liveChatTools),
     leadOperations: availableLeadOperations(setupAuthority, request.surfaceKey),
-    customerOperations: availableCustomerOperations(setupAuthority),
-    captureOperations: availableCaptureSetupOperations(setupAuthority),
+    customerOperations: request.surfaceKey === 'help' ? [] : availableCustomerOperations(setupAuthority),
+    captureOperations: request.surfaceKey === 'help' ? [] : availableCaptureSetupOperations(setupAuthority),
     workflowEditing: workflowRecipes.some(kind => canEditWorkflow(setupAuthority, kind)),
     workflowRecipes,
   };
-  const contextualMessages = reference || calendarClock
+  const contextualMessages = request.surfaceKey !== 'help' && (reference || calendarClock)
     ? [
         ...safeHistory.slice(0, -1),
         {
@@ -171,7 +173,7 @@ export async function liveChatResponse(
           process.env.OPENAI_API_KEY!,
           undefined,
           chatUsageRecorder(identity, turn.id),
-          { intentRouting: process.env.CHAT_INTENT_ROUTING === 'true' },
+          { intentRouting: process.env.CHAT_INTENT_ROUTING === 'true', helpOnly: request.surfaceKey === 'help' },
         ),
       authorize,
       capabilities: async () => {

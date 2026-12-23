@@ -43,6 +43,21 @@ const model = (plan: ConversationModel['plan']): ConversationModel => ({
 });
 
 describe('request-local presentation capabilities', () => {
+  it('keeps Help capabilities and history separate from business tools and page references', async () => {
+    mocks.history.mockResolvedValue({
+      threadId: id, turns: [], messages: [{ id, turnId: id, role: 'user', text: request.message }],
+    });
+    mocks.setup.mockResolvedValue({ context: authority, reference: { secret: 'Business page reference' }, calendarClock: { today: '2026-12-18' } });
+    const planning = vi.fn<ConversationModel['plan']>(async () => [{ name: 'search_help', args: { query: 'Create a lead' } }]);
+    await liveChatResponse(identity, { ...request, surfaceKey: 'help', threadId: id }, { ...turn, surfaceKey: 'help' },
+      new AbortController().signal, async () => {}, 'trusted-session', model(planning));
+    expect(mocks.history).toHaveBeenCalledExactlyOnceWith(identity, id, 'runtime', 'help');
+    expect(planning.mock.calls[0][1]).toEqual(['search_help']);
+    expect(planning.mock.calls[0][3]).toEqual([]);
+    expect(planning.mock.calls[0][4]).toEqual([]);
+    expect(planning.mock.calls[0][5]).toEqual([]);
+    expect(JSON.stringify(planning.mock.calls[0][0])).not.toContain('Business page reference');
+  });
   it('uses setup capabilities for planning, graph dispatch and answer without DB capability reloads', async () => {
     const planning = vi.fn<ConversationModel['plan']>(async () => [
       { name: 'leads_query', args: { request: { operation: 'pipeline_summary', input: {} } } },

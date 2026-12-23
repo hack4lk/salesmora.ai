@@ -209,7 +209,7 @@ describe('shared app, Leads capability and chat authorization', () => {
       expect(authorizeLeadOperation(c, surface, 'create').allowed).toBe(role !== 'field');
     }
     expect(availableLeadOperations(c, 'leads.create')).toEqual(role === 'field' ? [] : ['create']);
-    for (const surface of ['settings.overview', 'settings.permissions']) {
+    for (const surface of ['settings.overview', 'settings.permissions', 'help']) {
       expect(availableChatTools(c, surface, chatToolIds)).toEqual(['search_help']);
       expect(availableLeadOperations(c, surface)).toEqual([]);
     }
@@ -235,6 +235,7 @@ describe('shared app, Leads capability and chat authorization', () => {
     c.policy.grants = c.policy.grants.filter(grant => grant.role !== 'office' || grant.permission !== 'assistant.use');
     expect(authorizeChatTurn(c, request).allowed).toBe(false);
     expect(availableChatTools(c, 'home', chatToolIds)).toEqual([]);
+    expect(availableChatTools(c, 'help', chatToolIds)).toEqual([]);
   });
   it('rejects forged authority and other workspaces', () => {
     expect(authorizeChatTurn(context('owner'), { ...request, workspaceId: '00000000-0000-4000-8000-000000000003' }).allowed).toBe(false);

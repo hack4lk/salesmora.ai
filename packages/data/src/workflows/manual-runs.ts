@@ -4,13 +4,13 @@ import { randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import { z } from "zod";
 import { workflowBriefingSnapshotSchema, workflowDefinitionSchema, workflowRunConfirmSchema, workflowRunPreviewSchema, workflowRunRequestSchema,
-  workflowRunResultSchema, type AuthorizationContext, type PermissionId, type WorkflowDefinition } from "@salesmora/contracts";
-import { isVisitWorkflow, canRunWorkflow } from "@salesmora/domain";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
-import { WorkflowConflictError } from "./store";
+  aiWorkflowHandoffInput, workflowRunResultSchema, type AIReadAuthority, type AuthorizationContext, type PermissionId, type WorkflowDefinition } from "@salesmora/contracts";
+import { availableWorkflowRecipes, canEditWorkflow, isVisitWorkflow, canRunWorkflow } from "@salesmora/domain";
+import { AuthorizationAccessError, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { aiWorkflowColumns, aiWorkflowIdentity, type AIWorkflowSummary, visibleWorkflows, workflowAccess, WorkflowConflictError } from "./store";
 import { deliverWorkflowReminders, workflowEstimateEligibility, workflowParticipantsEligible, unassignedLeadEligibility, workflowRecordKind } from "./execution";
 
-async function runnable(trx: Knex.Transaction, context: AuthorizationContext, input: { id: string; version: number; workspaceId: string }) {
+async function requireRunnableWorkflow(trx: Knex.Transaction, context: AuthorizationContext, input: { id: string; version: number; workspaceId: string }) {
   if (input.workspaceId !== context.workspaceId || !(canRunWorkflow(context) || canRunWorkflow(context, "unassigned_lead") || canRunWorkflow(context, "unassigned_visit"))) throw new AuthorizationAccessError();
   const row = await trx("workflows").where({ workspaceId: context.workspaceId, id: input.id }).whereNull("deletedAt")
     .first<{ status: string; version: number; definition: unknown; publisherId: string | null }>("status", "version", "definition", "publisherId");
@@ -45,7 +45,7 @@ export async function previewWorkflowRun(db: Knex, identity: WorkspaceIdentity, 
   const input = workflowRunRequestSchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(db, identity, enabled, true, async (trx, context) => {
-    const definition = await runnable(trx, context, input);
+    const definition = await requireRunnableWorkflow(trx, context, input);
     if (definition.kind === "weekly_briefing") {
       const briefing = await generateWorkflowBriefing(trx, context, definition.timezone);
       const id = randomUUID();
@@ -81,7 +81,7 @@ export async function confirmWorkflowRun(db: Knex, identity: WorkspaceIdentity, 
   const input = workflowRunConfirmSchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(db, identity, enabled, true, async (trx, context) => {
-    const definition = await runnable(trx, context, input);
+    const definition = await requireRunnableWorkflow(trx, context, input);
     const review = await trx("workflowManualRuns").where({ id: input.previewId, workspaceId: context.workspaceId,
       workflowId: input.id, actorId: context.userId, version: input.version })
       .first<{ recordIds: unknown; recordKind: string; briefingSnapshot: unknown; reviewedVisits: unknown; expiresAt: Date; result: unknown }>("recordIds", "recordKind", "briefingSnapshot", "reviewedVisits", "expiresAt", "result");
@@ -134,5 +134,28 @@ export async function confirmWorkflowRun(db: Knex, identity: WorkspaceIdentity, 
     await trx("workflowManualRuns").where({ id: input.previewId, workspaceId: context.workspaceId })
       .update({ result: JSON.stringify(result), completedAt: trx.fn.now() });
     return result;
+  });
+}
+
+export async function openAIWorkflowReview(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiWorkflowHandoffInput.parse(raw);
+  const grant = { publish: "workflows.publish.handoff", resume: "workflows.resume.handoff", "run-now": "workflows.run.handoff" } as const;
+  const identity = aiWorkflowIdentity(authority, grant[input.action]);
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    const access = workflowAccess(context);
+    if (!access.read) throw new AuthorizationAccessError();
+    if (!input.workflowId) {
+      if (!availableWorkflowRecipes(context).length) throw new AuthorizationAccessError();
+      return { action: input.action };
+    }
+    const workflow = await visibleWorkflows(trx, context.workspaceId).where("w.id", input.workflowId)
+      .first<(AIWorkflowSummary & { definition: unknown }) | undefined>(...aiWorkflowColumns, "w.definition");
+    if (!workflow) throw new AuthorizationAccessError();
+    if (input.action === "resume" && (!access.manage || workflow.status !== "paused")) throw new AuthorizationAccessError();
+    if (input.action === "publish" && !canEditWorkflow(context, workflowDefinitionSchema.parse(workflow.definition).kind))
+      throw new AuthorizationAccessError();
+    if (input.action === "run-now")
+      await requireRunnableWorkflow(trx, context, { workspaceId: context.workspaceId, id: workflow.id, version: workflow.version });
+    return { action: input.action, id: workflow.id, name: workflow.name, version: workflow.version };
   });
 }

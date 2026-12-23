@@ -255,6 +255,37 @@ name and requested service, and working versioned help citations. Both turns
 completed without failure or business-action events. Staging also correctly
 answered that email may be blank, but must be valid if entered.
 
+The web browser-tab icon uses the existing SalesMora Mosaic brand mark through
+Next.js's file-based `apps/web/src/app/icon.svg` metadata convention.
+
+The Help center is available at `/help?workspace=<id>` from the help icon next
+to the notification bell, including on Home. The route requires a signed-in,
+currently authorized workspace member. It uses the shared embedded assistant
+UI without a second floating launcher. Sending requires `assistant.use` and
+the existing workspace chat availability configuration; otherwise it is explicitly
+disabled. The Help surface allows only `search_help`, forces a fresh authorized
+vector search each turn, rejects business page context, and cannot read business
+records or prepare actions. Answers must use current retrieved evidence; empty
+results produce an explicit insufficient-information response without answer
+generation. Help assistant replies render Markdown emphasis, headings, lists,
+and code through a restricted renderer; user messages stay plain text. Raw HTML,
+images, and clickable Markdown links are disabled. Source-document links and
+action supplements are not displayed. The general assistant's text rendering is
+unchanged.
+Help history is isolated from general assistant threads in admission, history
+reads, cache keys, and browser persistence (also scoped to the Help viewer).
+Streaming, cancellation, retry, quotas, and permission rechecks use the shared
+chat transport/runtime. The gallery includes the approved "SalesMora - creating
+lead forms" video, configured in `help-page.data.ts`; videos use a
+privacy-enhanced YouTube embed in the modal. Its approved YouTube thumbnail is
+served locally from `apps/web/public/help/creating-lead-forms.jpg`; videos
+without a thumbnail retain the generic play-card artwork.
+The general assistant retains its business tools and existing conversation
+history; versioned article routes are unchanged. Preview the integrated shell
+under `Workspace/WorkspaceShell/HelpPage` and mocked live Help transport under
+`Help/ConnectedHelpPage` in Storybook. These stories do not call a live provider
+or vector database; article expansion and publication are a separate step.
+
 To administer help, edit the canonical `knowledge/operations/` corpus and
 manifest, review its product-status/role/capability metadata, then follow the
 [guarded staging-first publication procedure](staging-knowledge-publication.md).

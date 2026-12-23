@@ -5,10 +5,10 @@ import { apiQueryKeys, type ApiQueryScope } from '../api/api-query';
 import { apiRequest } from '../api/api-request';
 import { connectedAssistantData as copy } from './connected-assistant/connected-assistant.data';
 
-export function assistantHistoryOptions(scope: ApiQueryScope, threadId: string) {
-  const path = `/api/chat/threads?workspace=${encodeURIComponent(scope.workspaceId)}&thread=${encodeURIComponent(threadId)}`;
+export function assistantHistoryOptions(scope: ApiQueryScope, threadId: string, mode: 'general' | 'help' = 'general') {
+  const path = `/api/chat/threads?workspace=${encodeURIComponent(scope.workspaceId)}&thread=${encodeURIComponent(threadId)}${mode === 'help' ? '&mode=help' : ''}`;
   return {
-    ...apiReadOptions(scope, 'assistant-history', { threadId }, path, raw => {
+    ...apiReadOptions(scope, 'assistant-history', { threadId, ...(mode === 'help' ? { mode } : {}) }, path, raw => {
       const history = chatHistoryResponseSchema.parse(raw);
       if (history.threadId !== threadId) throw new Error(copy.unavailable);
       return history;

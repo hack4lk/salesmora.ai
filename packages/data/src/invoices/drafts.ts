@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
-  createInvoiceDraftSchema, invoiceDraftValuesSchema, resolveInvoiceDraftCreationSchema, updateInvoiceDraftSchema,
-  type AuthorizationContext, type InvoiceDraftValues, type PermissionId,
+  aiInvoiceDraftInputs, createInvoiceDraftSchema, invoiceDraftValuesSchema, resolveInvoiceDraftCreationSchema, updateInvoiceDraftSchema,
+  type AIInvoiceDraftFields, type AIReadAuthority, type AuthorizationContext, type InvoiceDraftValues, type PermissionId,
 } from "@salesmora/contracts";
-import { authorize, parseEstimateDecimal, resolveAuthorizedCollectionScope, reviewInvoiceDraftAmounts } from "@salesmora/domain";
-import { AuthorizationAccessError, withCurrentWorkspaceMutation, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { authorize, initialInvoiceDraftValues, parseEstimateDecimal, resolveAuthorizedCollectionScope, reviewInvoiceDraftAmounts } from "@salesmora/domain";
+import { AuthorizationAccessError, withCurrentWorkspaceMutation, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 import { memberOptions, readDocumentParentInTransaction } from "../estimates/drafts";
+import { scopedJobQuery } from "../jobs/query";
+import { invoiceAssistantWorkspaceAllowed } from "./assistant-workspace";
 
 export class InvoiceDraftConflictError extends Error {
   constructor() { super("This invoice changed. Reload its current details before saving."); }
@@ -26,6 +28,7 @@ type InvoiceRow = {
   message: string; paymentTerms: string; termsNote: string; internalNotes: string; paymentLink: string;
   issueDate: string | null; dueDate: string | null; discountType: "none" | "percent" | "amount";
   discountValue: string; taxRateMilliPercent: number; version: number; submissionHash: string;
+  totalCents: string | null;
   createdBy: string | null; createdAt: Date; updatedAt: Date;
 };
 type ItemRow = {
@@ -38,8 +41,9 @@ function submissionParent(input: { customerId: string; parentType: Parent["paren
     leadId: input.parentType === "lead" ? input.parentId : null, jobId: input.parentType === "job" ? input.parentId : null };
 }
 function submissionHash(parent: Parent, values: InvoiceDraftValues) {
-  return createHash("sha256").update(JSON.stringify({ parent, values })).digest("hex");
+  return hashInput({ parent, values });
 }
+const hashInput = (value: unknown) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 
 const resource = (context: AuthorizationContext, id: string) =>
   ({ kind: "invoice" as const, id, workspaceId: context.workspaceId });
@@ -240,7 +244,8 @@ export async function readInvoiceDraftEditorContext(db: Knex, identity: Workspac
   });
 }
 
-export async function createInvoiceDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown) {
+export async function createInvoiceDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown,
+  options?: { receiptHash: string }) {
   const input = createInvoiceDraftSchema.parse(raw);
   assertWorkspace(identity, input.workspaceId);
   return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
@@ -252,7 +257,7 @@ export async function createInvoiceDraft(db: Knex, identity: WorkspaceIdentity, 
     const parent = submissionParent(input);
     await requireCurrentContext(trx, context, parent);
     const amounts = checkedAmounts(input.values);
-    const hash = submissionHash(parent, input.values);
+    const hash = options?.receiptHash ?? submissionHash(parent, input.values);
     const prior = await trx("invoices").where({ workspaceId: context.workspaceId, submissionId: input.submissionId })
       .first<{ id: string; createdBy: string | null; submissionHash: string; createdAt: Date }>("id", "createdBy", "submissionHash", "createdAt");
     if (prior) {
@@ -295,7 +300,8 @@ export async function resolveInvoiceDraftCreation(db: Knex, identity: WorkspaceI
   });
 }
 
-export async function updateInvoiceDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown) {
+export async function updateInvoiceDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown,
+  options?: { preserveItems: boolean }) {
   const input = updateInvoiceDraftSchema.parse(raw);
   assertWorkspace(identity, input.workspaceId);
   return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
@@ -311,8 +317,106 @@ export async function updateInvoiceDraft(db: Knex, identity: WorkspaceIdentity, 
         version: row.version + 1, updatedAt: trx.fn.now() })
       .returning<{ id: string; version: number; updatedAt: Date }[]>(["id", "version", "updatedAt"]);
     if (!updated) throw new InvoiceDraftConflictError();
-    await trx("invoice_items").where({ workspaceId: context.workspaceId, invoiceId: row.id }).delete();
-    await writeItems(trx, context, row.id, input.values, amounts);
+    if (!options?.preserveItems) {
+      await trx("invoice_items").where({ workspaceId: context.workspaceId, invoiceId: row.id }).delete();
+      await writeItems(trx, context, row.id, input.values, amounts);
+    }
     return { id: updated.id, version: updated.version, updatedAt: updated.updatedAt.toISOString() };
+  });
+}
+
+function patchInvoiceValues(values: InvoiceDraftValues, fields: AIInvoiceDraftFields): InvoiceDraftValues {
+  return {
+    ...values,
+    details: { ...values.details, ...fields.details },
+    terms: { ...values.terms, ...fields.terms },
+    items: fields.items ?? values.items,
+    scope: fields.scope ?? values.scope,
+  };
+}
+
+export function readAIInvoiceDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { invoiceId } = aiInvoiceDraftInputs.get_invoice_draft.parse(raw);
+  if (authority.grants['invoices.read'] !== 'workspace' || authority.grants['invoices.draft.detail'] !== 'workspace')
+    throw new AuthorizationAccessError();
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    readScope(context);
+    if (!await invoiceAssistantWorkspaceAllowed(trx, context)) throw new AuthorizationAccessError();
+    const row = await findDraft(trx, context.workspaceId, invoiceId);
+    permit(context, "invoices.read", row.id);
+    const { details, items, terms, scope } = await valuesForRow(trx, row);
+    return {
+      id: row.id, version: row.version, name: details.name, recipientName: details.recipientName,
+      recipientEmail: details.recipientEmail, serviceAddress: details.serviceAddress, scope, terms,
+      totalCents: row.totalCents === null ? null : Number(row.totalCents),
+      items: items.map(({ catalog, ...item }) => ({ ...item, unit: catalog?.unit ?? item.unit })),
+    };
+  });
+}
+
+function requireSignedInvoiceWrite(authority: AIReadAuthority, permission: 'invoices.create' | 'invoices.update') {
+  if (authority.grants['invoices.read'] !== 'workspace' || authority.grants[permission] !== 'workspace' ||
+      authority.grants['customers.read'] !== 'workspace') throw new AuthorizationAccessError();
+}
+
+export function createAIInvoiceDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiInvoiceDraftInputs.create_invoice_draft.parse(raw);
+  requireSignedInvoiceWrite(authority, 'invoices.create');
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    if (!await invoiceAssistantWorkspaceAllowed(trx, context)) throw new AuthorizationAccessError();
+    const customer = await trx("customers").where("workspaceId", context.workspaceId).whereNull("archivedAt")
+      .whereRaw('?? = ?::bigint', ['customerNumber', input.customerNumber.slice(3)]).first<{ id: string }>("id");
+    if (!customer) throw new AuthorizationAccessError();
+    requireInvoiceCreation(context, customer.id);
+    if (await trx("invoiceDraftUpdateReceipts").where({ workspaceId: context.workspaceId, submissionId: input.submissionId }).first("submissionId"))
+      throw new InvoiceDraftConflictError();
+    const { parent } = await readDocumentParentInTransaction(trx, context, "customer", customer.id);
+    const values = patchInvoiceValues(initialInvoiceDraftValues(parent, context.userId), input.fields);
+    return createInvoiceDraft(trx, identity, enabled, {
+      workspaceId: context.workspaceId, customerId: customer.id, parentId: customer.id,
+      parentType: "customer", submissionId: input.submissionId, values,
+    }, { receiptHash: hashInput({ ...input, customerId: customer.id }) });
+  });
+}
+
+export function updateAIInvoiceDraft(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiInvoiceDraftInputs.update_invoice_draft.parse(raw);
+  requireSignedInvoiceWrite(authority, 'invoices.update');
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    readScope(context);
+    if (!await invoiceAssistantWorkspaceAllowed(trx, context)) throw new AuthorizationAccessError();
+    const row = await findDraft(trx, context.workspaceId, input.invoiceId, true);
+    permit(context, "invoices.update", row.id);
+    await requireCurrentContext(trx, context, row);
+    if (row.parentType === 'lead' && (!authority.grants['leads.read'] ||
+      (authority.grants['leads.read'] === 'assigned' && !await trx('leads')
+        .where({ workspaceId: context.workspaceId, id: row.leadId, ownerId: context.userId }).first('id'))))
+      throw new AuthorizationAccessError();
+    if (row.parentType === 'job') {
+      if (!authority.grants['jobs.read']) throw new AuthorizationAccessError();
+      const { query } = scopedJobQuery(trx, context, authority.grants['jobs.read'] === 'assigned');
+      if (!await query.where('j.id', row.jobId).first('j.id')) throw new AuthorizationAccessError();
+    }
+    const inputHash = hashInput(input);
+    const key = { workspaceId: context.workspaceId, submissionId: input.submissionId };
+    const prior = await trx("invoiceDraftUpdateReceipts").where(key).first();
+    if (prior) {
+      if (prior.actorId !== context.userId || prior.invoiceId !== row.id || prior.inputHash !== inputHash)
+        throw new InvoiceDraftConflictError();
+      return { id: row.id, version: Number(prior.version), updatedAt: (prior.updatedAt as Date).toISOString() };
+    }
+    if (await trx("invoices").where(key).first("id") || await hasConversionSubmission(trx, context, input.submissionId))
+      throw new InvoiceDraftConflictError();
+    if (row.version !== input.expectedVersion) throw new InvoiceDraftConflictError();
+    const values = patchInvoiceValues(await valuesForRow(trx, row), input.fields);
+    const result = await updateInvoiceDraft(trx, identity, enabled, {
+      workspaceId: context.workspaceId, invoiceId: row.id, expectedVersion: input.expectedVersion, values,
+    }, { preserveItems: input.fields.items === undefined });
+    await trx("invoiceDraftUpdateReceipts").insert({
+      ...key, actorId: context.userId, invoiceId: row.id, inputHash, version: result.version, updatedAt: result.updatedAt,
+    });
+    return result;
   });
 }

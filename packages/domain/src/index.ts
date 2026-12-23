@@ -1,5 +1,5 @@
 export { createDefaultWorkspacePolicy, validateWorkspacePolicy } from './authorization/policy';
-export { authorize, authorizePolicyChange, resolveAuthorizedCollectionScope, resolveInvoiceReportScope, type AuthorizationDecision, type AuthorizedScope, type PolicyChangeDecision } from './authorization/authorize';
+export { aiConnectionGrants, aiEstimateDraftGrants, aiLeadGrants, authorize, authorizePolicyChange, resolveAuthorizedCollectionScope, resolveInvoiceReportScope, type AuthorizationDecision, type AuthorizedScope, type PolicyChangeDecision } from './authorization/authorize';
 export { workspacePlanCatalogVersion, workspacePlanCatalog, getWorkspacePlan, workspaceUsagePeriod, remainingPlanAllowance } from './billing/plans';
 export * from './billing/plan-override';
 export * from './jobs/lifecycle';
@@ -12,6 +12,7 @@ export * from './calendar/gantt';
 export * from './estimates/items';
 export { parseEstimateDecimal, roundEstimateHalfUp } from './estimates/decimal';
 export * from './estimates/totals';
+export * from './estimates/draft-defaults';
 export * from './invoices/draft';
 export * from './estimates/state';
 export * from './estimates/sharing';

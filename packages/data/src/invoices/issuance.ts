@@ -134,17 +134,22 @@ export async function readInvoiceIssuanceReview(
 ) {
   const input = invoiceIssuanceReviewQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
-  return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
-    const { review: baseReview } = await loadReview(trx, context, input.invoiceId, false);
-    const checkout = baseReview.canIssue ? await squareCheckoutLocation(trx, identity.workspaceId, baseReview.paper) : undefined;
-    const review = checkout ? { ...baseReview, squareCheckoutRevision: checkout.revision } : baseReview;
-    if (!review.paper?.content.business.logoPath) return invoiceStaffIssuanceReviewSchema.parse(review);
-    const business = { ...review.paper.content.business,
-      logoPath: `/api/invoices/${input.invoiceId}/review-logo?version=${review.version}&reviewHash=${review.reviewHash}` };
-    // The hash binds the unprojected saved logo reference, not this staff-only URL.
-    return invoiceStaffIssuanceReviewSchema.parse({
-      ...review, paper: { ...review.paper, content: { ...review.paper.content, business } },
-    });
+  return withWorkspaceAuthorization(db, identity, enabled, false, (trx, context) =>
+    readInvoiceIssuanceReviewInTransaction(trx, context, input.invoiceId));
+}
+
+export async function readInvoiceIssuanceReviewInTransaction(
+  trx: Knex.Transaction, context: AuthorizationContext, invoiceId: string,
+) {
+  const { review: baseReview } = await loadReview(trx, context, invoiceId, false);
+  const checkout = baseReview.canIssue ? await squareCheckoutLocation(trx, context.workspaceId, baseReview.paper) : undefined;
+  const review = checkout ? { ...baseReview, squareCheckoutRevision: checkout.revision } : baseReview;
+  if (!review.paper?.content.business.logoPath) return invoiceStaffIssuanceReviewSchema.parse(review);
+  const business = { ...review.paper.content.business,
+    logoPath: `/api/invoices/${invoiceId}/review-logo?version=${review.version}&reviewHash=${review.reviewHash}` };
+  // The hash binds the unprojected saved logo reference, not this staff-only URL.
+  return invoiceStaffIssuanceReviewSchema.parse({
+    ...review, paper: { ...review.paper, content: { ...review.paper.content, business } },
   });
 }
 

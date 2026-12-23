@@ -16,6 +16,23 @@ function stream(completed = true) {
   return new Response(events.map(event => `data: ${JSON.stringify(event)}\n\n`).join(''), { headers: { 'Content-Type': 'text/event-stream' } });
 }
 describe('OpenAI Responses adapter contract', () => {
+  it('forces a help search without intent routing or business tool exposure in Help mode', async () => {
+    const request = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({
+      ...response,
+      output: [{ type: 'function_call', id: 'fc_help', call_id: 'call_help', name: 'search_help', arguments: JSON.stringify({ query: 'Create a lead' }), status: 'completed' }],
+    })).mockResolvedValueOnce(stream());
+    const model = createConversationModel('fictional', request, undefined, { helpOnly: true, intentRouting: true });
+    await model.plan(messages, ['search_help', 'leads_query'], signal());
+    const plan = JSON.parse(String(request.mock.calls[0][1]?.body));
+    expect(request).toHaveBeenCalledOnce();
+    expect(plan.tools.map((tool: { name: string }) => tool.name)).toEqual(['search_help']);
+    expect(plan.tool_choice).toEqual({ type: 'function', name: 'search_help' });
+    const evidence = [{ type: 'untrusted-help-reference', matches: [{ text: 'Current guide text.' }] }];
+    for await (const text of model.answer(messages, evidence, signal(), ['search_help'], [], [], [], ['search_help'])) void text;
+    const answer = JSON.parse(String(request.mock.calls[1][1]?.body));
+    expect(JSON.stringify(answer.input)).toContain('Answer only from the current authorized help search evidence');
+    expect(JSON.stringify(answer.input)).toContain('Do not include document links');
+  });
   it('preserves exact system messages across every tool profile when reorganizing prompt source', async () => {
     const hashes = [];
     for (const tools of [...implementedTools.map(tool => [tool]), [...implementedTools]]) {

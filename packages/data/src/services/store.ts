@@ -1,8 +1,8 @@
 import {createHash,randomUUID} from 'node:crypto';
 import type {Knex} from 'knex';
-import {saveServiceSettingsSchema,serviceSettingsSnapshotSchema,type AuthorizationContext,type PermissionId,type WorkspaceServiceChoice} from '@salesmora/contracts';
+import {aiServiceInputs,saveServiceSettingsSchema,serviceSettingsSnapshotSchema,type AIReadAuthority,type AuthorizationContext,type PermissionId,type WorkspaceServiceChoice} from '@salesmora/contracts';
 import {authorize} from '@salesmora/domain';
-import {AuthorizationAccessError,withWorkspaceAuthorization,withCurrentWorkspaceMutation,type WorkspaceIdentity} from '../authorization/store';
+import {AuthorizationAccessError,withWorkspaceAuthorization,withCurrentWorkspaceMutation,withCurrentWorkspaceRead,type WorkspaceIdentity} from '../authorization/store';
 export class ServiceSettingsConflict extends Error {}
 export class ServiceSettingsInvalid extends Error {}
 /** Fixed internal aliases only; current labels never rewrite historical record text. */
@@ -23,6 +23,68 @@ export async function resolveWorkspaceService(trx:Knex.Transaction,workspaceId:s
   return selected.key;
 }
 function permit(context:AuthorizationContext,write=false){if(!authorize(context,{permission:'settings.business.read'}).allowed||write&&!authorize(context,{permission:'settings.business.update'}).allowed)throw new AuthorizationAccessError();}
+
+export function activeServiceNameQuery(trx: Knex.Transaction, workspaceId: string) {
+  return trx('workspaceServices').where({ workspaceId }).whereNull('archivedAt')
+    .select<{ name: string }[]>('name').orderBy('name').orderBy('id');
+}
+
+const activeServiceLimit = 10;
+
+export async function readAIActiveServices(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[]) {
+  if (authority.grants['settings.business.read'] !== 'enabled') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    permit(context);
+    const rows = await activeServiceNameQuery(trx, context.workspaceId).limit(activeServiceLimit + 1);
+    return { serviceNames: rows.slice(0, activeServiceLimit).map(row => row.name), hasMore: rows.length > activeServiceLimit };
+  });
+}
+export async function searchAIServices(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  if (authority.grants['settings.business.read'] !== 'enabled' || authority.grants['settings.services.detail'] !== 'enabled')
+    throw new AuthorizationAccessError();
+  const { q, page = 1, pageSize = 25 } = aiServiceInputs.search_services.parse(raw);
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    permit(context);
+    const workspace = await trx('workspaces').where({ id: context.workspaceId }).first<{ servicesVersion: number }>('servicesVersion');
+    if (!workspace) throw new AuthorizationAccessError();
+    const query = trx('workspaceServices').where({ workspaceId: context.workspaceId });
+    if (q) query.whereRaw('strpos(lower(name), lower(?)) > 0', [q]);
+    const rows = await query.select<Pick<WorkspaceServiceChoice, 'id' | 'name' | 'status'>[]>('id', 'name',
+      trx.raw(`CASE WHEN "archivedAt" IS NULL THEN 'active' ELSE 'archived' END AS status`))
+      .orderBy('name').orderBy('id').offset((page - 1) * pageSize).limit(pageSize + 1);
+    return { rows: rows.slice(0, pageSize), page, pageSize, hasMore: rows.length > pageSize, version: workspace.servicesVersion };
+  });
+}
+
+const aiServiceActions = {
+  create_service: 'add',
+  rename_service: 'rename',
+  archive_service: 'archive',
+  restore_service: 'restore',
+} as const;
+
+export async function changeAIService(
+  db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], tool: keyof typeof aiServiceActions, raw: unknown,
+) {
+  if (authority.grants['settings.business.read'] !== 'enabled' || authority.grants['settings.services.manage'] !== 'enabled')
+    throw new AuthorizationAccessError();
+  const { submissionId, ...fields } = aiServiceInputs[tool].parse(raw);
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  const action = aiServiceActions[tool];
+  const snapshot = await saveServiceSettings(db, identity, enabled, {
+    workspaceId: identity.workspaceId,
+    requestId: submissionId,
+    command: { action, ...fields },
+  });
+  const service = 'serviceId' in fields
+    ? snapshot.services.find(row => row.id === fields.serviceId)
+    : snapshot.services.find(row => row.name === fields.name);
+  if (!service) throw new ServiceSettingsConflict();
+  return { id: service.id, name: service.name, status: service.status, version: snapshot.version };
+}
+
 export async function readServiceSettingsInTransaction(trx:Knex.Transaction,context:AuthorizationContext) {
   permit(context);
   const workspace=await trx('workspaces').where({id:context.workspaceId}).first('servicesVersion');

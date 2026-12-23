@@ -33,6 +33,8 @@ The pnpm workspace, Next.js app, separate worker scaffold, and Storybook are boo
 
 ## Documentation
 
+- [AI Connections progress](docs/ai-connections-progress.md) — delivery checklist, verified milestones and decisions for review
+- [AI Connections implementation plan](docs/ai-connections-plan.md) — Claude, ChatGPT and Codex access to Leads, workspace limits, 15-minute authorization changes and rollout checks
 - [Production launch plan](docs/production-launch-plan.md) — proposed Railway resources, integrations, variable inventory and release gates
 - [Developer and operations guide](docs/DEV.md) — local development, administration, deployments and incident recovery
 - [Website activation implementation](docs/lead-capture-activation-qa.md) — scoped authority, private scheduler readiness and verified local browser flows; hosted activation remains off

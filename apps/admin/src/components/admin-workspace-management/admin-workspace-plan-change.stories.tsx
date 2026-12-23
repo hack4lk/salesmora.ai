@@ -53,9 +53,12 @@ function mockPlanChange({
       return Response.json({ methods });
     }
     if (url.endsWith('/billing/plan-change')) {
-      const body = JSON.parse(String(init?.body)) as { operation: string };
+      const body = JSON.parse(String(init?.body)) as { operation: string; acknowledgeAiDisconnect?: boolean };
       if (body.operation === 'preview') return Response.json({ workspaceId, quote });
       if (body.operation === 'start') {
+        if (quote.kind === 'downgrade' && !body.acknowledgeAiDisconnect) {
+          return Response.json({ error: copy.disconnectAI }, { status: 400 });
+        }
         return Response.json({
           token: verificationToken,
           options: {
@@ -122,6 +125,25 @@ export const UpgradeRequiresQuoteAndFreshFactor: Story = {
     await verifyAndApply(page);
     await expect(canvas.getByText(copy.completed('Premium', copy.date(upgradeQuote.effectiveAt)), { exact: true }))
       .toBeVisible();
+    await expect(args.onComplete).toHaveBeenCalledOnce();
+  },
+};
+
+export const DowngradeRequiresAcknowledgment: Story = {
+  args: { subscription: { ...activeSubscription, plan: 'premium', intendedPlan: 'premium' } },
+  beforeEach: () => mockPlanChange({
+    quote: { ...upgradeQuote, plan: 'standard', kind: 'downgrade', amountDue: 0, effectiveAt },
+    result: { status: 'scheduled', plan: 'standard', effectiveAt },
+  }),
+  play: async ({ canvasElement, args }) => {
+    const page = within(canvasElement.ownerDocument.body);
+    await preview(within(canvasElement), page, 'standard');
+    const dialog = within(page.getByRole('alertdialog'));
+    const button = dialog.getByRole('button', { name: copy.startVerification });
+    await expect(button).toBeDisabled();
+    await userEvent.click(dialog.getByRole('checkbox', { name: copy.disconnectAI }));
+    await expect(button).toBeEnabled();
+    await verifyAndApply(page);
     await expect(args.onComplete).toHaveBeenCalledOnce();
   },
 };

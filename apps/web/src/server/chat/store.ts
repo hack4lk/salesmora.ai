@@ -223,7 +223,10 @@ export async function acceptTurn(
         SELECT (SELECT to_jsonb(p) FROM previous p) AS previous,
           (SELECT "assistantMessageId" FROM previous) AS "messageId",
           (?::uuid IS NULL OR EXISTS (SELECT 1 FROM "chatThreads"
-            WHERE id = ?::uuid AND "userId" = ? AND "workspaceId" = ?)) AS owned,
+            WHERE id = ?::uuid AND "userId" = ? AND "workspaceId" = ?
+              AND NOT EXISTS (SELECT 1 FROM "chatTurns" scope
+                WHERE scope."threadId" = "chatThreads".id
+                  AND ((scope."surfaceKey" = 'help') <> ?::boolean)))) AS owned,
           coalesce(bool_or(t.state IN ('accepted', 'running') AND t."leaseUntil" > CURRENT_TIMESTAMP), false) AS "hasActive",
           count(t.id) FILTER (WHERE t."createdAt" > CURRENT_TIMESTAMP - interval '1 minute')::int AS "recentCount",
           w.timezone, to_char(CURRENT_TIMESTAMP AT TIME ZONE w.timezone, 'YYYY-MM-DD') AS today
@@ -232,6 +235,7 @@ export async function acceptTurn(
         WHERE w.id = ? GROUP BY w.id
       `, [identity.userId, identity.workspaceId, identity.userId, identity.workspaceId, request.clientTurnId,
         request.threadId ?? null, request.threadId ?? null, identity.userId, identity.workspaceId,
+        request.surfaceKey === 'help',
         identity.userId, identity.workspaceId]);
       const admission = admissions[0];
       if (!admission) throw new Error("Chat admission query returned no result.");
@@ -453,7 +457,7 @@ export async function turnStillActive(identity: ChatIdentity, id: string) {
     .where("leaseUntil", ">", database().fn.now())
     .first("id"));
 }
-export async function readThreads(identity: ChatIdentity, threadId?: string, purpose: "display" | "runtime" = "display") {
+export async function readThreads(identity: ChatIdentity, threadId?: string, purpose: "display" | "runtime" = "display", mode: 'general' | 'help' = 'general') {
   return authorizedWorkspace(
     identity.userId,
     identity.workspaceId,
@@ -461,16 +465,20 @@ export async function readThreads(identity: ChatIdentity, threadId?: string, pur
     async (trx, context) => {
       check(context);
       if (purpose === "display") await recover(trx, identity);
+      const threads = trx('chatThreads').where(identity).whereNotExists(
+        trx('chatTurns as scope').select(trx.raw('1'))
+          .whereRaw('scope."threadId" = "chatThreads".id')
+          .where('scope.surfaceKey', mode === 'help' ? '!=' : '=', 'help'),
+      );
       if (!threadId)
         return {
-          threads: await trx("chatThreads")
-            .where(identity)
+          threads: await threads
             .orderBy("updatedAt", "desc")
             .orderBy("id")
             .limit(50)
             .select("id", "createdAt", "updatedAt"),
         };
-      await ownedThread(trx, identity, threadId);
+      if (!await threads.where({ id: threadId }).first('id')) throw new AuthorizationAccessError();
       const turns = await trx("chatTurns")
         .where({ ...identity, threadId })
         .orderBy("createdAt", "desc")

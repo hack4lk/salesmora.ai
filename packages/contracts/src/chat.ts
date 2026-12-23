@@ -57,6 +57,7 @@ export const chatSurfaceKeys = [
   "invoices.list",
   "invoice.detail",
   "home",
+  "help",
   "reports",
   "calendar",
   "leads.create",
@@ -155,6 +156,11 @@ export const chatTurnRequestSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (value.surfaceKey === 'help' && [value.reportContext, value.recordRefs, value.uiState,
+      value.customerFilters, value.estimateFilters, value.calendarFilters, value.calendarVisit,
+      value.captureContext, value.captureSetup].some(item => item !== undefined)) {
+      ctx.addIssue({ code: 'custom', message: 'Help chat does not accept business page context.' });
+    }
     if (value.reportContext && value.reportContext.selection.query.workspaceId !== value.workspaceId) {
       ctx.addIssue({ code: 'custom', path: ['reportContext'], message: 'Invalid report workspace context.' });
     }
@@ -225,7 +231,7 @@ export const chatTurnRequestSchema = z
   });
 export type ChatTurnRequest = z.infer<typeof chatTurnRequestSchema>;
 export const chatHistoryQuerySchema = z
-  .object({ workspace: z.uuid(), thread: z.uuid().optional() })
+  .object({ workspace: z.uuid(), thread: z.uuid().optional(), mode: z.enum(['general', 'help']).optional() })
   .strict();
 export const chatThreadDeleteSchema = z
   .object({ workspaceId: z.uuid(), threadId: z.uuid() })

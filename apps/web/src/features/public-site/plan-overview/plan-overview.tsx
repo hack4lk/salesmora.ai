@@ -84,6 +84,7 @@ export function PlanCard(props: PlanCardProps) {
         <span>{copy.monthly}</span>
       </p>
       <ul className={styles.features} id={benefitsId}>
+        {limits.aiConnections !== 0 && <li><strong>{copy.aiConnections}</strong></li>}
         <li>{copy.users(limits.teammates)}</li>
         <li>{copy.leads(limits.newLeadsPerMonth)}</li>
         <li>{copy.tokens(limits.aiTokensPerMonth)}</li>

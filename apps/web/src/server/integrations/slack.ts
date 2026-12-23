@@ -1,7 +1,7 @@
 import 'server-only';
 import { randomUUID } from 'node:crypto';
 import { cookies } from 'next/headers';
-import { AuthorizationAccessError, withCurrentWorkspaceMutation, workspaceEntitlements, type Knex, type WorkspaceIdentity } from '@salesmora/data';
+import { AuthorizationAccessError, slackSetupStatus, withCurrentWorkspaceMutation, workspaceEntitlements, type Knex, type WorkspaceIdentity } from '@salesmora/data';
 import { exchangeSlackCode, newSlackAttempt, openSlackWebhook, postSlackMessage, sealSlackWebhook, slackConfig, slackConsentUrl, type SlackAttempt, type SlackConfig } from '@salesmora/data/integrations/slack';
 import { slackAlertTitles, slackConnections, slackDeliveries, type SlackConnection } from '@salesmora/data/integrations/slack-deliveries';
 import { defaultSlackAlerts, slackAlertKinds, slackSettingsCommand, type SlackAlertKind } from '@salesmora/contracts';
@@ -24,7 +24,7 @@ export async function readSlackSetupState(trx: Knex.Transaction, workspaceId: st
     trx(slackDeliveries).where(scope).whereIn('status', ['failed', 'uncertain']).count({ count: 'id' }).first(),
   ]) : [undefined, [], undefined];
   return {
-    id: 'slack', status: row.reconnect ? 'reconnect' : row.enabled ? 'enabled' : 'disabled', hasConfiguration: true,
+    id: 'slack', status: slackSetupStatus(row), hasConfiguration: true,
     account: { label: row.teamName }, destinations: [{ id: row.channelId, label: row.channelName }],
     values: { destinationId: row.channelId, slackAlerts: row.alertKinds },
     lastSuccessfulDelivery: last?.sentAt ? new Date(last.sentAt).toISOString().slice(0, 16).replace('T', ' ') + ' UTC' : undefined,

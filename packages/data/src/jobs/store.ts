@@ -1,4 +1,4 @@
-import {serviceChoices,resolveWorkspaceService,ServiceSettingsInvalid} from '../services/store';
+import {serviceChoices,resolveWorkspaceService,ServiceSettingsInvalid,serviceDisplaySql} from '../services/store';
 import { notifyJobCreated, notifyJobStatusChanged, notifyJobAssignmentChanged, notifyJobDeadlineChanged } from '../notifications/jobs';
 import { resolveReviewedJobDeadline } from "./deadline";
 import { notifyVisitChange } from "../notifications/visits";
@@ -6,14 +6,15 @@ import { queueCustomerMarketingFirstJob } from '../integrations/customer-marketi
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
-  createJobSchema, defaultDeadlineRuleSchema, jobMutationSchema, jobQuerySchema, jobIdSchema,
+  aiJobInputs, aiJobLookupSchema, createJobSchema, defaultDeadlineRuleSchema, jobMutationSchema, jobQuerySchema, jobIdSchema, jobStatusSchema,
+  type AIJobEdit, type AIJobLookup, type AIReadAuthority,
   type WorkspaceServiceChoice, type JobMember, type JobView, type JobListResult, type JobDetailResult, type JobActivityRecord, type AuthorizationContext, type CreateJobInput, type JobMutation, type JobQuery, type JobRecord, type PermissionId,
 } from "@salesmora/contracts";
 import { authorize, resolveAuthorizedCollectionScope, isClosedJob, scheduledJobStatus, validateJobTransition } from "@salesmora/domain";
-import { AuthorizationAccessError, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
+import { AuthorizationAccessError, withCurrentWorkspaceMutation, withCurrentWorkspaceRead, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 
 import { assertIndependentCalendarSchedule, synchronizeCalendarRecord } from "../calendar/sync";
-import { scopedJobQuery } from "./query";
+import { formatJobNumber, scopedJobQuery } from "./query";
 
 export class JobConflictError extends Error {
   constructor(message = "This job changed. Reload its current details before trying again.") { super(message); }
@@ -33,8 +34,8 @@ function scoped(trx:Knex.Transaction, context:AuthorizationContext) {
 }
 const teamSelect = `(SELECT coalesce(array_agg(t."userId" ORDER BY t."userId"), ARRAY[]::text[]) FROM "jobTeamMembers" t WHERE t."workspaceId"=j."workspaceId" AND t."jobId"=j.id) AS "teamUserIds"`;
 const dateSelect = `to_char(j."scheduledDate", 'YYYY-MM-DD') AS "scheduledDate", to_char(j."completionDeadline", 'YYYY-MM-DD') AS "completionDeadline"`;
-async function record(trx:Knex.Transaction,context:AuthorizationContext,id:string,lock=false,includeWorkTime=false):Promise<JobRow> {
-  const q=scoped(trx,context).where("j.id",id).select("j.*",trx.raw(teamSelect),trx.raw(dateSelect));
+async function record(trx:Knex.Transaction,context:AuthorizationContext,id:string,lock=false,includeWorkTime=false,assignedOnly=false):Promise<JobRow> {
+  const q=scopedJobQuery(trx,context,assignedOnly).query.where("j.id",id).select("j.*",trx.raw(teamSelect),trx.raw(dateSelect));
   if(includeWorkTime) q.joinRaw(`LEFT JOIN LATERAL (
     SELECT v."workTime",v."workTimezone" FROM "calendarVisitRecords" r
     JOIN "calendarVisits" v ON v."workspaceId"=r."workspaceId" AND v.id=r."visitId"
@@ -46,7 +47,7 @@ async function record(trx:Knex.Transaction,context:AuthorizationContext,id:strin
   return row as JobRow;
 }
 function dto(row:JobRow):JobRecord {
-  return {id:row.id,number:`J-${String(row.jobNumber).padStart(4,"0")}`,customerId:row.customerId,customerName:row.customerName,sourceLeadId:row.sourceLeadId,
+  return {id:row.id,number:formatJobNumber(row.jobNumber),customerId:row.customerId,customerName:row.customerName,sourceLeadId:row.sourceLeadId,
     title:row.title,service:row.service,serviceId:row.serviceId??null,location:row.location,postalCode:row.postalCode??null,countryCode:row.countryCode??null,description:row.description,status:row.status,
     primaryOwnerId:row.primaryOwnerId,teamUserIds:row.teamUserIds,scheduledDate:row.scheduledDate,arrivalWindow:row.arrivalWindow,
     completionDeadline:row.completionDeadline,waitingReason:row.waitingReason,version:row.version,createdAt:row.createdAt.toISOString(),updatedAt:row.updatedAt.toISOString()};
@@ -255,6 +256,75 @@ export async function readJobs(db: Knex, identity: WorkspaceIdentity, enabled: r
       canScheduleCreation: authorize(context, { permission: "jobs.schedule.update", resource: { kind: "job", id: context.workspaceId, workspaceId: context.workspaceId, ownerId: context.userId, teamUserIds: [] } }).allowed };
   });
 }
+export async function lookupAIJob(
+  db: Knex,
+  authority: AIReadAuthority,
+  enabled: readonly PermissionId[],
+  { jobNumber }: AIJobLookup,
+) {
+  const granted = authority.grants['jobs.read'];
+  if (granted !== 'workspace' && granted !== 'assigned') throw new AuthorizationAccessError();
+  const identity = { workspaceId: authority.workspace, userId: authority.sub };
+  return withCurrentWorkspaceRead(db, identity, enabled, async (trx, context) => {
+    const { query } = scopedJobQuery(trx, context, granted === 'assigned');
+    const row = await query.where('j.jobNumber', Number(jobNumber.slice(2)))
+      .first<Pick<JobRow, 'id' | 'jobNumber' | 'status'> | undefined>('j.id', 'j.jobNumber', 'j.status');
+    if (!row) throw new AuthorizationAccessError();
+    return { id: row.id, number: formatJobNumber(row.jobNumber), status: jobStatusSchema.parse(row.status) };
+  });
+}
+
+function signedJobScope(authority: AIReadAuthority, grant: 'jobs.detail' | 'jobs.update') {
+  const read = authority.grants['jobs.read'];
+  const scope = authority.grants[grant];
+  if (!read || !scope) throw new AuthorizationAccessError();
+  return read === 'assigned' || scope === 'assigned';
+}
+
+export function searchAIJobs(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { q, page, pageSize } = aiJobInputs.search_jobs.parse(raw);
+  const assignedOnly = signedJobScope(authority, 'jobs.detail');
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const { query } = scopedJobQuery(trx, context, assignedOnly);
+    const number = aiJobLookupSchema.safeParse({ jobNumber: q });
+    if (number.success) query.where('j.jobNumber', Number(number.data.jobNumber.slice(2)));
+    else query.whereRaw('position(lower(?) in lower(j.title)) > 0', [q]);
+    const rows: Pick<JobRow, 'id' | 'jobNumber' | 'title' | 'status'>[] = await query
+      .select('j.id', 'j.jobNumber', 'j.title', 'j.status')
+      .orderBy('j.jobNumber').orderBy('j.id').offset((page - 1) * pageSize).limit(pageSize + 1);
+    return {
+      rows: rows.slice(0, pageSize).map(({ jobNumber, ...job }) => ({ ...job, number: formatJobNumber(jobNumber) })),
+      page, pageSize, hasMore: rows.length > pageSize,
+    };
+  });
+}
+
+export function readAIJob(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const { jobNumber } = aiJobInputs.get_job.parse(raw);
+  const assignedOnly = signedJobScope(authority, 'jobs.detail');
+  return withCurrentWorkspaceRead(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const { query } = scopedJobQuery(trx, context, assignedOnly);
+    const row = await query.where('j.jobNumber', Number(jobNumber.slice(2)))
+      .first<Pick<JobRow, 'id' | 'jobNumber' | 'title' | 'status' | 'service' | 'description' | 'version'>>(
+        'j.id', 'j.jobNumber', 'j.title', 'j.status', trx.raw(`${serviceDisplaySql('j')} as service`), 'j.description', 'j.version',
+      );
+    if (!row) throw new AuthorizationAccessError();
+    const { jobNumber: number, ...job } = row;
+    return { ...job, number: formatJobNumber(number) };
+  });
+}
+
+export function updateAIJob(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
+  const input = aiJobInputs.update_job.parse(raw);
+  const assignedOnly = signedJobScope(authority, 'jobs.update');
+  return withCurrentWorkspaceMutation(db, { workspaceId: authority.workspace, userId: authority.sub }, enabled, async (trx, context) => {
+    const result = await applyJobMutation(trx, context, {
+      ...input, action: 'edit', workspaceId: context.workspaceId,
+    }, 'assistant-confirmed', assignedOnly);
+    return { id: result.jobId, version: result.version };
+  });
+}
+
 export async function readJob(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], id: string, page = 1): Promise<JobDetailResult> {
   id = jobIdSchema.parse(id);
   if (!Number.isInteger(page) || page < 1 || page > 100000) throw new JobValidationError("Invalid activity page.");
@@ -283,9 +353,14 @@ export async function mutateJob(db:Knex,identity:WorkspaceIdentity,enabled:reado
 }
 /** Confirmed assistant actions and future Calendar/Jobs controls must call this same transaction service. */
 export async function mutateJobInTransaction(trx:Knex.Transaction,context:AuthorizationContext,raw:JobMutation,source:Source="ui") {
-  const input=jobMutationSchema.parse(raw);
+  return applyJobMutation(trx, context, jobMutationSchema.parse(raw), source);
+}
+
+type JobSummaryEdit = AIJobEdit & { action: 'edit'; workspaceId: string };
+
+async function applyJobMutation(trx: Knex.Transaction, context: AuthorizationContext, input: JobMutation | JobSummaryEdit, source: Source, assignedOnly = false) {
   if(input.workspaceId!==context.workspaceId)throw new AuthorizationAccessError();
-  const row=await record(trx,context,input.jobId,true);
+  const row=await record(trx,context,input.jobId,true,false,assignedOnly);
   const actionPermission:PermissionId=input.action==="note"?"jobs.progress.create":input.action==="assign"?"jobs.assign":input.action==="edit"?"jobs.update":input.action!=="status"?"jobs.schedule.update":input.reopenDeadline!==undefined?"jobs.reopen":input.to==="completed"?"jobs.complete":input.to==="canceled"?"jobs.cancel":"jobs.status.update";
   permit(context,actionPermission,row);
   const hash=hashInput(input),previous=await receipt(trx,context,input.submissionId,hash);
@@ -306,9 +381,22 @@ export async function mutateJobInTransaction(trx:Knex.Transaction,context:Author
   }else if(input.action==="deadline"){
     patch.completionDeadline=input.completionDeadline;changes={from:row.completionDeadline,to:input.completionDeadline};
   }else if(input.action==="edit"){
-    try { input.service=await resolveWorkspaceService(trx,context.workspaceId,input.service,{service:row.service,serviceId:row.serviceId}); } catch(error){if(error instanceof ServiceSettingsInvalid)throw new JobValidationError(error.message);throw error;}
-    Object.assign(patch,{title:input.title,service:input.service,location:input.location,postalCode:input.postalCode,countryCode:input.countryCode,description:input.description});
-    changes={from:{title:row.title,service:row.service,serviceId:row.serviceId??null,location:row.location,postalCode:row.postalCode??null,countryCode:row.countryCode??null,description:row.description},to:{title:input.title,service:input.service,location:input.location,postalCode:input.postalCode,countryCode:input.countryCode,description:input.description}};
+    const edited = 'fields' in input ? { ...input.fields } : {
+      title: input.title, service: input.service, location: input.location,
+      postalCode: input.postalCode, countryCode: input.countryCode, description: input.description,
+    };
+    if (edited.service !== undefined) {
+      try {
+        edited.service = await resolveWorkspaceService(trx, context.workspaceId, edited.service, { service: row.service, serviceId: row.serviceId });
+      } catch (error) {
+        if (error instanceof ServiceSettingsInvalid) throw new JobValidationError(error.message);
+        throw error;
+      }
+    }
+    Object.assign(patch, edited);
+    const from = Object.fromEntries(Object.keys(edited).map(key => [key, row[key as keyof JobRow] ?? null]));
+    if (edited.service !== undefined) from.serviceId = row.serviceId ?? null;
+    changes = { from, to: edited };
   }else if(input.action==="assign"){
     if(row.primaryOwnerId!==input.primaryOwnerId && row.primaryOwnerId && input.teamUserIds.includes(row.primaryOwnerId))throw new JobValidationError("Remove the previous primary owner from the team; add them back explicitly in a later change if needed.");
     await validTeam(trx,context,input.primaryOwnerId,input.teamUserIds);
@@ -318,7 +406,7 @@ export async function mutateJobInTransaction(trx:Knex.Transaction,context:Author
     if(input.teamUserIds.length)await trx("jobTeamMembers").insert(input.teamUserIds.map(userId=>({workspaceId:context.workspaceId,jobId:row.id,userId})));
   }else changes={body:input.body};
   await trx("jobs").where({workspaceId:context.workspaceId,id:row.id}).update(patch);
-  await synchronizeCalendarRecord(trx, context.workspaceId, "job", row.id);
+  if (!('fields' in input)) await synchronizeCalendarRecord(trx, context.workspaceId, "job", row.id);
   if (input.action === "schedule") await notifyVisitChange(trx, context, input.submissionId, !input.scheduledDate ? "cleared" : row.scheduledDate ? "rescheduled" : "scheduled", [{ type: "job", id: row.id }], { scheduledDate: row.scheduledDate, arrivalWindow: row.arrivalWindow }, { scheduledDate: input.scheduledDate, arrivalWindow: input.arrivalWindow });
   await activity(trx,context,row.id,input.submissionId,row.version+1,hash,input.action,changes,source);
   if (input.action === "status") await notifyJobStatusChanged(trx, context, row.id, input.submissionId, row.status, input.to);

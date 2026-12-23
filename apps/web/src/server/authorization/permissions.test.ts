@@ -23,6 +23,10 @@ beforeEach(() => {
   mocks.defaultWorkspace.mockResolvedValue({ id: "workspace-a", suspendedAt: null });
 });
 
+it.each(["owner", "admin", "office", "field"] as const)("shows personal AI connections to %s", async role => {
+  expect(await workspaceNavigationPages(context(role))).toContain("ai-connections");
+});
+
 describe("invoice navigation authorization", () => {
   it("shows invoices only for an authorized default workspace", async () => {
     expect(await workspaceNavigationPages(context())).toContain("invoices");

@@ -1,6 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/nextjs-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { WorkspaceShell } from './workspace-shell';
+import { HelpRoute } from '../../help/help-page/help-route';
+import { helpPageData } from '../../help/help-page/help-page.data';
 import { workspaceShellData as copy } from './workspace-shell.data';
 import { workspaceNavigationData as nav } from '../../../../../../packages/ui/src/layout/workspace-navigation/workspace-navigation.data';
 const meta = {
@@ -84,6 +86,36 @@ export const Footer: Story = {beforeEach:()=>{
   await expect(footer.getByRole('link',{name:'Contact & support'})).toHaveAttribute('href','mailto:info@karpukcreative.com');
 }};
 export const FooterMobile: Story = {globals:{viewport:{value:'phone',isRotated:false}},beforeEach:Footer.beforeEach,play:Footer.play};
+export const HelpPage: Story = {
+  args: { currentPage: null, assistantAvailable: false, title: undefined, description: undefined, featureGuideDisabled: true, children: <HelpRoute workspaceId="fictional-workspace" /> },
+  beforeEach: Footer.beforeEach,
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    const help = c.getByRole('link', { name: copy.help });
+    await expect(help).toHaveAttribute('href', '/help?workspace=fictional-workspace');
+    const actions = help.parentElement;
+    if (!actions) throw Error('Help link is missing its header actions');
+    await expect(within(actions).getByRole('button', { name: /Open notifications/ })).toBeVisible();
+    await expect(c.getByRole('heading', { level: 1, name: helpPageData.title })).toBeVisible();
+    await expect(c.getByText(helpPageData.unavailable)).toBeVisible();
+    await expect(c.getByRole('button', { name: 'Ask assistant' })).toBeDisabled();
+    await expect(c.queryByRole('button', { name: 'SalesMora assistant How can I help?' })).not.toBeInTheDocument();
+  },
+};
+export const HelpPageMobile: Story = { ...HelpPage, globals: { viewport: { value: 'phone', isRotated: false } } };
+export const HelpInHomeHeader: Story = {
+  args: {
+    beforeAssistant: actions => <header className="mb-6 flex flex-wrap items-center justify-between gap-4"><h1 className="m-0 text-heading font-semibold text-ink">{copy.stories.title}</h1>{actions}</header>,
+    title: undefined,
+  },
+  beforeEach: Footer.beforeEach,
+  play: async ({ canvasElement }) => {
+    const c = within(canvasElement);
+    const help = c.getByRole('link', { name: copy.help });
+    await expect(help).toHaveAttribute('href', '/help?workspace=fictional-workspace');
+    await expect(help.closest('header')).toContainElement(c.getByRole('heading', { level: 1 }));
+  },
+};
 export const SignOutPending: Story = {args:{onSignOut:fn(()=>new Promise<void>(()=>{}))},play:async({canvasElement,args})=>{
   const c=await openAccount(canvasElement);
   await userEvent.click(c.getByRole('button',{name:nav.signOut}));

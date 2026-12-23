@@ -81,7 +81,7 @@ export async function previewAdminPlanChange(db: Knex, workspaceId: string, plan
     return previewPlanChangeFor(db, { type: 'admin' }, workspaceId, plan, provider);
 }
 /** Persist applying before network mutation. Retry uses the same Stripe idempotency keys. */
-async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, policy: { allowCheckout?: boolean; requireActivePaidSubscription?: boolean; auditActorId?: string; cancellationOnly?: boolean } = {}): Promise<PlanChangeResult> {
+async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, policy: { allowCheckout?: boolean; requireActivePaidSubscription?: boolean; auditActorId?: string; cancellationOnly?: boolean; acknowledgeAiDisconnect?: boolean } = {}): Promise<PlanChangeResult> {
     const stripe = provider ?? stripeBilling();
     const kind = await db.transaction(async (trx) => {
         await lockWorkspaceBilling(trx, workspaceId);
@@ -96,6 +96,8 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
             throw Error('Admin plan changes cannot start checkout.');
         if (!['quoted','applying','payment','complete','scheduled','expired'].includes(quote.state)) throw Error('Plan change is no longer active.');
         if (quote.state === 'quoted') {
+            if (quote.kind === 'downgrade' && policy.acknowledgeAiDisconnect !== true)
+                throw Error('Confirm that all workspace AI connections will be disconnected.');
             if (quote.targetPlan !== 'free') await verifyPlanPrice(stripe, quote.targetPlan);
             if (refresh || Date.now() - new Date(quote.createdAt).getTime() > 600000)
                 throw Error('Review a fresh quote.');
@@ -224,10 +226,10 @@ async function confirmPlanChangeFor(db: Knex, userId: string, workspaceId: strin
     await reconcileWorkspaceSubscription(db, workspaceId, stripe);
     return result;
 }
-export async function confirmPlanChange(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, cancellationOnly = false): Promise<PlanChangeResult> {
-    return confirmPlanChangeFor(db, userId, workspaceId, quoteId, refresh, provider, { cancellationOnly });
+export async function confirmPlanChange(db: Knex, userId: string, workspaceId: string, quoteId: string, refresh = false, provider?: Stripe, options: { cancellationOnly?: boolean; acknowledgeAiDisconnect?: boolean } = {}): Promise<PlanChangeResult> {
+    return confirmPlanChangeFor(db, userId, workspaceId, quoteId, refresh, provider, { cancellationOnly: options.cancellationOnly, acknowledgeAiDisconnect: options.acknowledgeAiDisconnect });
 }
-export async function confirmAdminPlanChange(db: Knex, staffUserId: string, workspaceId: string, quoteId: string, provider?: Stripe): Promise<AdminWorkspacePlanChangeResult> {
+export async function confirmAdminPlanChange(db: Knex, staffUserId: string, workspaceId: string, quoteId: string, provider?: Stripe, acknowledgeAiDisconnect = false): Promise<AdminWorkspacePlanChangeResult> {
     const quote = await db.transaction(async trx => {
         await lockWorkspaceBilling(trx, workspaceId);
         const ownerId = await workspaceOwnerId(trx, workspaceId);
@@ -252,6 +254,7 @@ export async function confirmAdminPlanChange(db: Knex, staffUserId: string, work
         };
     });
     const result = await confirmPlanChangeFor(db, quote.ownerId, workspaceId, quoteId, false, provider, {
+        acknowledgeAiDisconnect,
         allowCheckout: false,
         requireActivePaidSubscription: true,
         auditActorId: `admin:${staffUserId}`,
