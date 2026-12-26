@@ -57,6 +57,41 @@ describe('Google Gmail provider boundary', () => {
     vi.mocked(OAuth2Client.prototype.getTokenInfo).mockResolvedValueOnce({ aud: 'other-client', scopes: ['https://www.googleapis.com/auth/gmail.readonly'], expiry_date: Date.now() + 3600000 });
     await expect(provider.exchange('code', 'b'.repeat(64), state)).rejects.toBeInstanceOf(CaptureGmailProviderError);
   });
+  it('recovers from a temporary mailbox verification failure with the original grant', async () => {
+    mocks();
+    const request = vi.mocked(OAuth2Client.prototype.request);
+    request.mockImplementationOnce(async () => ({ data: { sub: 'fictional-sub', email: 'fixture@example.test', email_verified: true } }) as never);
+    request.mockRejectedValueOnce({ response: { status: 503 } });
+    const provider = googleCaptureProvider(captureGmailConfiguration(env)!);
+
+    await expect(provider.exchange('code', 'b'.repeat(64), state)).resolves.toMatchObject({ subject: 'fictional-sub' });
+    expect(OAuth2Client.prototype.getToken).toHaveBeenCalledTimes(1);
+    expect(request).toHaveBeenCalledTimes(4);
+  });
+  it('stops after one retry if Google verification keeps timing out', async () => {
+    mocks();
+    vi.mocked(OAuth2Client.prototype.getTokenInfo).mockRejectedValue({ code: 'TimeoutError' });
+    const provider = googleCaptureProvider(captureGmailConfiguration(env)!);
+
+    await expect(provider.exchange('code', 'b'.repeat(64), state)).rejects.toMatchObject({ kind: 'temporary', phase: 'verification' });
+    expect(OAuth2Client.prototype.getToken).toHaveBeenCalledTimes(1);
+    expect(OAuth2Client.prototype.getTokenInfo).toHaveBeenCalledTimes(2);
+  });
+  it('does not retry a failed authorization code exchange or a permanent verification error', async () => {
+    mocks();
+    const getToken = vi.mocked(OAuth2Client.prototype.getToken);
+    const getTokenInfo = vi.mocked(OAuth2Client.prototype.getTokenInfo);
+    const provider = googleCaptureProvider(captureGmailConfiguration(env)!);
+    getToken.mockRejectedValueOnce({ response: { status: 503 } });
+
+    await expect(provider.exchange('code', 'b'.repeat(64), state)).rejects.toMatchObject({ kind: 'temporary', phase: 'exchange' });
+    expect(getToken).toHaveBeenCalledTimes(1);
+    expect(getTokenInfo).not.toHaveBeenCalled();
+
+    getTokenInfo.mockRejectedValueOnce({ response: { status: 403 } });
+    await expect(provider.exchange('another-code', 'b'.repeat(64), state)).rejects.toMatchObject({ kind: 'authorization', phase: 'verification' });
+    expect(getTokenInfo).toHaveBeenCalledTimes(1);
+  });
   it('denies missing or excessive Gmail permissions and mailbox identity mismatch', async () => {
     mocks(); const provider = googleCaptureProvider(captureGmailConfiguration(env)!);
     vi.mocked(OAuth2Client.prototype.getTokenInfo).mockResolvedValueOnce({ aud: env.CAPTURE_GMAIL_CLIENT_ID, scopes: ['openid', 'email'], expiry_date: Date.now() + 3600000 });

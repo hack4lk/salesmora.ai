@@ -275,10 +275,10 @@ unchanged.
 Help history is isolated from general assistant threads in admission, history
 reads, cache keys, and browser persistence (also scoped to the Help viewer).
 Streaming, cancellation, retry, quotas, and permission rechecks use the shared
-chat transport/runtime. The gallery includes the approved "SalesMora - creating
-lead forms" video, configured in `help-page.data.ts`; videos use a
-privacy-enhanced YouTube embed in the modal. Its approved YouTube thumbnail is
-served locally from `apps/web/public/help/creating-lead-forms.jpg`; videos
+chat transport/runtime. The gallery includes the "SalesMora - creating lead
+forms" and "SalesMora - Gmail Capture" videos, configured in `help-page.data.ts`;
+videos use a privacy-enhanced YouTube embed in the modal. Their YouTube thumbnails
+are served locally from `apps/web/public/help/`; videos
 without a thumbnail retain the generic play-card artwork.
 The general assistant retains its business tools and existing conversation
 history; versioned article routes are unchanged. Preview the integrated shell

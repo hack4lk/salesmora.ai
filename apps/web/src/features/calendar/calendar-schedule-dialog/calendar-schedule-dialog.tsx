@@ -39,7 +39,7 @@ export function CalendarScheduleDialog(props: CalendarScheduleDialogProps) {
 function ScheduleSession(props: CalendarScheduleDialogProps) {
   const [selected, setSelected] = useState(props.initialVisitId ?? props.targets[0]?.id ?? '');
   const visit = props.targets.find(target => target.id === selected) ?? props.targets[0];
-  if (!visit) return <JobDialog open={props.open} title={copy.title} description={copy.empty} confirmLabel={copy.review} confirmDisabled onClose={props.onClose} onSubmit={() => {}}><p className="m-0 text-sm text-muted">{copy.empty}</p></JobDialog>;
+  if (!visit) return <JobDialog open={props.open} title={copy.title} description={copy.empty} confirmLabel={copy.review} confirmDisabled onClose={props.onClose} onSubmit={() => {}}>{null}</JobDialog>;
   return <ScheduleForm key={`${visit.id}:${visit.revision}`} {...props} visit={visit} onSelect={setSelected}/>;
 }
 function ScheduleForm({ visit, onSelect, ...props }: CalendarScheduleDialogProps & { visit: CalendarScheduleTarget; onSelect: (id: string) => void }) {

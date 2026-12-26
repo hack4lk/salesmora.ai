@@ -91,7 +91,13 @@ export const Conflict: Story = { args: { conflict: true }, play: async ({ canvas
 export const Saving: Story = { args: { pending: true }, play: async ({ canvasElement }) => {
   const d = await dialogFor(canvasElement); await expect(d.getByLabelText(copy.date)).toBeDisabled(); await expect(d.getByRole('button', { name: dialogCopy.close })).toBeDisabled();
 } };
-export const Empty: Story = { args: { targets: [] } };
+export const Empty: Story = { args: { targets: [] }, play: async ({ canvasElement }) => {
+  const dialog = within(canvasElement.ownerDocument.body).getByRole('dialog', { name: copy.title });
+  const content = await dialogFor(canvasElement);
+  await expect(dialog).toHaveAccessibleDescription(copy.empty);
+  await expect(content.getAllByText(copy.empty)).toHaveLength(1);
+  await expect(content.getByRole('button', { name: copy.review })).toBeDisabled();
+} };
 export const Keyboard: Story = { args: { open: false }, play: async ({ canvasElement }) => {
   const user = userEvent.setup({ document: canvasElement.ownerDocument }), c = within(canvasElement), launch = c.getByRole('button', { name: copy.stories.open });
   launch.focus(); await user.keyboard('{Enter}'); await dialogFor(canvasElement); await user.keyboard('{Escape}');
