@@ -182,3 +182,21 @@ export const LeadFormsVideo: Story = { play: async ({ canvasElement }) => {
 export const LeadFormsVideoWithoutChat: Story = { args: { chatEnabled: false }, play: async ({ canvasElement }) => {
   await checkLeadFormsVideo(canvasElement);
 } };
+
+export const GmailIntakeVideo: Story = { play: async ({ canvasElement }) => {
+  const c = within(canvasElement);
+  const card = c.getByRole('button', { name: 'Watch SalesMora - Gmail Capture' });
+  await expect(card).toBeVisible();
+  const thumbnail = card.querySelector('img');
+  await expect(thumbnail).not.toBeNull();
+  await expect(thumbnail).toHaveAttribute('alt', '');
+  await waitFor(() => expect(thumbnail?.naturalWidth).toBeGreaterThan(0));
+  await expect(thumbnail?.getAttribute('src')).toContain('gmail-intake.jpg');
+  await userEvent.click(card);
+  const page = within(canvasElement.ownerDocument.body);
+  const dialog = await page.findByRole('dialog', { name: 'SalesMora - Gmail Capture' });
+  await expect(within(dialog).getByTitle('SalesMora - Gmail Capture'))
+    .toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/s_VLRodh7eE?rel=0');
+  await userEvent.click(within(dialog).getByRole('button', { name: helpVideoModalData.close }));
+  await waitFor(() => expect(page.queryByRole('dialog')).not.toBeInTheDocument());
+} };

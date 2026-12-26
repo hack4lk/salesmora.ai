@@ -12,4 +12,11 @@ export const helpVideos = [
     youtubeVideoId: 'X1YIOH7csvg',
     thumbnailSrc: '/help/creating-lead-forms.jpg',
   },
+  {
+    id: 'gmail-intake',
+    title: 'SalesMora - Gmail Capture',
+    description: 'Learn how to set up Gmail intake in SalesMora.',
+    youtubeVideoId: 's_VLRodh7eE',
+    thumbnailSrc: '/help/gmail-intake.jpg',
+  },
 ] as const;

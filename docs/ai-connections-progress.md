@@ -895,6 +895,16 @@ Keep the existing Estimate-to-Invoice handoff. Direct Estimate-to-Job and Estima
 
 **General availability confirmed.** The user chose rollout to all eligible workspaces without a pilot. Production OAuth and MCP are already enabled globally and the management page has no cohort gate. Workspace owners and admins enable members using the existing AI Connections page. Each member authorizes their own client under the existing plan, workspace and record-scope checks. Read-only verification found zero enabled memberships and zero active connections at the time of this decision. The staging rate benchmark remains the baseline for monitoring production traffic.
 
+### Calendar schedule dialog follow-up
+
+The empty Schedule visit dialog repeated its description and gave no prerequisite. It now states once that scheduling requires a Job or Work Order and suggests opening an existing record or clearing Calendar filters. The canonical Storybook interaction verified one visible, accessible description and disabled review. Targeted ESLint passed.
+
+The user approved staging and production web uploads. The release overlays the two runtime dialog files on the verified common source snapshot for staging `581d5a7a` and production `9eabe798`. The 4,722-file release manifest SHA-256 is `def8d3001ea9a8b5a474941958e8242ecaac43c2acdd1a12041237b78973730e`. Staging upload [`2487afc6`](https://railway.com/project/e0865ab2-d136-4e6c-a1bd-e96af3e52e74/service/7409b770-a60e-4bf4-a60f-879a89e5efb5?id=2487afc6-d24d-4ecf-bdb6-b2cc60d91b1f) was submitted first. The release includes no migration or configuration change.
+
+Staging reported `SUCCESS`. Both serving hashes matched, the migration ledger remained at 64, and OAuth, MCP, Invoices, and Reports were enabled. Health, sign-in, and MCP discovery returned HTTP 200. The same snapshot was rehashed and uploaded to production as [`5b76e1a3`](https://railway.com/project/e0865ab2-d136-4e6c-a1bd-e96af3e52e74/service/7409b770-a60e-4bf4-a60f-879a89e5efb5?id=5b76e1a3-da05-4a40-b4ca-14762645f991).
+
+Production reported `SUCCESS`. The serving hashes matched the staging-verified release, the ledger remained at 64, and all four flags remained enabled. Public health, sign-in, and MCP discovery returned HTTP 200. The dialog interaction was verified in local Storybook and the two source files were verified on both hosted environments.
+
 ## Decisions to review
 
 - **Normal staging rollout preflight, December 20, 2026.** Prepared a 4,698-file source snapshot at `/private/tmp/salesmora-staging-worktree-szd0nuvp/source`, excluding ignored local credentials and artifacts. Source manifest SHA-256 `76cbeb636233f232ecee7a6e26c291a34992d587018f035b6a86af2182cb3392`. Web, worker, and Admin TypeScript checks passed. Previous web deployment was `de625f61-a511-428c-9365-10fb615beeb5`. Railway managed backup creation requires a plan upgrade, and automatic approval review blocked a local database export. The user approved using the same-volume archive `/var/lib/postgresql/data/release-backups/before-ai-connections-20261220.fcgCep` instead. Its full restore contained 54 migration ledger entries and five workspaces.

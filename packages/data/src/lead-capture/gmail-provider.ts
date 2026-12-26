@@ -1,11 +1,30 @@
 import { createHash } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { CodeChallengeMethod, OAuth2Client } from 'google-auth-library';
 import { captureGmailTokenSecretsSchema } from '@salesmora/contracts/lead-capture/gmail-secrets';
 import { captureIdSchema } from '@salesmora/contracts';
 import { createCaptureGmailCipher, type CaptureGmailTokens } from './gmail-credentials';
 
+type GrantPhase = 'exchange' | 'verification';
 export class CaptureGmailProviderError extends Error {
-  constructor(readonly kind: 'authorization' | 'temporary' | 'configuration' = 'temporary') { super('Gmail could not verify the connection. Try again or reconnect the account.'); }
+  constructor(
+    readonly kind: 'authorization' | 'temporary' | 'configuration' = 'temporary',
+    readonly phase?: GrantPhase,
+  ) { super('Gmail could not verify the connection. Try again or reconnect the account.'); }
+}
+type GoogleRequestError = {
+  response?: { status?: number; data?: { error?: string } };
+  code?: string;
+  cause?: { code?: string; cause?: { code?: string } };
+};
+const transientVerificationStatuses = [408, 500, 502, 503, 504];
+const transientVerificationCodes = ['TimeoutError', 'ECONNRESET', 'ETIMEDOUT', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT', 'UND_ERR_SOCKET'];
+
+function isTransientVerificationError(error: unknown) {
+  const request = error as GoogleRequestError | null | undefined;
+  const status = request?.response?.status;
+  if (status !== undefined) return transientVerificationStatuses.includes(status);
+  return transientVerificationCodes.includes(request?.code ?? request?.cause?.code ?? request?.cause?.cause?.code ?? '');
 }
 export type CaptureGmailConfiguration = {
   clientId: string; clientSecret: string; redirectUri: string; origin: string;
@@ -57,9 +76,11 @@ export function googleCaptureProvider(config: CaptureGmailConfiguration): Captur
     }) });
     return oauth;
   };
-  function failure(error: unknown): never {
-    const value = error as { response?: { status?: number; data?: { error?: string } } };
-    throw new CaptureGmailProviderError(value.response?.data?.error === 'invalid_grant' || [400, 401, 403].includes(value.response?.status ?? 0) ? 'authorization' : 'temporary');
+  function failure(error: unknown, phase?: GrantPhase): never {
+    const response = (error as GoogleRequestError | null | undefined)?.response;
+    const kind = error instanceof CaptureGmailProviderError ? error.kind
+      : response?.data?.error === 'invalid_grant' || [400, 401, 403].includes(response?.status ?? 0) ? 'authorization' : 'temporary';
+    throw new CaptureGmailProviderError(kind, phase);
   }
   async function verified(oauth: OAuth2Client, accessToken: string, refreshToken: string | null, identity?: { sub?: string; email?: string; email_verified?: boolean }) {
     const info = await oauth.getTokenInfo(accessToken);
@@ -78,13 +99,27 @@ export function googleCaptureProvider(config: CaptureGmailConfiguration): Captur
       url.searchParams.set('nonce', createHash('sha256').update(state).digest('hex')); return url.href;
     },
     async exchange(code, verifier, state) {
+      const oauth = client();
+      let phase: GrantPhase = 'exchange';
       try {
-        const oauth = client(), { tokens } = await oauth.getToken({ code, codeVerifier: verifier, redirect_uri: config.redirectUri });
+        const { tokens } = await oauth.getToken({ code, codeVerifier: verifier, redirect_uri: config.redirectUri });
         if (!tokens.access_token || !tokens.id_token) throw new CaptureGmailProviderError('authorization');
-        const payload = (await oauth.verifyIdToken({ idToken: tokens.id_token, audience: config.clientId })).getPayload();
-        if (!payload || payload.nonce !== createHash('sha256').update(state).digest('hex')) throw new CaptureGmailProviderError('authorization');
-        return await verified(oauth, tokens.access_token, tokens.refresh_token ?? null, payload);
-      } catch (error) { if (error instanceof CaptureGmailProviderError) throw error; return failure(error); }
+        const { access_token: accessToken, id_token: idToken } = tokens;
+        const verifyGrant = async () => {
+          const payload = (await oauth.verifyIdToken({ idToken, audience: config.clientId })).getPayload();
+          if (!payload || payload.nonce !== createHash('sha256').update(state).digest('hex')) throw new CaptureGmailProviderError('authorization');
+          return verified(oauth, accessToken, tokens.refresh_token ?? null, payload);
+        };
+        phase = 'verification';
+        try {
+          return await verifyGrant();
+        } catch (error) {
+          if (!isTransientVerificationError(error)) throw error;
+          // Reuse the exchanged tokens for one retry. The authorization code is single-use.
+          await delay(250);
+          return await verifyGrant();
+        }
+      } catch (error) { return failure(error, phase); }
     },
     async refresh(refreshToken) {
       try {
