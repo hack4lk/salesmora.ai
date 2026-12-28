@@ -25,6 +25,12 @@ import { EstimateCreationFlow, type EstimateCreationFlowProps } from "../estimat
 import { EstimatePaymentOption } from "../estimate-payment-option/estimate-payment-option";
 import { EstimateActionsMenu, type EstimateMenuItem } from "../estimate-row-menu/estimate-row-menu";
 import { getEstimateRowActions } from "../estimate-actions";
+import { EstimateChangeOrders } from "../estimate-change-orders/estimate-change-orders";
+import {
+  estimateChangeOrdersData,
+  isOpenEstimateChangeOrder,
+  type EstimateChangeOrdersView,
+} from "../estimate-change-orders/estimate-change-orders.data";
 
 function linkedParent(parent: NonNullable<EstimateEditorSeed["parent"]>): EstimateLinkedParent {
   return parent.type === "lead"
@@ -68,6 +74,13 @@ export type EstimateEditorFormProps = {
   statusPanel?: ReactNode;
   history?: ReactNode;
   revisions?: ReactNode;
+  changeOrderFeedback?: ReactNode;
+  changeOrderWorkflow?: { kind: "revision" } | {
+    kind: "change-orders";
+    view: EstimateChangeOrdersView;
+    onCreateOrder?: () => void;
+    onOpenOrder?: (orderId: string) => void;
+  };
   onRevise?: () => void;
   onVoid?: () => void;
   onArchive?: () => void;
@@ -101,6 +114,8 @@ export function EstimateEditorForm({
   statusPanel,
   history,
   revisions,
+  changeOrderFeedback,
+  changeOrderWorkflow,
   onRevise,
   onVoid,
   onArchive,
@@ -118,6 +133,11 @@ export function EstimateEditorForm({
   const review = reviewEstimateEditorDraftValues(values, seed.members, { today: seed.today });
   const totalCents = review.calculation.totalCents;
   const parent = record?.parent ?? seed.parent;
+  const changeOrders = status === "accepted" && seed.capabilities.read && !creation &&
+    changeOrderWorkflow?.kind === "change-orders" ? changeOrderWorkflow : null;
+  const createChangeOrder = changeOrders && !record?.archived &&
+    !changeOrders.view.orders.some(order => isOpenEstimateChangeOrder(order.status))
+    ? changeOrders.onCreateOrder : undefined;
   const actions: EstimateMenuItem[] = [];
   const rowActions = record ? getEstimateRowActions({ status: record.status, archived: record.archived,
     capabilities: { ...seed.capabilities, send: false, decide: false, export: false } }) : [];
@@ -129,7 +149,11 @@ export function EstimateEditorForm({
     id: "duplicate", label: c.duplicate, disabled: dirty || conflict, onSelect: onDuplicate,
   });
   if (record && onRevise && !record.archived && ["sent", "published", "declined", "expired"].includes(record.status)) actions.push({
-    id: "revise", label: c.revise, disabled: dirty || conflict, onSelect: onRevise,
+    id: "revise", label: changeOrderWorkflow?.kind === "revision" ? estimateChangeOrdersData.create : c.revise,
+    disabled: dirty || conflict, onSelect: onRevise,
+  });
+  if (createChangeOrder) actions.push({
+    id: "create-change-order", label: estimateChangeOrdersData.create, disabled: dirty || conflict, onSelect: createChangeOrder,
   });
   if (record && seed.capabilities.void && !record.archived && ["sent", "published"].includes(record.status) && onVoid) actions.push({
     id: "void", label: c.void, disabled: dirty || conflict, destructive: true, onSelect: onVoid,
@@ -142,6 +166,9 @@ export function EstimateEditorForm({
       id: "restore", label: c.restore, disabled: dirty || conflict, onSelect: onRestore,
     });
   }
+  if (rowActions.includes("delete-draft") && onDelete) actions.push({
+    id: "delete-draft", label: c.delete, disabled: dirty || conflict, destructive: true, onSelect: onDelete,
+  });
 
   function navigate(href: string) {
     if (dirty) setLeaveTarget({ href });
@@ -244,7 +271,11 @@ export function EstimateEditorForm({
     {internalNotes}
   </div> : <div className="grid min-w-0 items-start gap-6 lg:grid-cols-3">
         <div className="grid min-w-0 gap-6 lg:col-span-2">
-          {linked}{details}{items}{totals}{terms}{scope}{internalNotes}
+          {linked}{details}
+          {changeOrders && <EstimateChangeOrders view={changeOrders.view} canCreate={!!createChangeOrder}
+            disabled={pending || dirty || conflict} onOpenOrder={changeOrders.onOpenOrder} />}
+          {changeOrderFeedback}
+          {items}{totals}{terms}{scope}{internalNotes}
         </div>
         <aside className="grid min-w-0 gap-6">
           {payment}
@@ -279,8 +310,6 @@ export function EstimateEditorForm({
             {onPublish && <button type="button" className={estimateButton}
               disabled={pending || dirty || conflict} onClick={onPublish}>{c.publish}</button>}
           </>}
-          {record && seed.capabilities.delete && onDelete && <button type="button" className={`${estimateButton} border-error/30 text-red-800`}
-            disabled={pending || dirty || conflict || record.status !== "draft" || record.archived} onClick={onDelete}>{c.delete}</button>}
           {record && <EstimateActionsMenu name={values.details.name.trim() || record.number}
             items={actions} disabled={pending} />}
         </div>

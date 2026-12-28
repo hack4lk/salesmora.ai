@@ -64,6 +64,27 @@ export const DirectConversion: Story = {
   },
 };
 
+export const AlreadyConverted: Story = {
+  tags: ["dev"],
+  args: {
+    conversion: { search: directSearch, direct: {
+      review: async () => ({ ...directConversionReview,
+        existingInvoice: { state: "draft", invoiceId: "00000000-0000-4000-8000-000000000108" },
+      }),
+      onConvert: fn(),
+    } },
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("radio", { name: /Convert an estimate/ }));
+    await userEvent.click(await canvas.findByRole("radio", { name: /EST-2048/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Open invoice Draft" }));
+    await expect(args.conversion?.direct.onConvert).toHaveBeenCalledWith(expect.objectContaining({
+      existingInvoice: { state: "draft", invoiceId: "00000000-0000-4000-8000-000000000108" },
+    }));
+  },
+};
+
 export const DirectConversionUnverifiedCustomer: Story = {
   tags: ["dev"],
   args: {

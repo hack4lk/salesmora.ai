@@ -34,7 +34,7 @@ export type EstimateItemsCalculation = {
   error: "empty-items" | "too-many-items" | "subtotal-limit" | null;
 };
 
-function calculateItem(item: EstimateItemInput): EstimateItemCalculation {
+export function calculateEstimateItem(item: EstimateItemInput): EstimateItemCalculation {
   const errors: EstimateItemCalculation["errors"] = {};
   if (!item.description.trim() || item.description.length > estimateItemLimits.descriptionLength) {
     errors.description = "description";
@@ -56,14 +56,16 @@ function calculateItem(item: EstimateItemInput): EstimateItemCalculation {
 }
 
 /** Shared by presentation and future server/assistant wiring; invalid totals stay unavailable. */
-export function calculateEstimateItems(items: readonly EstimateItemInput[]): EstimateItemsCalculation {
-  if (!items.length || items.length > estimateItemLimits.count) {
+export function calculateEstimateItems(
+  items: readonly EstimateItemInput[], { allowEmpty = false }: { allowEmpty?: boolean } = {},
+): EstimateItemsCalculation {
+  if ((!items.length && !allowEmpty) || items.length > estimateItemLimits.count) {
     return {
       items: [], subtotalCents: null, taxableSubtotalCents: null,
       error: items.length ? "too-many-items" : "empty-items",
     };
   }
-  const calculated = items.map(calculateItem);
+  const calculated = items.map(calculateEstimateItem);
   if (calculated.some((item) => Object.keys(item.errors).length > 0)) {
     return { items: calculated, subtotalCents: null, taxableSubtotalCents: null, error: null };
   }

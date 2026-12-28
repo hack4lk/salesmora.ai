@@ -44,6 +44,9 @@ const meta = {
         canVoid: false, events: [], total: 0, nextCursor: null, timezone: estimateSeedFixture.timezone,
       });
       if (url.pathname.endsWith('/revisions')) return Response.json({ number: record.number, currentEstimateId: record.id, version: record.version, snapshotHash: null, canRevise: false, revisions: [], total: 0, nextBeforeRevision: null });
+      if (url.pathname.endsWith('/change-orders')) return Response.json({
+        canCreate: true, originalTotalCents: 10000, acceptedDeltaCents: 0, agreedTotalCents: 10000, orders: [],
+      });
       throw new Error(`Unmocked estimate operation: ${method} ${url.pathname}`);
     };
     return () => { globalThis.fetch = original; };

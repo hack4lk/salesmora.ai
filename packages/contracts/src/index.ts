@@ -110,6 +110,7 @@ export * from './calendar';
 export * from './gantt';
 export * from './job-notification-settings';
 export * from './estimate';
+export * from './estimate-change-order';
 export * from './invoice-draft';
 export * from './invoice-payment';
 export * from './invoice-void';
@@ -171,6 +172,7 @@ export * from './workflow-post-job';
 
 export * from './workflow-schedule-change';
 export * from "./invoice-issuance";
+export * from "./invoice-change-order";
 export * from './reports/invoice-report';
 export * from "./invoice-customer-response";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import { invoiceConversionReviewSchema } from "@salesmora/contracts";
@@ -53,6 +53,7 @@ export type DocumentIntakeProps = {
     direct: {
       review: (estimateId: string, signal: AbortSignal) => Promise<unknown>;
       onConvert: (review: DocumentIntakeConversionReview) => void;
+      renderChangeOrderReview?: (review: DocumentIntakeConversionReview) => ReactNode;
       pending?: boolean;
       error?: string;
     };
@@ -71,7 +72,7 @@ export function InvoiceConversionReview({ review }: { review: DocumentIntakeConv
     <strong className="block wrap-anywhere">{c.reviewRevision(review.number, review.revision, review.name)} · <MoneyText cents={review.totalCents} /></strong>
     <p className="mb-0 mt-2 wrap-anywhere">{review.customerAssociationUnverified ? c.currentCustomer : c.customer}: {review.customer.name}</p>
     {review.customerAssociationUnverified && <p className="mb-0 mt-2 leading-6">{c.unverifiedCustomer}</p>}
-    <p className="mb-0 mt-2 leading-6 text-muted">{c.conversionEffects}</p>
+    {!review.existingInvoice && <p className="mb-0 mt-2 leading-6 text-muted">{c.conversionEffects}</p>}
   </div>;
 }
 
@@ -117,7 +118,11 @@ function IntakeContent({ documentType, workspaceId, customer, allowedKinds, sear
   const currentReview = reviewKey && reviewResult?.key === reviewKey ? reviewResult : undefined;
   const reviewLoading = !!reviewEstimate && !!reviewKey && !currentReview;
   const directPending = !!conversion?.direct?.pending;
-  const canSubmit = canContinue && (!selectedEstimate || !conversion?.direct || currentReview?.state === "ready") && !directPending;
+  const existingInvoice = currentReview?.state === "ready" ? currentReview.review.existingInvoice : undefined;
+  const canSubmit = canContinue && (!selectedEstimate || !conversion?.direct || currentReview?.state === "ready")
+    && !directPending && existingInvoice?.state !== "unavailable";
+  const convertLabel = existingInvoice?.state === "draft" ? c.openInvoiceDraft
+    : existingInvoice?.state === "issued" ? c.openIssuedInvoice : c.convertDraft;
 
   useEffect(() => {
     if (!allowed || !kind) return;
@@ -197,7 +202,7 @@ function IntakeContent({ documentType, workspaceId, customer, allowedKinds, sear
           event.preventDefault();
           if (canContinue && chosen && selectedCustomer) {
             if (chosen.kind === "estimate" && conversion?.direct) {
-              if (!directPending && currentReview?.state === "ready") conversion.direct.onConvert(currentReview.review);
+              if (canSubmit && currentReview?.state === "ready") conversion.direct.onConvert(currentReview.review);
             } else if (chosen.kind !== "estimate") onContinue({ ...chosen, customer: selectedCustomer });
           }
         }}>
@@ -273,7 +278,11 @@ function IntakeContent({ documentType, workspaceId, customer, allowedKinds, sear
           {chosen && !selectedCustomer && <div className="mt-4"><FormFeedback kind="error" message={c.missingCustomer} /></div>}
           {selectedEstimate && conversion?.direct && <div className="mt-5 grid gap-3" aria-busy={reviewLoading || directPending}>
             {reviewLoading ? <p role="status" className="m-0 text-sm text-muted">{c.reviewLoading}</p>
-              : currentReview?.state === "ready" ? <InvoiceConversionReview review={currentReview.review} />
+              : currentReview?.state === "ready" ? <>
+                <InvoiceConversionReview review={currentReview.review} />
+                {existingInvoice?.state === "unavailable" && <FormFeedback kind="error" message={c.unavailableInvoice} />}
+                {conversion.direct.renderChangeOrderReview?.(currentReview.review)}
+              </>
               : currentReview && <div className="grid justify-items-start gap-3">
                 <FormFeedback kind="error" message={currentReview.message} />
                 {currentReview.state === "error" && <button type="button" className={button} onClick={() => setReviewRetry(value => value + 1)}>{c.retry}</button>}
@@ -284,7 +293,7 @@ function IntakeContent({ documentType, workspaceId, customer, allowedKinds, sear
           </div>}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
             <button type="button" className={button} onClick={startOver}>{c.startOver}</button>
-            <SeafoamButton type="submit" size={14} disabled={!canSubmit} label={branch === "estimate" ? c.convertDraft : c.continue(documentType)} />
+            <SeafoamButton type="submit" size={14} disabled={!canSubmit} label={branch === "estimate" ? convertLabel : c.continue(documentType)} />
           </div>
           {(!selectedEstimate || !conversion?.direct) && (canContinue || !branch) && <p className="mb-0 mt-3 text-sm leading-6 text-muted">{selectedCustomer && canContinue ? c.ready(selectedCustomer.name) : canConvert ? c.chooseInvoiceStart : c.chooseConnection}</p>}
           </fieldset>

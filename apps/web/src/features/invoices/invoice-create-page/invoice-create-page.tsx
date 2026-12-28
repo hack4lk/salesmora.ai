@@ -14,6 +14,7 @@ import { InvoiceIntakeRoute } from "../../documents/document-intake-page/invoice
 import { estimateButton } from "../../estimates/estimate-ui";
 import type { EstimateItemsCatalog } from "../../estimates/estimate-items-editor/estimate-items-editor";
 import type { MaterialPickerOption } from "../../materials/material-picker/material-picker";
+import { InvoiceChangeOrderReview } from "../invoice-change-order-review/invoice-change-order-review";
 import { InvoiceDraftEditor } from "../invoice-draft-editor/invoice-draft-editor";
 import { listPendingInvoices, removePendingInvoice, savePendingInvoice, type InvoiceRecoveryIdentity,
   type PendingInvoiceSubmission } from "../invoice-draft-editor/invoice-draft-recovery";
@@ -108,8 +109,19 @@ function CreatePage({
       signal, parse: raw => invoiceConversionReviewSchema.parse(raw), failureMessage: c.conversionLoadFailed,
     }), [identity.workspaceId]);
 
+  function openExistingInvoice(invoice: Review["existingInvoice"]) {
+    if (!invoice || invoice.state === "unavailable") return false;
+    const suffix = invoice.state === "issued" ? "/review" : "";
+    onNavigate(`/invoices/${encodeURIComponent(invoice.invoiceId)}${suffix}?workspace=${encodeURIComponent(identity.workspaceId)}`);
+    return true;
+  }
+
   async function confirmConversion(review: Review) {
     if (converting.current) return;
+    if (review.existingInvoice) {
+      openExistingInvoice(review.existingInvoice);
+      return;
+    }
     converting.current = true;
     setConversionPending(true);
     const submission: PendingInvoiceSubmission = { version: 2, userId: identity.userId, input: {
@@ -143,8 +155,14 @@ function CreatePage({
         if (!mounted.current) return;
         await removePendingInvoice(submission);
         if (result.state === "created") reopen(result.invoiceId);
-        else setPhase({ kind: "intake", selectionChanged: false,
-          recoveryNotice: result.state === "duplicate" ? c.conversionDuplicate : c.conversionCancelled });
+        else {
+          if (result.state === "duplicate") {
+            const latest = await reviewEstimate(review.estimateId, AbortSignal.timeout(10000)).catch(() => null);
+            if (!mounted.current || openExistingInvoice(latest?.existingInvoice)) return;
+          }
+          setPhase({ kind: "intake", selectionChanged: false,
+            recoveryNotice: result.state === "duplicate" ? c.conversionDuplicate : c.conversionCancelled });
+        }
       } catch {
         setPhase({ kind: "intake", selectionChanged: false, recoveryNotice: c.conversionUncertain });
       }
@@ -190,7 +208,10 @@ function CreatePage({
 
   if (phase.kind === "intake") return <InvoiceIntakeRoute key={intakeGeneration} workspaceId={identity.workspaceId} viewerId={identity.userId}
     allowedKinds={allowedKinds} customer={customer} selectionChanged={phase.selectionChanged} recoveryNotice={phase.recoveryNotice}
-    directConversion={canConvert ? { review: reviewEstimate, onConvert: review => void confirmConversion(review), pending: conversionPending } : undefined}
+    directConversion={canConvert ? {
+      review: reviewEstimate, onConvert: review => void confirmConversion(review), pending: conversionPending,
+      renderChangeOrderReview: review => review.changeOrders && <InvoiceChangeOrderReview view={review.changeOrders} />,
+    } : undefined}
     onContinue={choose} onRecovered={reopen} />;
   if (phase.kind === "reopening" || phase.kind === "reopen-error") return <div className="grid justify-items-start gap-4">
     <p>{initialInvoiceId ? c.draftId(phase.invoiceId) : c.recoveredId(phase.invoiceId)}</p>

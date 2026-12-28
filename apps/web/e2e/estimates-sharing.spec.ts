@@ -1,6 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
 import { expect, request as requests, test, type APIRequestContext, type Page } from "@playwright/test";
-import { createDatabase, processEstimateEmails, prepareWorkflowInTransaction, withWorkspaceAuthorization, createWorkOrder, readWorkOrderCreationVisit } from "@salesmora/data";
+import { createDatabase, createInvoiceDraft, processEstimateEmails, prepareWorkflowInTransaction, withWorkspaceAuthorization, createWorkOrder, readWorkOrderCreationVisit } from "@salesmora/data";
+import { initialInvoiceDraftValues } from "@salesmora/domain";
+import {
+  createEstimateChangeOrderDraft, readEstimateChangeOrderContext, readEstimateChangeOrderDecisionReview,
+  readEstimateChangeOrderReview, recordEstimateChangeOrderDecision, shareEstimateChangeOrder,
+  readInvoiceDraft, updateInvoiceDraft,
+} from "@salesmora/data";
 import { startEstimateEmails } from "../../worker/src/estimate-emails";
 import { startEstimateExpiry } from "../../worker/src/estimate-expiry";
 import type { EstimateDraftSaveResult, EstimateSharingReviewResult } from "@salesmora/data";
@@ -14,7 +20,7 @@ if (!connection || !new URL(connection).pathname.endsWith("_test") ||
   throw new Error("Use the isolated local test database.");
 }
 const db = createDatabase(connection);
-const origin = "http://127.0.0.1:3002";
+const origin = process.env.SALESMORA_E2E_ORIGIN ?? "http://127.0.0.1:3002";
 const headers = { Origin: origin };
 const prefix = `estimate-sharing-${randomUUID()}`;
 const users: string[] = [];
@@ -842,7 +848,7 @@ for (const width of [390, 1440]) {
       expect(response.status()).toBe(201);
       const copy: EstimateDraftSaveResult = await response.json();
       await page.waitForURL(`**/estimates/${copy.id}?*`);
-      await expect(page.getByRole("button", { name: "Delete draft", exact: true })).toBeEnabled();
+      await expect(page.getByRole("button", { name: `Actions for ${name} (copy)`, exact: true })).toBeEnabled();
       expect(copy.number).not.toBe(source.number);
       const seed = await (await owner.get(`/api/estimates/${copy.id}?workspace=${workspaceId}`)).json();
       expect(seed.estimate.values.details).toMatchObject({ name: `${name} (copy)`, recipientName: "", recipientEmail: "" });
@@ -1191,6 +1197,272 @@ test("estimate follow-up publishes and runs a reviewed staff reminder from the w
   expect(notice.emailStatus).toBe("queued");
 });
 
+test("starts and resumes a change order draft from the accepted estimate menu", async ({ browser }) => {
+  const waitForUi = expect.configure({ timeout: 25_000 });
+  const name = "Change order entry fixture";
+  const saved = await shareForWithdrawal(name, "publish");
+  const decisionUrl = `/api/estimates/${saved.id}/decision`;
+  const review: EstimateDecisionReview = await (await owner.get(`${decisionUrl}?workspace=${workspaceId}`)).json();
+  const accepted = await owner.post(decisionUrl, { headers, data: {
+    workspaceId, estimateId: saved.id, expectedVersion: saved.version, snapshotHash: review.snapshotHash,
+    submissionId: randomUUID(), mode: "record", expectedDecisionId: null, outcome: "accepted", decisionDate: review.today, channel: "phone", note: "",
+  } });
+  expect(accepted.status()).toBe(200);
+  const original = await db("estimates").where({ workspaceId, id: saved.id }).first();
+  const materialId = randomUUID();
+  await db("materialCatalog").insert({ id: materialId, workspaceId, name: "Fixture sealant", unit: "each", sku: "FIX-SEAL", priceCents: 1250 });
+  const context = await browser.newContext({ storageState: await owner.storageState() });
+  try {
+    const page = await context.newPage();
+    await openReadyEditor(page, saved.id);
+    await waitForUi(page.getByRole("region", { name: "Change orders" })).toContainText("Current agreed total");
+    await selectEstimateAction(page, name, "Create Revision/Change Order");
+    await expect(page).toHaveURL(/\/change-orders\/new\?/);
+    await waitForUi(page.getByRole("button", { name: "Continue to review" })).toBeDisabled();
+    await page.getByRole("button", { name: "Save draft", exact: true }).click();
+    await expect(page).toHaveURL(/\/change-orders\/[0-9a-f-]{36}\?/);
+    await waitForUi(page.getByText("CO-01", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Back to estimate" }).click();
+    const orders = page.getByRole("region", { name: "Change orders" });
+    await waitForUi(orders).toContainText("Untitled change order");
+    await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+    await waitForUi(page.getByRole("menuitem", { name: "Create Revision/Change Order" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await orders.getByRole("button", { name: "Continue draft CO-01" }).click();
+    await waitForUi(page.getByRole("navigation", { name: "Change order progress" })).toBeVisible();
+    await waitForUi(page.getByText("Step 1 of 3", { exact: true })).toHaveCount(0);
+    await page.getByRole("textbox", { name: "Title" }).fill("Additional inspection");
+    await page.getByRole("textbox", { name: "Reason for change" }).fill("Customer requested a second visit.");
+    await page.getByRole("textbox", { name: "Proposed scope" }).fill("Return to inspect the installation.");
+    await page.getByRole("button", { name: "Add custom item", exact: true }).click();
+    await page.getByRole("textbox", { name: "Description of new item" }).fill("Inspection");
+    await page.getByRole("textbox", { name: "New unit price (USD)" }).fill("25");
+    await page.getByRole("button", { name: "Add from Materials" }).click();
+    await page.getByRole("combobox", { name: "From catalog" }).fill("sealant");
+    await page.getByRole("option", { name: /Fixture sealant/ }).click();
+    const materialLine = page.getByRole("group", { name: "Add item · Line 2" });
+    await waitForUi(materialLine.getByRole("textbox", { name: "Description of new item" })).toHaveValue("Fixture sealant");
+    await waitForUi(materialLine.getByRole("textbox", { name: "New unit price (USD)" })).toHaveValue("12.50");
+    await waitForUi(materialLine.getByText("Unit: each")).toBeVisible();
+    await db("materialCatalog").where({ workspaceId, id: materialId }).update({ priceCents: 3000 });
+    await page.getByRole("button", { name: "Continue to review" }).click();
+    await waitForUi(page.getByRole("heading", { name: "Review and confirm" })).toBeVisible();
+    await waitForUi(page.getByText("Additional inspection")).toBeVisible();
+    await waitForUi(page.getByText("$137.50", { exact: true })).toBeVisible();
+    await page.reload();
+    await waitForUi(page.getByRole("heading", { name: "Review and confirm" })).toBeVisible();
+    await waitForUi(page.getByText(/Fixture sealant.*\$12.50/)).toBeVisible();
+    const list = await owner.get(`/api/estimates/${saved.id}/change-orders?workspace=${workspaceId}`);
+    expect(await list.json()).toMatchObject({ agreedTotalCents: 10000, canCreate: false,
+      orders: [{ title: "Additional inspection", deltaCents: 3750, status: "draft" }] });
+    expect((await other.get(`/api/estimates/${saved.id}/change-orders?workspace=${workspaceId}`)).status()).toBe(404);
+    expect(await db("estimates").where({ workspaceId, id: saved.id }).first()).toEqual(original);
+    await page.getByRole("button", { name: "Confirm and continue" }).click();
+    await waitForUi(page.getByRole("heading", { name: "Share with your customer" })).toBeVisible();
+    const order = await db("estimate_change_orders").where({ workspaceId, estimateId: saved.id }).first("id", "status");
+    expect(order.status).toBe("draft");
+    await page.getByRole("button", { name: "Publish without email" }).click();
+    const delivery = page.getByRole("region", { name: "Delivery and customer link" });
+    const paper = page.getByRole("article", { name: "Change order document" });
+    await delivery.getByRole("button", { name: "Show customer link" }).click();
+    const openCustomerLink = delivery.getByRole("link", { name: "Open customer link" });
+    const customerHref = await openCustomerLink.getAttribute("href");
+    const copyLink = delivery.getByRole("button", { name: "Copy link" });
+    await waitForUi(copyLink).toBeVisible();
+    const deliveryBox = await delivery.boundingBox(), paperBox = await paper.boundingBox();
+    const headingBox = await delivery.getByRole("heading").boundingBox(), linkBox = await openCustomerLink.boundingBox();
+    expect(deliveryBox!.y + deliveryBox!.height).toBeLessThan(paperBox!.y);
+    expect(linkBox!.x).toBeGreaterThan(headingBox!.x + headingBox!.width);
+    const orderStatus = page.getByRole("region", { name: "Change order status" });
+    const markAccepted = orderStatus.getByRole("button", { name: "Mark accepted" });
+    const markDeclined = orderStatus.getByRole("button", { name: "Mark declined" });
+    const statusHeading = await orderStatus.getByRole("heading").boundingBox();
+    const acceptBox = await markAccepted.boundingBox(), declineBox = await markDeclined.boundingBox(), copyBox = await copyLink.boundingBox();
+    expect(acceptBox!.x).toBeGreaterThan(statusHeading!.x + statusHeading!.width);
+    expect(declineBox!.y).toBeCloseTo(acceptBox!.y);
+    expect(declineBox!.x + declineBox!.width).toBeCloseTo(copyBox!.x + copyBox!.width);
+    expect(customerHref).toMatch(/\/e\/change-order\/[A-Za-z0-9_-]{43}$/);
+    if (!customerHref) throw new Error("Expected a customer link.");
+    const signedOut = await browser.newPage();
+    try {
+      const response = await signedOut.goto(customerHref);
+      expect(response?.headers()["referrer-policy"]).toBe("no-referrer");
+      await waitForUi(signedOut.getByRole("article", { name: "Change order document" })).toContainText("$137.50");
+      await waitForUi(signedOut.getByRole("button", { name: "Mark accepted" })).toHaveCount(0);
+    } finally { await signedOut.close(); }
+    expect(await db("estimate_change_order_deliveries").where({ workspaceId, orderId: order.id })).toHaveLength(0);
+    await markAccepted.click();
+    const decisionDialog = page.getByRole("alertdialog");
+    await waitForUi(decisionDialog).toContainText("$137.50");
+    await decisionDialog.getByRole("combobox", { name: "How the decision was received" }).selectOption("email");
+    await decisionDialog.getByRole("textbox", { name: "Decision note (optional)" }).fill("Customer approved by email.");
+    await decisionDialog.getByRole("button", { name: "Confirm decision" }).click();
+    await waitForUi(page).toHaveURL(new RegExp(`/estimates/${saved.id}\\?`));
+    await waitForUi(orders).toContainText("$137.50");
+    await orders.getByRole("button", { name: "View recorded decision CO-01" }).click();
+    await waitForUi(orderStatus).toContainText("Customer approved by email.");
+    await orderStatus.getByRole("button", { name: "Correct decision details" }).click();
+    await decisionDialog.getByRole("combobox", { name: "How the decision was received" }).selectOption("phone");
+    await decisionDialog.getByRole("textbox", { name: "Reason for correction" }).fill("Verified the customer called.");
+    await decisionDialog.getByRole("button", { name: "Confirm correction" }).click();
+    const history = page.getByRole("region", { name: "Change order history" });
+    await waitForUi(history).toContainText("Decision details corrected");
+    await waitForUi(history).toContainText("Verified the customer called.");
+    await waitForUi(history).toContainText("Customer decision recorded");
+    expect(await db("estimates").where({ workspaceId, id: saved.id }).first()).toEqual(original);
+  } finally { await context.close(); }
+});
+
+test("shows accepted change orders during invoice conversion and requires coverage before issue", async ({ browser }) => {
+  const waitForUi = expect.configure({ timeout: 30_000 });
+  const name = "Invoice change order fixture";
+  const saved = await shareForWithdrawal(name, "publish");
+  const decisionUrl = `/api/estimates/${saved.id}/decision`;
+  const review: EstimateDecisionReview = await (await owner.get(`${decisionUrl}?workspace=${workspaceId}`)).json();
+  const accepted = await owner.post(decisionUrl, { headers, data: {
+    workspaceId, estimateId: saved.id, expectedVersion: saved.version, snapshotHash: review.snapshotHash,
+    submissionId: randomUUID(), mode: "record", expectedDecisionId: null, outcome: "accepted", decisionDate: review.today, channel: "phone", note: "",
+  } });
+  expect(accepted.status()).toBe(200);
+  const actor = { workspaceId, userId: ownerId };
+  const scope = { workspaceId, estimateId: saved.id };
+  const source = await readEstimateChangeOrderContext(db, actor, permissionIds, saved.id);
+  const { orderId } = await createEstimateChangeOrderDraft(db, actor, permissionIds, { ...scope, submissionId: randomUUID(), draft: {
+    basis: source.agreement.basis, title: "Additional inspection", reason: "Customer requested a second visit.",
+    scope: "Return to inspect the installation.", validUntil: "", internalNotes: "", lines: [
+      { kind: "add", id: randomUUID(), item: { description: "Inspection", quantity: "1", unitPrice: "37.50", unit: "each", included: false, taxable: false } },
+    ],
+  } });
+  const order = await readEstimateChangeOrderReview(db, actor, permissionIds, saved.id, orderId);
+  if (order.state !== "draft" || !order.reviewHash) throw new Error("Expected a shareable change order.");
+  await shareEstimateChangeOrder(db, actor, permissionIds, { ...scope, orderId, mode: "publish",
+    submissionId: randomUUID(), expectedVersion: order.version, reviewHash: order.reviewHash });
+  const decision = await readEstimateChangeOrderDecisionReview(db, actor, permissionIds, saved.id, orderId);
+  await recordEstimateChangeOrderDecision(db, actor, permissionIds, { ...scope, orderId, mode: "record",
+    submissionId: randomUUID(), expectedVersion: decision.order.version, snapshotHash: decision.snapshotHash,
+    outcome: "accepted", decisionDate: decision.today, channel: "phone", note: "" });
+  const context = await browser.newContext({ storageState: await owner.storageState() });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/invoices/new?workspace=${workspaceId}`);
+    await page.getByRole("radio", { name: /Convert an estimate/ }).click();
+    await page.getByRole("radio", { name: new RegExp(name) }).click();
+    const billing = page.getByRole("region", { name: "Accepted change orders" });
+    await waitForUi(billing).toContainText("$137.50");
+    await page.getByRole("button", { name: "Convert to invoice Draft" }).click();
+    await waitForUi(page.getByRole("heading", { name: "Invoice details", exact: true })).toBeVisible();
+    await waitForUi(billing).toContainText("Additional inspection");
+    const { invoiceId: deletedInvoiceId } = await db("invoiceEstimateConversions").where({ workspaceId, estimateId: saved.id }).first("invoiceId");
+    await selectEstimateAction(page, name, "Delete draft");
+    await page.getByRole("alertdialog", { name: "Delete this invoice draft?" }).getByRole("button", { name: "Delete draft", exact: true }).click();
+    await waitForUi(page).toHaveURL(/\/invoices\?workspace=/);
+    expect(await db("invoiceEstimateConversions").where({ workspaceId, estimateId: saved.id }).first()).toBeUndefined();
+    await page.goto(`${origin}/invoices/new?workspace=${workspaceId}`);
+    await page.getByRole("radio", { name: /Convert an estimate/ }).click();
+    await page.getByRole("radio", { name: new RegExp(name) }).click();
+    await page.getByRole("button", { name: "Convert to invoice Draft" }).click();
+    await waitForUi(page.getByRole("heading", { name: "Invoice details", exact: true })).toBeVisible();
+    await waitForUi(billing).toContainText("$137.50");
+    const { invoiceId } = await db("invoiceEstimateConversions").where({ workspaceId, estimateId: saved.id }).first("invoiceId");
+    expect(invoiceId).not.toBe(deletedInvoiceId);
+    const invoiceScope = { workspaceId, invoiceId };
+    const draftInvoice = await readInvoiceDraft(db, actor, permissionIds, invoiceScope);
+    expect(draftInvoice.values.items.map(item => item.description)).toEqual(["Fixture installation", "Inspection"]);
+    await waitForUi(billing).toContainText("$137.50");
+    const itemsHeading = page.getByRole("heading", { name: "Line items", exact: true });
+    const totalsHeading = page.getByRole("heading", { name: "Invoice totals", exact: true });
+    expect((await billing.boundingBox())!.y).toBeGreaterThan((await itemsHeading.boundingBox())!.y);
+    expect((await billing.boundingBox())!.y).toBeLessThan((await totalsHeading.boundingBox())!.y);
+    await updateInvoiceDraft(db, actor, permissionIds, {
+      ...invoiceScope, expectedVersion: draftInvoice.version, values: {
+        ...draftInvoice.values, items: draftInvoice.values.items.slice(0, 1),
+        details: { ...draftInvoice.values.details, recipientEmail: "invoice-customer@example.test" },
+        terms: { ...draftInvoice.values.terms, dueDate: "2099-12-31" },
+      },
+    });
+    await page.goto(`${origin}/invoices/new?workspace=${workspaceId}`);
+    await page.getByRole("radio", { name: /Convert an estimate/ }).click();
+    await page.getByRole("radio", { name: new RegExp(name) }).click();
+    await page.getByRole("button", { name: "Open invoice Draft" }).click();
+    await waitForUi(page).toHaveURL(new RegExp(`/invoices/${invoiceId}\\?`));
+    await waitForUi(billing).toContainText("Additional inspection");
+    await waitForUi(billing).toContainText("$137.50");
+    await page.getByRole("button", { name: "Continue to review" }).click();
+    await waitForUi(page).toHaveURL(new RegExp(`/invoices/${invoiceId}/review`));
+    await waitForUi(billing).toContainText("$137.50");
+    const publish = page.getByRole("button", { name: "Publish without emailing" });
+    await waitForUi(publish).toBeDisabled();
+    const delivery = page.getByRole("region", { name: "Delivery", exact: true });
+    await waitForUi(delivery).toContainText("Confirm which changes are covered in Accepted change orders above.");
+    await waitForUi(delivery).not.toContainText("Reload and review the current invoice");
+    await waitForUi(billing.getByRole("combobox", { name: /Invoice coverage.*CO-01/ })).toHaveValue("included");
+    await billing.getByRole("button", { name: "Confirm which changes are covered" }).click();
+    await waitForUi(billing).toContainText("Coverage confirmed.");
+    await waitForUi(publish).toBeEnabled();
+    await waitForUi(delivery).not.toContainText("Confirm which changes are covered in Accepted change orders above.");
+    await publish.click();
+    await waitForUi(page.getByRole("heading", { name: "Invoice issued", exact: true })).toBeVisible();
+    await waitForUi(billing).toContainText("Included in issued invoice");
+    expect((await owner.delete(`/api/invoices/${invoiceId}`, { headers, data: {
+      workspaceId, actorId: ownerId, expectedVersion: draftInvoice.version,
+    } })).status()).toBe(404);
+    await page.goto(`${origin}/invoices/new?workspace=${workspaceId}`);
+    await page.getByRole("radio", { name: /Convert an estimate/ }).click();
+    await page.getByRole("radio", { name: new RegExp(name) }).click();
+    await page.getByRole("button", { name: "Open issued invoice" }).click();
+    await waitForUi(page).toHaveURL(new RegExp(`/invoices/${invoiceId}/review\\?`));
+    await waitForUi(billing).toContainText("Included in issued invoice");
+  } finally { await context.close(); }
+});
+
+test("publishes a change order and queues email to the chosen customer address", async ({ browser }) => {
+  const waitForUi = expect.configure({ timeout: 25_000 });
+  const name = "Change order email fixture";
+  const saved = await shareForWithdrawal(name, "publish");
+  const decisionUrl = `/api/estimates/${saved.id}/decision`;
+  const review: EstimateDecisionReview = await (await owner.get(`${decisionUrl}?workspace=${workspaceId}`)).json();
+  const accepted = await owner.post(decisionUrl, { headers, data: {
+    workspaceId, estimateId: saved.id, expectedVersion: saved.version, snapshotHash: review.snapshotHash,
+    submissionId: randomUUID(), mode: "record", expectedDecisionId: null, outcome: "accepted", decisionDate: review.today, channel: "phone", note: "",
+  } });
+  expect(accepted.status()).toBe(200);
+  const context = await browser.newContext({ storageState: await owner.storageState() });
+  try {
+    const page = await context.newPage();
+    await openReadyEditor(page, saved.id);
+    await waitForUi(page.getByRole("region", { name: "Change orders" })).toBeVisible();
+    await selectEstimateAction(page, name, "Create Revision/Change Order");
+    await page.getByRole("textbox", { name: "Title" }).fill("Update the visit timing");
+    await page.getByRole("textbox", { name: "Reason for change" }).fill("Customer availability changed.");
+    await page.getByRole("textbox", { name: "Proposed scope" }).fill("Arrive in the afternoon.");
+    await page.getByRole("button", { name: "Continue to review" }).click();
+    await page.getByRole("button", { name: "Confirm and continue" }).click();
+    await waitForUi(page.getByRole("button", { name: "Publish without email" })).toBeVisible();
+    await page.getByRole("button", { name: "Publish and send email" }).click();
+    await waitForUi(page.getByText("Enter a valid customer email address.")).toBeVisible();
+    await page.getByRole("textbox", { name: "Delivery email" }).fill("change-order-recipient@example.test");
+    await page.getByRole("textbox", { name: "Email subject" }).fill("Review the afternoon appointment");
+    await page.getByRole("button", { name: "Publish and send email" }).click();
+    await waitForUi(page.getByText("Email queued", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Show customer link" }).click();
+    await waitForUi(page.getByRole("link", { name: "Open customer link" })).toBeVisible();
+    const order = await db("estimate_change_orders").where({ workspaceId, estimateId: saved.id }).first("id", "status");
+    expect(order.status).toBe("sent");
+    expect(await db("estimate_change_order_deliveries").where({ workspaceId, orderId: order.id })).toMatchObject([{
+      recipient: "change-order-recipient@example.test", subject: "Review the afternoon appointment", status: "queued",
+    }]);
+    await page.getByRole("button", { name: "Mark declined" }).click();
+    const dialog = page.getByRole("alertdialog");
+    await waitForUi(dialog.getByRole("combobox", { name: "Customer decision" })).toHaveValue("declined");
+    await dialog.getByRole("combobox", { name: "How the decision was received" }).selectOption("phone");
+    await dialog.getByRole("button", { name: "Confirm decision" }).click();
+    await waitForUi(page).toHaveURL(new RegExp(`/estimates/${saved.id}\\?`));
+    const changes = await owner.get(`/api/estimates/${saved.id}/change-orders?workspace=${workspaceId}`);
+    expect(await changes.json()).toMatchObject({ agreedTotalCents: 10000, acceptedDeltaCents: 0, orders: [{ status: "declined" }] });
+    expect(await db("estimate_change_order_deliveries").where({ workspaceId, orderId: order.id })).toMatchObject([{ status: "cancelled" }]);
+  } finally { await context.close(); }
+});
+
 test("accepted Estimate can be archived and restored from its detail actions", async ({ browser }) => {
   const name = "Accepted archive browser fixture";
   const saved = await shareForWithdrawal(name, "publish");
@@ -1459,12 +1731,12 @@ test("detail Actions menu duplicates a shared estimate into a separate Draft", a
 });
 
 test("duplicating a Draft opens a clean copy that can be deleted without saving", async ({ browser }) => {
+  const waitForUi = expect.configure({ timeout: 30_000 });
   const saved = await draft("Draft duplicate deletion fixture", "fixture@example.test");
   const context = await browser.newContext({ storageState: await owner.storageState() });
   const page = await context.newPage();
   try {
     await page.goto(`${origin}/estimates/${saved.id}?workspace=${workspaceId}`);
-    await expect(page.getByRole("button", { name: "Delete draft", exact: true })).toBeEnabled();
     await page.getByRole("button", { name: "Actions for Draft duplicate deletion fixture", exact: true }).click();
     const duplicated = page.waitForResponse(response =>
       response.url().includes(`/api/estimates/${saved.id}/duplicate`) && response.request().method() === "POST");
@@ -1472,17 +1744,44 @@ test("duplicating a Draft opens a clean copy that can be deleted without saving"
     const response = await duplicated;
     expect(response.status()).toBe(201);
     const result: EstimateDraftSaveResult = await response.json();
-    await expect(page).toHaveURL(new RegExp(`/estimates/${result.id}\\?workspace=`));
-    const deleteDraft = page.getByRole("button", { name: "Delete draft", exact: true });
-    await expect(deleteDraft).toBeEnabled();
+    await waitForUi(page).toHaveURL(new RegExp(`/estimates/${result.id}\\?workspace=`));
     await expect(page.getByText("Unsaved changes", { exact: true })).toHaveCount(0);
-    await deleteDraft.click();
+    await selectEstimateAction(page, "Draft duplicate deletion fixture (copy)", "Delete draft");
     const dialog = page.getByRole("alertdialog", { name: "Permanently delete this draft?" });
     await dialog.getByRole("textbox", { name: "Estimate number" }).fill(result.number);
+    const deleted = page.waitForResponse(response => response.url().includes(`/api/estimates/${result.id}?`) && response.request().method() === "DELETE");
     await dialog.getByRole("button", { name: "Delete draft permanently", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/estimates\\?workspace=`));
+    expect((await deleted).status()).toBe(200);
+    await waitForUi(page).toHaveURL(/\/estimates\?workspace=/);
     expect(await db("estimates").where({ id: result.id, workspaceId }).first()).toBeUndefined();
     expect(await db("estimates").where({ id: saved.id, workspaceId }).first("status")).toMatchObject({ status: "draft" });
+  } finally { await context.close(); }
+});
+
+test("a saved invoice draft can be deleted from its menu only after confirmation", async ({ browser }) => {
+  const waitForUi = expect.configure({ timeout: 30_000 });
+  const name = "Invoice draft deletion fixture";
+  const { customerId } = await db("jobs").where({ workspaceId, id: jobId }).first("customerId");
+  const values = initialInvoiceDraftValues({ contactName: "Fixture Customer", recipientEmail: "fixture@example.test", serviceAddress: "" }, ownerId);
+  const input = { workspaceId, submissionId: randomUUID(), customerId, parentType: "customer", parentId: customerId,
+    values: { ...values, details: { ...values.details, name } } };
+  const actor = { workspaceId, userId: ownerId };
+  const draft = await createInvoiceDraft(db, actor, permissionIds, input);
+  const endpoint = `/api/invoices/${draft.id}`;
+  const context = await browser.newContext({ storageState: await owner.storageState() });
+  try {
+    const page = await context.newPage();
+    await page.goto(`${origin}/invoices/${draft.id}?workspace=${workspaceId}`);
+    await selectEstimateAction(page, name, "Delete draft");
+    const confirm = page.getByRole("alertdialog", { name: "Delete this invoice draft?" });
+    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+    expect((await owner.get(endpoint)).status()).toBe(200);
+    expect((await owner.delete(endpoint, { headers, data: { workspaceId, actorId: ownerId, expectedVersion: draft.version + 1 } })).status()).toBe(409);
+    await selectEstimateAction(page, name, "Delete draft");
+    await confirm.getByRole("button", { name: "Delete draft", exact: true }).click();
+    await waitForUi(page).toHaveURL(/\/invoices\?workspace=/);
+    expect((await owner.get(endpoint)).status()).toBe(404);
+    await expect(createInvoiceDraft(db, actor, permissionIds, input)).rejects.toThrow("This invoice creation was cancelled.");
   } finally { await context.close(); }
 });
 

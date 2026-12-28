@@ -177,6 +177,10 @@ export async function checkInvoiceConversionService(db: Knex) {
   assert.equal(first.state, "created");
   assert.ok(first.state === "created" && first.invoiceId);
   const invoiceId = first.invoiceId;
+  const readExisting = () => readInvoiceConversionReview(db, owner, permissionIds,
+    { workspaceId, estimateId: source.id }, { includeExistingInvoice: true });
+  assert.deepEqual((await readExisting()).existingInvoice,
+    { state: "draft", invoiceId });
   assert.deepEqual(await db("estimates").where({ id: source.id }).first(), before);
   const draft = await readInvoiceDraft(db, owner, permissionIds, { workspaceId, invoiceId });
   assert.equal(draft.values.details.recipientName, "Frozen recipient");
@@ -396,11 +400,15 @@ export async function checkInvoiceConversionService(db: Knex) {
   assert.ok(invoiceReview.reviewHash);
   await issueInvoice(db, owner, permissionIds, { ...invoiceQuery, expectedVersion: invoiceReview.version,
     reviewHash: invoiceReview.reviewHash, submissionId: randomUUID() });
+  assert.deepEqual((await readExisting()).existingInvoice,
+    { state: "issued", invoiceId });
   await assert.rejects(resolveInvoiceConversion(db, owner, permissionIds, input), InvoiceDraftConflictError);
   await assert.rejects(convertEstimateToInvoiceDraft(db, owner, permissionIds, input), InvoiceDraftConflictError);
   await db("invoices").where({ workspaceId, id: invoiceId }).delete();
   assert.equal(await db("invoiceIssuances").where(invoiceQuery).first(), undefined);
   assert.equal((await db("invoiceEstimateConversions").where({ workspaceId, estimateNumber: source.number }).first()).invoiceId, null);
+  assert.deepEqual((await readExisting()).existingInvoice,
+    { state: "unavailable" });
   await assert.rejects(resolveInvoiceConversion(db, owner, permissionIds, input), InvoiceDraftValidationError);
   assert.deepEqual(await convertEstimateToInvoiceDraft(db, owner, permissionIds, { ...duplicate, submissionId: randomUUID() }),
     { state: "duplicate" });

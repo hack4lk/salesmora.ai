@@ -23,6 +23,7 @@ export type InvoiceDeliveryReviewProps = {
   canSend: boolean;
   /** The host must authorize and verify the current reviewed invoice before either action. */
   reviewReady: boolean;
+  reviewHint?: string;
   deliveryAvailable?: boolean;
   canCreateLink?: boolean;
   publicLink?: string | null;
@@ -39,7 +40,7 @@ export type InvoiceDeliveryReviewProps = {
 
 /** Presents delivery choices; the host owns authorization, validation and durable outcomes. */
 export function InvoiceDeliveryReview({
-  state, email, emailReadOnly = false, canIssue, canSend, reviewReady, deliveryAvailable = true,
+  state, email, emailReadOnly = false, canIssue, canSend, reviewReady, reviewHint, deliveryAvailable = true,
   canCreateLink = false, publicLink = null, linkMessage, pending = false, error,
   onEmailChange, onSaveWithoutEmail, onSend, onCreateLink, onCopyLink, onRetry,
 }: InvoiceDeliveryReviewProps) {
@@ -90,7 +91,9 @@ export function InvoiceDeliveryReview({
       disabled={!canEditEmail && !emailReadOnly || pending} error={!validEmail} helperText={validEmail ? c.emailHint : c.invalidEmail}
       onChange={event => { if (canEditEmail) onEmailChange?.(event.target.value); }}
       slotProps={{ input: { className: "has-focus-visible:focus-ring" }, htmlInput: { maxLength: 254, readOnly: emailReadOnly } }} />}
-    {!reviewReady && (sendAllowed || saveAllowed) && <FormFeedback kind="error" message={c.reviewUnavailable} />}
+    {!reviewReady && (sendAllowed || saveAllowed) && (reviewHint
+      ? <p role="status" className="m-0 text-sm leading-6 text-muted">{reviewHint}</p>
+      : <FormFeedback kind="error" message={c.reviewUnavailable} />)}
     {actionUnavailable && <FormFeedback kind="error" message={c.actionUnavailable} />}
     {error && <FormFeedback kind="error" message={error} />}
     {pending && <p role="status" className="m-0 text-sm text-muted">{c.pending}</p>}

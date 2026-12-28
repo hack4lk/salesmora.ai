@@ -8,12 +8,15 @@ import type { ChatSurfaceKey } from "@salesmora/contracts";
 import {
   AuthorizationAccessError,
   EstimateDraftConflictError,
+  EstimateChangeOrderValidationError,
   estimateCreationAvailability,
+  estimateMaterialsCapabilities,
   readEstimateCreationSeed,
   readEstimateEditor,
   readEstimateSharingReview,
   readCustomer,
   readEstimateChatDraftEditor,
+  readEstimateChangeOrderContext,
   type EstimateEditorSeed,
 } from "@salesmora/data";
 import { auth } from "../auth/auth";
@@ -35,6 +38,10 @@ import { staffEstimatePaper } from "./sharing";
 import { workspaceChatAvailable } from "../chat/config";
 import type { AssistantPageContext } from "../../features/assistant/workspace-assistant/workspace-assistant";
 import { EstimateDraftProposalEditor } from "../../features/assistant/estimate-result/estimate-draft-editor";
+import { EstimateChangeOrderEditorRoute } from "../../features/estimates/estimate-change-order-draft/estimate-change-order-editor-route";
+import type { ChangeOrderEditorSeed } from "../../features/estimates/estimate-change-order-draft/estimate-change-order-editor";
+import { estimateChangeOrderPath } from "../../features/estimates/estimate-change-order-draft/change-order-editor-data";
+import { loadChangeOrderEditor } from "./change-orders";
 
 export type EstimateEditorSearchParams = Record<string, string | string[] | undefined>;
 
@@ -222,6 +229,30 @@ export async function renderEstimateDetailPage(
       recordRefs: [{ type: "estimate", id: estimateId }],
     },
   );
+}
+
+export async function renderEstimateChangeOrderPage(estimateId: string, orderId: string, params: EstimateEditorSearchParams) {
+  if (!estimateIdSchema.safeParse(estimateId).success || (orderId !== "new" && !estimateIdSchema.safeParse(orderId).success)) notFound();
+  const page = await authorizedPage(params);
+  const identity = { workspaceId: page.workspace.id, userId: page.session.user.id };
+  function unavailable(error: unknown): never {
+    if (error instanceof AuthorizationAccessError || error instanceof EstimateChangeOrderValidationError) notFound();
+    throw error;
+  }
+  let seed: ChangeOrderEditorSeed;
+  if (orderId === "new") {
+    const context = await readEstimateChangeOrderContext(database(), identity, enabledPermissions, estimateId).catch(unavailable);
+    if (!context.canCreate) {
+      if (context.openOrder) redirect(estimateChangeOrderPath(identity.workspaceId, estimateId, context.openOrder.id));
+      notFound();
+    }
+    seed = { state: "new", editor: context.editor };
+  } else {
+    seed = await loadChangeOrderEditor(identity, estimateId, orderId).catch(unavailable);
+  }
+  return shell(page, <EstimateChangeOrderEditorRoute workspaceId={identity.workspaceId} currentUserId={identity.userId}
+    estimateId={estimateId} seed={seed} initialReview={orderId !== "new" && params.review === "1"}
+    materials={estimateMaterialsCapabilities(page.context)} />);
 }
 
 async function renderProposalEditor(

@@ -85,6 +85,8 @@ export async function checkInvoicePaymentService(db: Knex) {
   const { today } = await db("workspaces").where({ id: workspaceId })
     .select(db.raw(`to_char(now() AT TIME ZONE timezone, 'YYYY-MM-DD') AS today`)).first<{ today: string }>() ?? {};
   if (!today) throw new Error("Invoice report test clock is unavailable.");
+  const firstPaymentDate = addCalendarDays(today, -2);
+  const nextPaymentDate = addCalendarDays(today, -1);
   const reportQuery: InvoiceReportQuery = { workspaceId, view: "invoiced", selected: "issued",
     period: { from: addCalendarDays(today, -29), to: today }, page: 1, pageSize: 25 };
   const report = (identity: WorkspaceIdentity, selection: InvoiceReportQuery, enabled = permissionIds) =>
@@ -175,7 +177,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: query.invoiceId,
     expectedSnapshotHash: issued.snapshotHash,
     action: "record",
-    paymentDate: "2026-11-27",
+    paymentDate: nextPaymentDate,
   }), AuthorizationAccessError);
   await db("workspaceRolePolicies").insert({
     workspaceId,
@@ -189,7 +191,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: query.invoiceId,
     expectedSnapshotHash: issued.snapshotHash,
     action: "record",
-    paymentDate: "2026-11-26",
+    paymentDate: firstPaymentDate,
   });
   assert.equal(recorded.action, "recorded");
   const paid = await readInvoicePayment(db, owner, permissionIds, query);
@@ -200,7 +202,7 @@ export async function checkInvoicePaymentService(db: Knex) {
   assert.equal(paidList.rows[0]?.id, query.invoiceId);
   assert.equal(paidList.rows[0]?.status, "paid");
   assert.equal((await list("all")).rows.find(row => row.id === query.invoiceId)?.status, "paid");
-  assert.equal(paid.paymentDate, "2026-11-26");
+  assert.equal(paid.paymentDate, firstPaymentDate);
   assert.equal(paid.recordedBy, "Payment office");
   const paidReportQuery: InvoiceReportQuery = { ...reportQuery, view: "paid", selected: "paid" };
   assert.equal((await report(owner, paidReportQuery)).report.evidence.total, 1);
@@ -213,7 +215,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: query.invoiceId,
     expectedSnapshotHash: issued.snapshotHash,
     action: "record",
-    paymentDate: "2026-11-27",
+    paymentDate: nextPaymentDate,
   }), InvoicePaymentConflictError);
 
   const reversed = await mutateInvoicePayment(db, office, permissionIds, {
@@ -238,7 +240,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: query.invoiceId,
     expectedSnapshotHash: issued.snapshotHash,
     action: "record",
-    paymentDate: "2026-11-27",
+    paymentDate: nextPaymentDate,
   });
   await assert.rejects(mutateInvoicePayment(db, office, permissionIds, {
     workspaceId,
@@ -264,7 +266,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: query.invoiceId,
     expectedSnapshotHash: issued.snapshotHash,
     action: "record",
-    paymentDate: "2026-11-27",
+    paymentDate: nextPaymentDate,
   });
   await db("workspaceMemberships").where({ workspaceId, userId: officeId }).delete();
   assert.equal((await readInvoicePayment(db, owner, permissionIds, query)).recordedBy, "Former member");
@@ -277,7 +279,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: zero.query.invoiceId,
     expectedSnapshotHash: zero.issued.snapshotHash,
     action: "record",
-    paymentDate: "2026-11-27",
+    paymentDate: nextPaymentDate,
   }), InvoicePaymentValidationError);
   await assert.rejects(readInvoicePayment(db, field, permissionIds, query), AuthorizationAccessError);
   const withoutPaymentPermission = permissionIds.filter(id => id !== "invoices.paymentRecord");
@@ -286,7 +288,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: zero.query.invoiceId,
     expectedSnapshotHash: zero.issued.snapshotHash,
     action: "record",
-    paymentDate: "2026-11-27",
+    paymentDate: nextPaymentDate,
   }), AuthorizationAccessError);
 
   const concurrent = await createAndIssue();
@@ -295,7 +297,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     invoiceId: concurrent.query.invoiceId,
     expectedSnapshotHash: concurrent.issued.snapshotHash,
     action: "record" as const,
-    paymentDate: "2026-11-27",
+    paymentDate: nextPaymentDate,
   }));
   const results = await Promise.allSettled(commands);
   assert.equal(results.filter(result => result.status === "fulfilled").length, 1);
@@ -339,7 +341,7 @@ export async function checkInvoicePaymentService(db: Knex) {
   assert.equal((await list("unpaid")).rows.some(row => row.id === eligible.query.invoiceId), false);
   await assert.rejects(mutateInvoicePayment(db, owner, permissionIds, {
     ...eligible.query, expectedSnapshotHash: eligible.issued.snapshotHash,
-    action: "record", paymentDate: "2026-11-27",
+    action: "record", paymentDate: nextPaymentDate,
   }), InvoicePaymentConflictError);
   await db("workspaceRolePolicies").insert([
     { workspaceId, role: "owner", permission: "reports.export", scope: "enabled" },
@@ -381,7 +383,7 @@ export async function checkInvoicePaymentService(db: Knex) {
     voidInvoice(db, owner, permissionIds, command(racing)),
     mutateInvoicePayment(db, owner, permissionIds, {
       ...racing.query, expectedSnapshotHash: racing.issued.snapshotHash,
-      action: "record", paymentDate: "2026-11-27",
+      action: "record", paymentDate: nextPaymentDate,
     }),
   ]);
   assert.equal(race.filter(result => result.status === "fulfilled").length, 1);

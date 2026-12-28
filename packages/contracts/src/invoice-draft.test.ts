@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { confirmInvoiceChangeOrderCoverageSchema } from "./invoice-change-order";
+import { issueInvoiceSchema } from "./invoice-issuance";
 import { createInvoiceDraftSchema, invoiceCreationContextSchema, invoiceCreationSeedSchema, invoiceDraftListResultSchema, invoiceDraftReadResultSchema, invoiceDraftResolutionResultSchema,
   invoiceDraftSaveResultSchema, invoiceDraftValuesSchema, pendingInvoiceSubmissionSchema,
   resolveInvoiceDraftCreationSchema, updateInvoiceDraftSchema, invoiceConversionCommandSchema,
@@ -17,6 +19,20 @@ const values = {
 };
 
 describe("invoice Draft contracts", () => {
+  it("binds confirmed change order coverage to a draft version and accepted set", () => {
+    const coverage = { workspaceId, invoiceId, submissionId: invoiceId, draftVersion: 2,
+      acceptedSetVersion: "a".repeat(64), selections: { [customerId]: "included" } };
+    expect(confirmInvoiceChangeOrderCoverageSchema.parse(coverage)).toEqual(coverage);
+    for (const input of [
+      { ...coverage, selections: { [customerId]: "after-issue" } }, { ...coverage, acceptedSetVersion: "stale" },
+      { ...coverage, invoiceTotalCents: 0 }, { ...coverage, draftVersion: 0 },
+    ]) expect(confirmInvoiceChangeOrderCoverageSchema.safeParse(input).success).toBe(false);
+    const issue = { workspaceId, invoiceId, submissionId: invoiceId, expectedVersion: 2, reviewHash: "a".repeat(64) };
+    expect(issueInvoiceSchema.parse(issue)).toEqual(issue);
+    expect(issueInvoiceSchema.parse({ ...issue, coverageConfirmationId: invoiceId }).coverageConfirmationId).toBe(invoiceId);
+    expect(issueInvoiceSchema.safeParse({ ...issue, selections: coverage.selections }).success).toBe(false);
+  });
+
   it("accepts a customer Draft without items or dates and requires a version to update", () => {
     expect(createInvoiceDraftSchema.safeParse({
       workspaceId, submissionId: invoiceId, customerId, parentType: "customer", parentId: customerId, values,

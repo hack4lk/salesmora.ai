@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Review and share change order · SalesMora prototype</title>
+  <link rel="stylesheet" href="prototype-estimate-change-orders.css">
+  <script defer src="prototype-change-order-paper.js"></script>
+  <style>
+    .page { display: grid; align-content: start; gap: 1.5rem; }
+    .page-header, .estimate-header { margin: 0; }
+    .progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; list-style: none; padding: 0; margin: 0; }
+    .progress li { padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--muted); }
+    .progress [aria-current="step"] { border-color: #91cdbc; background: var(--seafoam); color: #23384d; font-weight: 650; }
+    .review-layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; gap: 1.5rem; }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
+    .primary { background: linear-gradient(110deg, var(--seafoam), #b2e9db); border-color: #b2e9db; color: #23384d; }
+    .primary:hover { background: #a5decf !important; }
+    .control { display: grid; gap: .25rem; min-width: 0; font-weight: 650; }
+    .control input { width: 100%; padding: .55rem .7rem; border: 1px solid #ccd9e5; border-radius: 10px; color: inherit; font: inherit; font-weight: 400; }
+    .actions-start { justify-self: start; }
+    .changed { overflow-wrap: anywhere; }
+    @media (max-width: 74.99rem) { .review-layout { grid-template-columns: 1fr; } }
+    @media (max-width: 26rem) { .progress li { padding-inline: .5rem; } }
+  </style>
+</head>
+<body>
+  <header class="review-bar small screen-only">
+    <p><strong>Prototype review · Review and share</strong> &nbsp; <span class="muted">Use sample data. Sharing actions are simulated.</span></p>
+  </header>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Workspace">
+      <img class="brand" src="../apps/web/public/branding/salesmora-logo.svg" alt="SalesMora.ai">
+      <div class="workspace"><div class="small muted">Workspace</div><strong>Harbor Home Renovation</strong></div>
+      <ul class="nav-list" aria-label="Workspace navigation sample">
+        <li>Home</li><li>Leads</li><li>Customers</li><li aria-current="page">Estimates</li><li>Invoices</li><li>Jobs</li><li>Calendar</li>
+      </ul>
+    </aside>
+    <main class="page">
+      <header class="page-header screen-only">
+        <a class="button actions-start" href="prototype-screen-58-estimate-change-order-entry.html">Back to estimate</a>
+        <h1 id="order-heading">Change order</h1>
+        <p>EST-2048 · Kitchen remodel estimate · Morgan Lee</p>
+      </header>
+      <ol class="progress small screen-only" aria-label="Change order progress">
+        <li>1. Details</li><li id="review-step" aria-current="step">2. Review</li><li id="send-step">3. Send</li>
+      </ol>
+      <div class="review-layout" id="workflow">
+        <div class="column">
+          <header class="estimate-header screen-only" id="screen-intro">
+            <p class="small muted" id="step-label">Step 2 of 3</p>
+            <h2 id="progress-heading" tabindex="-1">Review and confirm</h2>
+            <p class="muted" id="progress-copy">Check the scope and amounts the customer will see.</p>
+          </header>
+          <div id="paper"></div>
+        </div>
+        <aside class="column screen-only">
+          <section id="review" class="panel" aria-labelledby="review-heading">
+            <h2 id="review-heading">Customer document</h2>
+            <p class="small muted">Confirming this review takes you to delivery options.</p>
+            <div class="actions">
+              <a class="button" id="back-to-draft" href="prototype-screen-59-estimate-change-order-draft.html?resume=1">Back to details</a>
+              <button class="button primary" type="button" id="confirm-review">Confirm and continue</button>
+            </div>
+          </section>
+          <form id="send" class="panel" aria-labelledby="send-heading" hidden>
+            <h2 id="send-heading">Email delivery details</h2>
+            <label class="control">Delivery email <input name="email" type="email" value="morgan@example.test" required></label>
+            <p class="small muted">This address is used for email delivery.</p>
+            <label class="control">Email subject <input name="subject" maxlength="300" required></label>
+            <p class="banner small">Sharing locks this version. The agreed total updates when staff record acceptance.</p>
+            <div class="actions">
+              <button class="button primary" type="submit">Send change order</button>
+              <button class="button" type="button" id="publish">Publish without email</button>
+            </div>
+            <button class="button actions-start" type="button" id="back-to-review">Back to review</button>
+          </form>
+          <section id="shared" class="panel" aria-labelledby="shared-heading" hidden>
+            <span class="badge pending">Awaiting response</span>
+            <h2 id="shared-heading" tabindex="-1">Change order shared</h2>
+            <p class="small changed" id="delivery-result"></p>
+            <div class="actions">
+              <a class="button primary" id="customer-link" target="_blank" rel="noopener noreferrer">Open customer link</a>
+              <button class="button" type="button" id="copy-link">Copy link</button>
+            </div>
+            <div id="copy-fallback" hidden>
+              <label class="control">Customer link <input id="copy-value" readonly></label>
+            </div>
+            <p class="small muted" id="copy-status" role="status" hidden></p>
+            <a class="button actions-start" id="back-to-pending" href="prototype-screen-58-estimate-change-order-entry.html?state=pending">Back to estimate</a>
+          </section>
+        </aside>
+      </div>
+      <section class="panel" id="unavailable" hidden>
+        <h2>This sample change order is unavailable</h2>
+        <a class="button actions-start" href="prototype-screen-59-estimate-change-order-draft.html">Back to details</a>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const order = changeOrderPaper.read();
+      if (!order) {
+        document.querySelector("#workflow").hidden = true;
+        document.querySelector("#unavailable").hidden = false;
+        return;
+      }
+
+      const review = document.querySelector("#review");
+      const send = document.querySelector("#send");
+      const shared = document.querySelector("#shared");
+      const progressHeading = document.querySelector("#progress-heading");
+      const customerLink = document.querySelector("#customer-link");
+      document.querySelector("#order-heading").textContent = order.orderNumber + " · " + order.title;
+      send.elements.subject.value = "Change order " + order.orderNumber + " from Harbor Home Renovation";
+      changeOrderPaper.render(document.querySelector("#paper"), order);
+      customerLink.href = changeOrderPaper.customerUrl();
+      document.querySelector("#back-to-pending").href += location.hash;
+      if (new URLSearchParams(location.search).get("source") === "draft") {
+        const back = document.querySelector("#back-to-draft");
+        back.href = "prototype-screen-59-estimate-change-order-draft.html?restore=1" +
+          (order.before === 1000000 ? "&base=original" : "");
+      }
+
+      function showSending(isSending) {
+        review.hidden = isSending;
+        send.hidden = !isSending;
+        document.querySelector("#review-step").toggleAttribute("aria-current", !isSending);
+        document.querySelector("#send-step").toggleAttribute("aria-current", isSending);
+        document.querySelector(isSending ? "#send-step" : "#review-step").setAttribute("aria-current", "step");
+        document.querySelector("#step-label").textContent = isSending ? "Step 3 of 3" : "Step 2 of 3";
+        progressHeading.textContent = isSending ? "Share with your customer" : "Review and confirm";
+        document.querySelector("#progress-copy").textContent = isSending
+          ? "Send an email or publish a customer link."
+          : "Check the scope and amounts the customer will see.";
+        progressHeading.focus();
+      }
+
+      function share(byEmail) {
+        send.hidden = true;
+        shared.hidden = false;
+        document.querySelector("#screen-intro").hidden = true;
+        document.querySelector("#delivery-result").textContent = byEmail
+          ? "Email queued in this prototype for " + send.elements.email.value + "."
+          : "The customer link is ready. No email was queued.";
+        document.querySelector("#shared-heading").focus();
+      }
+
+      document.querySelector("#confirm-review").addEventListener("click", () => showSending(true));
+      document.querySelector("#back-to-review").addEventListener("click", () => showSending(false));
+      send.addEventListener("submit", event => {
+        event.preventDefault();
+        if (!send.elements.subject.value.trim()) {
+          send.elements.subject.value = "";
+          send.elements.subject.reportValidity();
+          return;
+        }
+        share(true);
+      });
+      document.querySelector("#publish").addEventListener("click", () => share(false));
+      document.querySelector("#copy-link").addEventListener("click", async () => {
+        const status = document.querySelector("#copy-status");
+        try {
+          await navigator.clipboard.writeText(customerLink.href);
+          status.textContent = "Prototype customer link copied.";
+        } catch {
+          const field = document.querySelector("#copy-value");
+          document.querySelector("#copy-fallback").hidden = false;
+          field.value = customerLink.href;
+          field.select();
+          status.textContent = "Select and copy the prototype customer link.";
+        }
+        status.hidden = false;
+      });
+    });
+  </script>
+</body>
+</html>

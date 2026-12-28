@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  session: vi.fn(), workspace: vi.fn(), create: vi.fn(), read: vi.fn(), update: vi.fn(), resolve: vi.fn(),
+  session: vi.fn(), workspace: vi.fn(), create: vi.fn(), read: vi.fn(), update: vi.fn(), deleteDraft: vi.fn(), resolve: vi.fn(),
   intake: vi.fn(), seed: vi.fn(), editorContext: vi.fn(), list: vi.fn(), invoiceList: vi.fn(), database: {},
   conversionReview: vi.fn(), conversionSearch: vi.fn(), convert: vi.fn(), resolveConversion: vi.fn(),
   issuanceReview: vi.fn(), issue: vi.fn(), resolveIssuance: vi.fn(), issued: vi.fn(),
@@ -15,6 +15,7 @@ vi.mock("../authorization/permissions", () => ({ enabledPermissions: ["invoices.
 vi.mock("@salesmora/data", async importOriginal => ({
   ...await importOriginal<typeof import("@salesmora/data")>(),
   createInvoiceDraft: mocks.create, readInvoiceDraft: mocks.read, updateInvoiceDraft: mocks.update, resolveInvoiceDraftCreation: mocks.resolve,
+  deleteInvoiceDraft: mocks.deleteDraft,
   readInvoiceIntake: mocks.intake, readInvoiceCreationSeed: mocks.seed, readInvoiceDraftEditorContext: mocks.editorContext,
   readInvoiceDraftList: mocks.list,
   readInvoiceList: mocks.invoiceList,
@@ -29,7 +30,7 @@ vi.mock("@salesmora/data", async importOriginal => ({
 }));
 
 import { GET as list, POST } from "../../app/api/invoices/route";
-import { GET, PATCH } from "../../app/api/invoices/[invoiceId]/route";
+import { DELETE, GET, PATCH } from "../../app/api/invoices/[invoiceId]/route";
 import { POST as resolve } from "../../app/api/invoices/creation-operations/[submissionId]/resolve/route";
 import { GET as intake } from "../../app/api/invoices/intake/route";
 import { GET as seed } from "../../app/api/invoices/creation-seed/route";
@@ -129,6 +130,7 @@ beforeEach(() => {
   mocks.create.mockResolvedValue({ id: invoiceId, version: 1, updatedAt: "2026-01-01T00:00:00.000Z" });
   mocks.read.mockResolvedValue({ id: invoiceId, version: 1, values, canEdit: true });
   mocks.update.mockResolvedValue({ id: invoiceId, version: 2 });
+  mocks.deleteDraft.mockResolvedValue({ id: invoiceId, deleted: true });
   mocks.resolve.mockResolvedValue({ state: "cancelled" });
   mocks.intake.mockResolvedValue([]);
   mocks.seed.mockResolvedValue({ workspaceId, customerId });
@@ -278,7 +280,8 @@ describe("invoice Draft HTTP boundary", () => {
     expect(review.status).toBe(200);
     expect(review.headers.get("cache-control")).toBe("private, no-store");
     expect(await review.json()).toEqual(reviewValue);
-    expect(mocks.conversionReview).toHaveBeenCalledWith(mocks.database, identity, permissions, { workspaceId, estimateId: invoiceId });
+    expect(mocks.conversionReview).toHaveBeenCalledWith(mocks.database, identity, permissions,
+      { workspaceId, estimateId: invoiceId }, { includeExistingInvoice: true });
     const created = await convert(request("POST", conversionBody));
     expect(created.status).toBe(200);
     expect(created.headers.get("cache-control")).toBe("private, no-store");
@@ -367,6 +370,16 @@ describe("invoice Draft HTTP boundary", () => {
     expect(mocks.create).not.toHaveBeenCalled();
     expect(mocks.read).not.toHaveBeenCalled();
     expect(mocks.update).not.toHaveBeenCalled();
+  });
+  it("binds invoice draft deletion to the authenticated actor and reviewed draft version", async () => {
+    const body = { actorId: identity.userId, expectedVersion: 1 };
+    expect((await DELETE(request("DELETE", { ...body, invoiceId: otherId }), context)).status).toBe(422);
+    expect((await DELETE(request("DELETE", { ...body, actorId: "another-user" }), context)).status).toBe(422);
+    expect((await DELETE(request("DELETE", { ...body, expectedVersion: 0 }), context)).status).toBe(422);
+    expect(mocks.deleteDraft).not.toHaveBeenCalled();
+    const response = await DELETE(request("DELETE", body), context);
+    expect(await response.json()).toEqual({ id: invoiceId, deleted: true });
+    expect(mocks.deleteDraft).toHaveBeenCalledWith(mocks.database, identity, permissions, { workspaceId, invoiceId, expectedVersion: 1 });
   });
   it("rejects cross-origin writes, unauthenticated users and unavailable workspaces", async () => {
     expect((await POST(request("POST", create, undefined, "https://evil.example"))).status).toBe(403);

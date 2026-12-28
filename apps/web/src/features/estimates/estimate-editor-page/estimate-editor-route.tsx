@@ -2,12 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import {
   estimateEmailDestinationSchema,
+  estimateChangeOrderListSchema,
   estimatePaymentLinkSchema,
   estimateDecisionReviewSchema,
   estimateSharingReviewSchema,
-  materialListResultSchema,
   estimateDraftSaveResultSchema,
   estimateDeletedResultSchema,
   estimateShareReceiptSchema,
@@ -15,14 +16,12 @@ import {
   type EstimateConversionReceipt,
   type EstimateDraftValues,
   type EstimateRevisionFamily,
-  type MaterialListResult,
 } from "@salesmora/contracts";
 import { FormFeedback, MoneyText, TextField } from "@salesmora/ui";
 import type { EstimateDraftSaveResult, EstimateEditorSeed, EstimateShareReceipt, EstimateSharingReviewResult } from "@salesmora/data";
 import { calculateEstimateTotals, initialEstimateDraftValues } from "@salesmora/domain";
 import type { EstimateCapabilities } from "../estimate-preview.types";
-import type { MaterialPickerOption } from "../../materials/material-picker/material-picker";
-import type { EstimateItemsCatalog } from "../estimate-items-editor/estimate-items-editor";
+import { useEstimateItemsCatalog } from "../estimate-items-editor/use-estimate-items-catalog";
 import { EstimateDeleteDraftDialog } from "../estimate-delete-draft-dialog/estimate-delete-draft-dialog";
 import {
   initialEstimateDeleteDraftValues,
@@ -50,7 +49,8 @@ import { EstimateArchiveReview } from "../estimate-archive-dialog/estimate-archi
 import { estimateArchiveDialogData as archiveCopy } from "../estimate-archive-dialog/estimate-archive-dialog.data";
 import { estimateLifecycleData } from "../estimate-lifecycle-client";
 import { useEstimateRequest, EstimateLifecycleRequestError, isApiAccessError } from "../use-estimate-request";
-import { ApiQueryScopeBoundary } from "../../api/api-query-provider";
+import { ApiQueryScopeBoundary, useApiQueryScope } from "../../api/api-query-provider";
+import { apiReadOptions } from "../../api/api-read-options";
 import { ApiRequestError } from "../../api/api-request";
 import type { EstimateDecisionReview as DecisionReview } from "@salesmora/contracts";
 import { EstimateDecisionReview } from "../estimate-decision-dialog/estimate-decision-review";
@@ -62,6 +62,8 @@ import { reviewEstimateRevisionSharing, type EstimateRevisionReviewValue } from 
 import { EstimateLeadStageConnected } from "../estimate-lead-stage-suggestion/estimate-lead-stage-connected";
 import { estimateLeadStageSuggestionData as leadStageCopy } from "../estimate-lead-stage-suggestion/estimate-lead-stage-suggestion.data";
 import { EstimateConvertConnected } from "../estimate-convert-dialog/estimate-convert-connected";
+import { estimateChangeOrderApiPath, estimateChangeOrderPath } from "../estimate-change-order-draft/change-order-editor-data";
+import { changeOrderDraftData } from "../estimate-change-order-draft/estimate-change-order-draft.data";
 
 class EstimateRequestError extends Error {
   constructor(
@@ -142,6 +144,7 @@ function EstimateEditorContent({
   initialReview = false,
 }: EstimateEditorRouteProps) {
   const router = useRouter();
+  const apiScope = useApiQueryScope();
   const estimateLifecycleRequest = useEstimateRequest();
   const initial = useMemo(() => valuesFromSeed(seed, currentUserId), [currentUserId, seed]);
   const [values, setValues] = useState(initial);
@@ -216,6 +219,13 @@ function EstimateEditorContent({
   );
   const recordId = record?.id;
   const recordVersion = record?.version;
+  const changeOrderListPath = estimateChangeOrderApiPath(workspaceId, recordId ?? "");
+  const showChangeOrders = record?.status === "accepted" && seed.capabilities.read;
+  const changeOrders = useQuery({
+    ...apiReadOptions(apiScope, "estimate-change-orders", { url: changeOrderListPath }, changeOrderListPath,
+      estimateChangeOrderListSchema.parse, changeOrderDraftData.loadError),
+    enabled: showChangeOrders, staleTime: 0, refetchOnMount: "always",
+  });
   const recordStatus = record?.status;
   const loadDecision = useCallback((signal?: AbortSignal) => {
     if (!recordId || recordStatus === "draft") return Promise.resolve();
@@ -295,31 +305,7 @@ function EstimateEditorContent({
     return () => { clearInterval(timer); controller.abort(); };
   }, [dirty, emailQueued, loadSharing, sharingMode]);
 
-  const searchCatalog = useCallback(async (
-    q: string,
-    signal: AbortSignal,
-  ): Promise<MaterialPickerOption[]> => {
-    const params = new URLSearchParams({ workspace: workspaceId, q, pageSize: "25" });
-    const result = await estimateLifecycleRequest<MaterialListResult>(
-      `/api/materials?${params}`,
-      c.searchError,
-      { signal, fresh: false },
-      raw => materialListResultSchema.parse(raw),
-    );
-    return result.rows.map((material) => ({
-      id: material.id,
-      name: material.name,
-      unit: material.unit,
-      sku: material.sku,
-      priceCents: material.priceCents,
-    }));
-  }, [workspaceId, estimateLifecycleRequest]);
-  const catalog = useMemo<EstimateItemsCatalog | undefined>(
-    () => seed.capabilities.browseMaterials
-      ? { search: searchCatalog, canViewPrices: seed.capabilities.viewMaterialPrices }
-      : undefined,
-    [searchCatalog, seed.capabilities.browseMaterials, seed.capabilities.viewMaterialPrices],
-  );
+  const catalog = useEstimateItemsCatalog(workspaceId, seed.capabilities, c.searchError);
 
   function submissionId(payload: unknown) {
     const currentFingerprint = fingerprint(payload);
@@ -711,6 +697,10 @@ function EstimateEditorContent({
   const bindingCurrent = paperBindingCurrent && sourceBindingCurrent && revisionReady;
   const canRevise = !!record && !dirty && !conflict && sharingReadable &&
     revisionFamily?.currentEstimateId === record.id && revisionFamily.version === record.version && revisionFamily.canRevise;
+  const orderList = showChangeOrders && !changeOrders.isError && changeOrders.data ? changeOrders.data : null;
+  const openOrder = (orderId: string) => {
+    if (recordId) router.push(estimateChangeOrderPath(workspaceId, recordId, orderId));
+  };
 
   return (
     <>
@@ -832,6 +822,20 @@ function EstimateEditorContent({
           number={record.number} version={record.version} canRead={sharingReadable && decisionReadable}
           refreshOnFocus={!pending && !dirty && !sharingMode && !voidOpen && !decisionMode && !archiveMode && !leadStageOpen}
           onReview={setRevisionFamily} />}
+        changeOrderWorkflow={orderList ? {
+          kind: "change-orders",
+          view: { ...orderList, orders: orderList.orders.map(order => ({
+            ...order, title: order.title || "Untitled change order", canOpen: true,
+            status: order.status === "sent" || order.status === "published" ? "awaiting-response" : order.status,
+            decisionDate: order.decisionDate ?? undefined,
+          })) },
+          onCreateOrder: orderList.canCreate ? () => openOrder("new") : undefined,
+          onOpenOrder: openOrder,
+        } : canRevise ? { kind: "revision" } : undefined}
+        changeOrderFeedback={showChangeOrders && changeOrders.isError && !isApiAccessError(changeOrders.error) && <div className="grid justify-items-start gap-2">
+          <FormFeedback kind="error" message={changeOrderDraftData.loadError} />
+          <button type="button" className={estimateButton} onClick={() => { void changeOrders.refetch(); }}>Retry change orders</button>
+        </div>}
         onRevise={canRevise ? () => { void revise(); } : undefined}
         onVoid={() => setVoidOpen(true)}
         onArchive={sharingReadable && decisionReadable ? () => setArchiveMode("archive") : undefined}

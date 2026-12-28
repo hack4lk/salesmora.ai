@@ -1,5 +1,6 @@
 import type { Knex } from 'knex';
 import { legacyProposalSources } from './proposal-storage-authority';
+import { estimateChangeOrderDecisionGrants, estimateChangeOrderDeliveryWorkerGrants, estimateChangeOrderGrants } from './estimates/change-order-storage';
 
 /** Group role that web and worker log-in roles inherit their tenant-data privileges from. */
 export const RUNTIME_GROUP = 'salesmora_runtime';
@@ -31,6 +32,10 @@ export const ADMIN_IDENTITY_TABLES = [
 const MIGRATION_TABLES = ['knex_migrations', 'knex_migrations_lock'];
 // Tables holding credentials or tokens that the admin app must never read (§5.2).
 const RESTRICTED_RUNTIME_GRANTS: Record<string, { web: string | null; worker: string | null }> = {
+  ...estimateChangeOrderGrants,
+  estimate_change_order_decisions: estimateChangeOrderDecisionGrants,
+  invoice_change_order_coverage: { web: 'SELECT, INSERT', worker: null },
+  invoice_issued_change_order_coverage: { web: 'SELECT, INSERT', worker: null },
   aiConnections: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
   jwks: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
   oauthClient: { web: 'SELECT, INSERT, UPDATE, DELETE', worker: null },
@@ -328,6 +333,11 @@ async function applyRuntimeGrantsInTransaction(db: Knex) {
     }
   }
   if (roles.has(RUNTIME_LOGIN_ROLES.worker)) {
+    if (await existingColumns(db, schema, 'estimate_change_order_deliveries', ['attemptCount'])) {
+      for (const [table, privileges] of Object.entries(estimateChangeOrderDeliveryWorkerGrants)) {
+        await db.raw(`GRANT ${privileges} ON ?? TO ??`, [`${schema}.${table}`, RUNTIME_LOGIN_ROLES.worker]);
+      }
+    }
     for (const table of await existingTables(db, schema, Object.keys(WORKER_TABLE_GRANTS))) {
       await db.raw(`GRANT ${WORKER_TABLE_GRANTS[table]} ON ?? TO ??`, [table, RUNTIME_LOGIN_ROLES.worker]);
     }

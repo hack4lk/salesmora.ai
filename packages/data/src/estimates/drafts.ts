@@ -847,6 +847,16 @@ async function editorRecord(
   };
 }
 
+export function estimateMaterialsCapabilities(context: AuthorizationContext) {
+  return {
+    browseMaterials: authorize(context, { permission: "materials.read" }).allowed,
+    viewMaterialPrices: authorize(context, {
+      permission: "workorders.view_prices",
+      resource: { kind: "work_order", id: "estimate-catalog", workspaceId: context.workspaceId, job: null },
+    }).allowed,
+  };
+}
+
 function capabilities(
   context: AuthorizationContext,
   row: EstimateRow | null,
@@ -864,11 +874,7 @@ function capabilities(
     void: !!row && authorize(context, { permission: "estimates.void", resource }).allowed,
     archive: !!row && authorize(context, { permission: "estimates.archive", resource }).allowed,
     assignOwner: context.membership.role !== "field",
-    browseMaterials: authorize(context, { permission: "materials.read" }).allowed,
-    viewMaterialPrices: authorize(context, {
-      permission: "workorders.view_prices",
-      resource: { kind: "work_order", id: "estimate-catalog", workspaceId: context.workspaceId, job: null },
-    }).allowed,
+    ...estimateMaterialsCapabilities(context),
   };
 }
 
@@ -1100,18 +1106,23 @@ export async function loadEstimateLifecycleContext(
   const { row, job } = await accessibleEstimate(trx, context, estimateId, lock);
   const workspace = await trx("workspaces").where({ id: context.workspaceId })
     .select("timezone", trx.raw(`to_char((clock_timestamp() AT TIME ZONE timezone)::date, 'YYYY-MM-DD') AS today`)).first();
+  const resource = estimateResource(row, job);
+  const canCreate = authorize(context, { permission: "estimates.create", resource }).allowed;
+  const canUpdate = authorize(context, { permission: "estimates.update", resource }).allowed;
   return {
     row,
     status: estimateStatusAtDate(row.status, dateOnly(row.validUntil), workspace.today),
     timezone: workspace.timezone as string,
     today: workspace.today as string,
-    canVoid: authorize(context, { permission: "estimates.void", resource: estimateResource(row, job) }).allowed,
-    canArchive: authorize(context, { permission: "estimates.archive", resource: estimateResource(row, job) }).allowed,
-    canDecide: authorize(context, { permission: "estimates.decide", resource: estimateResource(row, job) }).allowed,
+    canVoid: authorize(context, { permission: "estimates.void", resource }).allowed,
+    canArchive: authorize(context, { permission: "estimates.archive", resource }).allowed,
+    canDecide: authorize(context, { permission: "estimates.decide", resource }).allowed,
     canCorrectDecision: context.membership.role !== "field" &&
-      authorize(context, { permission: "estimates.decide", resource: estimateResource(row, job) }).allowed,
-    canRevise: authorize(context, { permission: "estimates.update", resource: estimateResource(row, job) }).allowed &&
-      authorize(context, { permission: "estimates.create", resource: estimateResource(row, job) }).allowed,
+      authorize(context, { permission: "estimates.decide", resource }).allowed,
+    canRevise: canUpdate && canCreate,
+    canCreate,
+    canUpdate,
+    canSend: authorize(context, { permission: "estimates.send", resource }).allowed,
   };
 }
 

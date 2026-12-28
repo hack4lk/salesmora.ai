@@ -216,6 +216,7 @@ export const issueInvoiceSchema = z.object({
   submissionId: z.uuid(),
   reviewHash: z.string().regex(/^[0-9a-f]{64}$/),
   squareCheckout: z.uuid().optional(),
+  coverageConfirmationId: z.uuid().optional(),
   paymentLink: estimatePaymentLinkSchema.optional(),
 }).strict().refine(value => !(value.squareCheckout && value.paymentLink !== undefined));
 export type IssueInvoiceInput = z.infer<typeof issueInvoiceSchema>;

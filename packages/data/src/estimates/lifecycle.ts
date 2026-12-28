@@ -11,6 +11,7 @@ import { EstimateDraftConflictError, EstimateDraftValidationError, loadEstimateL
 import { scopedEstimateQuery } from "./read";
 import { stopEstimateDeliveries } from "./delivery";
 import { projectEstimateActivity, type EstimateActivityRow } from "./history";
+import { openChangeOrder } from "./change-order-context";
 
 export async function readEstimateLifecycle(
   db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown,
@@ -114,6 +115,12 @@ function checkArchiveState(mode: "archive" | "restore", status: EstimateStatus, 
     throw new EstimateDraftValidationError("Only an archived estimate can be restored.");
 }
 
+async function checkOpenChangeOrderBeforeArchive(trx: Knex.Transaction, workspaceId: string, estimateId: string) {
+  if (await openChangeOrder(trx, workspaceId, estimateId)) {
+    throw new EstimateDraftValidationError("Resolve the open change order before archiving this estimate.");
+  }
+}
+
 function aiArchiveEstimates(trx: Knex.Transaction, context: AuthorizationContext, authority: AIReadAuthority) {
   const granted = authority.grants['estimates.archive'];
   const signedRead = authority.grants['estimates.read'];
@@ -137,6 +144,7 @@ export function prepareAIEstimateArchive(db: Knex, authority: AIReadAuthority, e
     if (!canArchive) throw new AuthorizationAccessError();
     const archived = row.archivedAt !== null;
     checkArchiveState(action, status, archived);
+    if (action === "archive" && status === "accepted") await checkOpenChangeOrderBeforeArchive(trx, context.workspaceId, row.id);
     const reviewId = randomUUID();
     const expiresAt = new Date(Date.now() + 10 * 60 * 1000);
     await trx("aiEstimateArchiveReviews").insert({
@@ -204,6 +212,7 @@ export async function setEstimateArchivedInTransaction(
   }
   if (row.version !== input.expectedVersion) throw new EstimateDraftConflictError();
   checkArchiveState(input.mode, status, row.archivedAt !== null);
+  if (archived && status === "accepted") await checkOpenChangeOrderBeforeArchive(trx, context.workspaceId, row.id);
   const [updated] = await trx("estimates")
     .where({ workspaceId: identity.workspaceId, id: row.id, version: input.expectedVersion })
     .update({

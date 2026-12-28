@@ -5,6 +5,7 @@ import { estimateItemsEditorData as items } from "../../estimates/estimate-items
 import { estimateLinkedRecordData as linked } from "../../estimates/estimate-linked-record/estimate-linked-record.data";
 import { estimateTotalsData as totals } from "../../estimates/estimate-totals/estimate-totals.data";
 import { invoiceCreationFlowData as flow } from "../invoice-creation-flow/invoice-creation-flow.data";
+import { InvoiceChangeOrderReview } from "../invoice-change-order-review/invoice-change-order-review";
 import { invoiceDetailsCardStoryData as details } from "../invoice-details-card/invoice-details-card.data";
 import { invoiceLinkedRecordData } from "../invoice-linked-record/invoice-linked-record.data";
 import { invoicePaymentOptionData as payment, invoicePaymentOptionStoryData } from "../invoice-payment-option/invoice-payment-option.data";
@@ -70,6 +71,23 @@ export const SelectedEstimate: Story = {
   },
 };
 
+export const WithAcceptedChangeOrder: Story = {
+  args: {
+    values: { ...invoiceDetailsPageStoryValues, items: [...invoiceDetailsPageStoryValues.items,
+      { id: "inspection", description: "Additional inspection", quantity: "1", unitPrice: "60", taxable: false, included: false }] },
+    changeOrders: <InvoiceChangeOrderReview view={{ kind: "editor", originalTotalCents: 30000,
+      acceptedDeltaCents: 6000, agreedTotalCents: 36000, invoiceTotalCents: 36000,
+      orders: [{ id: "inspection", number: "CO-01", title: "Additional inspection", deltaCents: 6000 }],
+    }} />,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const card = canvas.getByRole("region", { name: "Accepted change orders" });
+    await expect(card).toHaveTextContent("$360.00");
+    await expect(canvas.getByRole("group", { name: totals.total })).toHaveTextContent("$360.00");
+  },
+};
+
 export const Lead: Story = {
   args: { linkedRecord: { record: linked.stories.lead } },
   play: async ({ canvasElement }) => {
@@ -103,6 +121,26 @@ export const Actions: Story = {
     await expect(args.onBack).toHaveBeenCalledOnce();
     await expect(args.onSaveDraft).toHaveBeenCalledOnce();
     await expect(args.onContinue).toHaveBeenCalledOnce();
+  },
+};
+
+export const DeleteDraft: Story = {
+  args: { onDelete: fn() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const body = within(canvasElement.ownerDocument.body);
+    const menu = canvas.getByRole("button", { name: `Actions for ${args.values.details.name}` });
+    const open = async () => {
+      await userEvent.click(menu);
+      await userEvent.click(body.getByRole("menuitem", { name: c.deleteDraft }));
+      return within(await body.findByRole("alertdialog", { name: c.deleteTitle }));
+    };
+    let dialog = await open();
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(args.onDelete).not.toHaveBeenCalled();
+    dialog = await open();
+    await userEvent.click(dialog.getByRole("button", { name: c.deleteDraft }));
+    await expect(args.onDelete).toHaveBeenCalledOnce();
   },
 };
 

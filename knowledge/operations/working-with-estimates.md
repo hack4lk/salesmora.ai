@@ -4,6 +4,10 @@
 
 Start the estimate creation flow for the relevant customer, lead, or job. Enter the estimate details, scope, line items, pricing, and terms. Use Save draft to save without sharing. A draft can be incomplete, but any entered line items must be valid. Complete the customer-facing details and valid-until date before continuing through Details, Review, and Send. Available actions depend on your permissions.
 
+## How do I delete an estimate draft?
+
+Open the saved draft, choose **Delete draft** from the three-dot menu, and type the estimate number to confirm. The action requires permission to delete draft estimates.
+
 ## What is the difference between sending and publishing?
 
 Send estimate freezes the reviewed revision and queues a customer email. Queued does not mean delivered; check its delivery status. Publish without email creates the customer link without emailing it. Neither action records customer acceptance or automatically creates a job. Review the final customer-facing paper before confirming.

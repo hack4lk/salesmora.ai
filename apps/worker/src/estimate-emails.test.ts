@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Knex } from "@salesmora/data";
 const mocks = vi.hoisted(() => ({
-  process: vi.fn(), available: vi.fn(), send: vi.fn(), render: vi.fn(), readFile: vi.fn(),
+  process: vi.fn(), changes: vi.fn(), available: vi.fn(), send: vi.fn(), render: vi.fn(), renderChange: vi.fn(), readFile: vi.fn(),
 }));
-vi.mock("@salesmora/data", () => ({ processEstimateEmails: mocks.process }));
+vi.mock("@salesmora/data", () => ({ processEstimateEmails: mocks.process, processEstimateChangeOrderEmails: mocks.changes }));
 vi.mock("@salesmora/data/email/transport", () => ({
   estimateEmailDeliveryAvailable: mocks.available, sendEstimateEmail: mocks.send,
 }));
-vi.mock("@salesmora/data/email/estimate", () => ({ renderEstimateEmail: mocks.render }));
+vi.mock("@salesmora/data/email/estimate", () => ({ renderEstimateEmail: mocks.render, renderEstimateChangeOrderEmail: mocks.renderChange }));
 vi.mock("node:fs/promises", () => ({ readFile: mocks.readFile }));
 import { startEstimateEmails } from "./estimate-emails";
 const hasColumn = vi.fn();
@@ -21,6 +21,7 @@ describe("estimate email worker", () => {
     mocks.available.mockReturnValue(true); hasColumn.mockResolvedValue(true);
     mocks.readFile.mockResolvedValue(Buffer.from("fixture logo"));
     mocks.process.mockResolvedValue({ sent: 0, failed: 0, retryPending: 0 });
+    mocks.changes.mockResolvedValue({ sent: 0, failed: 0, retryPending: 0 });
     vi.spyOn(console, "log").mockImplementation(() => {});
     vi.spyOn(console, "error").mockImplementation(() => {});
   });
@@ -49,6 +50,20 @@ describe("estimate email worker", () => {
       to: mail.to, replyTo: mail.replyTo, idempotencyKey: `estimate-delivery-${mail.id}`,
       attachments: [expect.objectContaining({ cid: 'salesmora-logo', contentDisposition: 'inline' })],
     }), 'http://127.0.0.1:3000', queuedAt);
+    await stop();
+  });
+  it("sends a change order with its stable transport key and the standard inline logo", async () => {
+    const mail = { orderId: '12345678-1234-1234-1234-123456789abc', recipient: 'fixture@example.test', queuedAt: new Date() };
+    mocks.renderChange.mockReturnValue({ subject: 'Fixture change order', text: 'Fixture', html: '<p>Fixture</p>' });
+    mocks.changes.mockImplementationOnce(async (_db, send) => {
+      await send(mail); return { sent: 1, failed: 0, retryPending: 0 };
+    });
+    const stop = await startEstimateEmails(db);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mocks.send).toHaveBeenCalledWith(expect.objectContaining({
+      to: mail.recipient, idempotencyKey: `change-order-delivery-${mail.orderId}`,
+      attachments: [expect.objectContaining({ cid: "salesmora-logo", contentDisposition: "inline", contentType: "image/png" })],
+    }), 'http://127.0.0.1:3000', mail.queuedAt);
     await stop();
   });
   it.each(["", Buffer.alloc(31).toString("base64")])("requires a valid recovery key before processing mail", async key => {

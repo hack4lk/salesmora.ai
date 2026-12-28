@@ -9,7 +9,7 @@ export const workspaceNavigationData = {
   open: 'Open navigation', close: 'Close navigation',
   navigation: 'Workspace navigation', management: 'Management navigation',
   ganttChart: 'Gantt chart', billing: 'Billing', permissions: 'Permissions', aiUsage: 'AI usage',
-  estimateSettings: 'Estimates', leadSettings: 'Lead settings',
+  estimateSettings: 'Business Identity', leadSettings: 'Lead settings',
   workspace: 'Workspace', manage: 'Manage',
   unavailable: 'Coming soon', signingOut: 'Signing out…',
   account: 'Account options', accountSettings: 'Account settings', featureGuide: 'Feature guide', signOut: 'Sign out',

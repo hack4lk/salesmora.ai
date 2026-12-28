@@ -3,11 +3,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { calculateEstimateItems, estimateItemLimits, type EstimateItemInput } from "@salesmora/domain";
 import { ArrowDownwardOutlined, ArrowUpwardOutlined, CloseOutlined, MoneyText, TextField } from "@salesmora/ui";
-import { MaterialPicker, type MaterialPickerOption } from "../../materials/material-picker/material-picker";
+import type { MaterialPickerOption } from "../../materials/material-picker/material-picker";
 import type { EstimateStatus } from "../estimate-preview.types";
 import { estimateButton, estimatePanel } from "../estimate-ui";
 import { estimateItemsEditorData } from "./estimate-items-editor.data";
 import { estimateItemFromMaterial } from "./estimate-items-editor.materials";
+import { EstimateMaterialSelection } from "./estimate-material-selection";
 
 const iconButton =
   "flex size-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-line bg-paper text-primary hover:bg-canvas focus-visible:focus-ring disabled:cursor-not-allowed disabled:opacity-50";
@@ -57,7 +58,6 @@ export function EstimateItemsEditor({
   const [catalogError, setCatalogError] = useState("");
   const catalogVisible = catalogOpen && !pending && items.length < estimateItemLimits.count;
   const catalogAddRef = useRef<HTMLButtonElement>(null);
-  const catalogRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef(new Map<string, HTMLFieldSetElement>());
   const addRef = useRef<HTMLButtonElement>(null);
   const focusTarget = useRef<string | null>(null);
@@ -68,10 +68,6 @@ export function EstimateItemsEditor({
     else lineRefs.current.get(focusTarget.current)?.querySelector("input")?.focus();
     focusTarget.current = null;
   }, [items]);
-
-  useEffect(() => {
-    if (catalogOpen) catalogRef.current?.querySelector("input")?.focus();
-  }, [catalogOpen]);
 
   function change(itemId: string, patch: Partial<EstimateItemInput>) {
     if (editable && !pending) onChange?.(items.map((item) => item.id === itemId ? { ...item, ...patch } : item));
@@ -259,22 +255,9 @@ export function EstimateItemsEditor({
           disabled={pending || items.length >= estimateItemLimits.count}
           onClick={() => { setCatalogOpen(true); setCatalogError(""); }}>{c.addMaterial}</button>}
       </div>}
-      {editable && catalog && catalogVisible &&
-        <div ref={catalogRef} id={`${id}-catalog`} role="region" aria-labelledby={`${id}-catalog-title`}
-          className="grid min-w-0 gap-4 rounded-xl border border-line bg-canvas p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h3 id={`${id}-catalog-title`} className="m-0 text-base font-semibold">{c.catalogTitle}</h3>
-            <button type="button" className={estimateButton}
-              onClick={() => { setCatalogOpen(false); setCatalogError(""); catalogAddRef.current?.focus(); }}>
-              {c.cancelMaterial}
-            </button>
-          </div>
-          <p className="m-0 text-sm leading-6 text-muted">{c.catalogHint}</p>
-          {!catalog.canViewPrices && <p className="m-0 text-sm leading-6 text-muted">{c.catalogNoPrices}</p>}
-          <MaterialPicker search={catalog.search} selected={null} onSelect={addMaterial}
-            onClear={() => setCatalogError("")} showPrices={catalog.canViewPrices} />
-          {catalogError && <p role="alert" className="m-0 text-sm text-error">{catalogError}</p>}
-        </div>}
+      {editable && catalog && catalogVisible && <EstimateMaterialSelection id={`${id}-catalog`} catalog={catalog}
+        hint={c.catalogHint} noPrices={c.catalogNoPrices} error={catalogError} onSelect={addMaterial} onClear={() => setCatalogError("")}
+        onCancel={() => { setCatalogOpen(false); setCatalogError(""); catalogAddRef.current?.focus(); }} />}
       {editable && items.length >= estimateItemLimits.count && <p className="m-0 text-sm text-muted">{c.maxItems}</p>}
       {(result.error === "too-many-items" || result.error === "subtotal-limit") &&
         <p role="alert" className="m-0 text-sm text-error">{result.error === "too-many-items" ? c.tooMany : c.subtotalLimit}</p>}

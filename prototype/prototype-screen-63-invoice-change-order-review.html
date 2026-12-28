@@ -1,0 +1,374 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice change-order review · SalesMora prototype</title>
+  <link rel="stylesheet" href="prototype-estimate-change-orders.css">
+  <script defer src="prototype-change-order-paper.js"></script>
+  <style>
+    .page { display: grid; align-content: start; gap: 1.5rem; }
+    .page-header { margin: 0; }
+    .progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; list-style: none; padding: 0; margin: 0; }
+    .progress li { padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--muted); }
+    .progress [aria-current="step"] { border-color: #91cdbc; background: var(--seafoam); color: #23384d; font-weight: 650; }
+    .primary { background: linear-gradient(110deg, var(--seafoam), #b2e9db); border-color: #b2e9db; color: #23384d; }
+    .primary:not(:disabled):hover { background: #a5decf; }
+    .button:disabled { opacity: .6; }
+    .actions, .order-heading { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; }
+    .order-heading { justify-content: space-between; }
+    .control { display: grid; gap: .25rem; min-width: 0; font-weight: 650; }
+    .control input, .control select { width: 100%; padding: .55rem .65rem; border: 1px solid #ccd9e5; border-radius: 10px; color: inherit; background: var(--paper); font: inherit; font-weight: 400; }
+    .coverage-row { display: grid; gap: .55rem; padding-block: .7rem 0; border-top: 1px solid var(--line); }
+    .notice-review { background: #fff7e4; color: #78531d; }
+    .field-copy { color: var(--muted); font-size: .875rem; }
+    .paper-total { padding-top: .5rem; border-top: 1px solid var(--line); }
+    .conversion { max-width: 52rem; }
+  </style>
+</head>
+<body>
+  <header class="review-bar small screen-only">
+    <p><strong>Prototype review · Invoice change orders</strong> &nbsp; <span class="muted">Sample invoices. No billing actions are sent.</span></p>
+    <div class="actions">
+      <label for="scenario">Invoice state
+        <select id="scenario">
+          <option value="convert">Convert an accepted estimate</option>
+          <option value="review">Review an invoice draft</option>
+          <option value="issued">Already issued · Addition</option>
+          <option value="paid">Already paid · Reduction</option>
+        </select>
+      </label>
+      <button type="button" class="button" id="simulate-acceptance" hidden>Simulate another acceptance</button>
+    </div>
+  </header>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Workspace">
+      <img class="brand" src="../apps/web/public/branding/salesmora-logo.svg" alt="SalesMora.ai">
+      <div class="workspace"><div class="small muted">Workspace</div><strong>Harbor Home Renovation</strong></div>
+      <ul class="nav-list" aria-label="Workspace navigation sample">
+        <li>Home</li><li>Leads</li><li>Customers</li><li>Estimates</li><li aria-current="page">Invoices</li><li>Jobs</li><li>Calendar</li>
+      </ul>
+    </aside>
+    <main class="page">
+      <header class="page-header screen-only">
+        <a class="button" style="justify-self:start" href="prototype-screen-49-invoice-drafts.html">Back to invoices</a>
+        <h1 id="heading" tabindex="-1">Create invoice</h1>
+        <p id="description" class="muted"></p>
+      </header>
+
+      <section class="panel conversion" id="conversion" aria-labelledby="conversion-heading">
+        <h2 id="conversion-heading">Accepted estimate</h2>
+        <dl class="fields">
+          <div><dt>Estimate</dt><dd>EST-2048 · Revision 1</dd></div>
+          <div><dt>Customer</dt><dd>Morgan Lee</dd></div>
+        </dl>
+        <dl class="amounts">
+          <div><dt>Original accepted estimate</dt><dd class="money">$10,000.00</dd></div>
+          <div><dt>Net accepted changes</dt><dd class="money" id="conversion-changes"></dd></div>
+          <div class="total"><dt>Current agreed total</dt><dd class="money" id="conversion-total"></dd></div>
+        </dl>
+        <ul class="orders" id="conversion-orders" aria-label="Accepted change orders"></ul>
+        <p class="banner small">The draft includes accepted changes in its line items.</p>
+        <div class="actions"><button type="button" class="button primary" id="convert">Convert to invoice Draft</button></div>
+        <p class="small muted" id="already-converted" hidden>A draft has already been created from this estimate.</p>
+      </section>
+
+      <ol class="progress small screen-only" id="progress" aria-label="Invoice creation progress" hidden>
+        <li data-step="edit">1. Details</li><li data-step="review">2. Review</li><li data-step="frozen">3. Send</li>
+      </ol>
+      <div class="layout" id="invoice" hidden>
+        <div class="column">
+          <form id="draft-details" class="panel" aria-labelledby="details-heading" hidden>
+            <h2 id="details-heading">Invoice details</h2>
+            <dl class="fields"><div><dt>Customer</dt><dd>Morgan Lee</dd></div><div><dt>Invoice name</dt><dd>Kitchen remodel invoice</dd></div></dl>
+            <h3>Invoice items</h3>
+            <dl class="amounts">
+              <div><dt>Original estimate items</dt><dd class="money">$10,000.00</dd></div>
+            </dl>
+            <label class="control">Invoice item changes (net USD)
+              <input type="number" name="adjustment" value="0.00" step=".01" min="-10000" max="1000000" required>
+            </label>
+            <p class="field-copy">This sample field represents the net amount of manual edits to the invoice line items.</p>
+            <div id="draft-change-orders"></div>
+            <div class="actions"><button class="button primary" type="submit">Continue to review</button></div>
+          </form>
+
+          <div id="preview" class="column">
+            <section class="panel screen-only">
+              <div class="order-heading"><h2>Customer invoice</h2><span class="badge draft" id="invoice-badge">Draft</span></div>
+              <p class="small muted">Preview the invoice amount and customer details before issuing.</p>
+            </section>
+            <article class="change-paper" aria-label="Customer invoice paper">
+              <header class="paper-heading">
+                <div><strong>Harbor Home Renovation</strong><p class="small muted">(718) 555-0148</p></div>
+                <div><h2 class="paper-type">Invoice</h2><p id="document-number" class="small muted">Draft</p></div>
+              </header>
+              <dl class="fields">
+                <div><dt>Bill to</dt><dd>Morgan Lee</dd></div>
+                <div><dt>Invoice name</dt><dd>Kitchen remodel invoice</dd></div>
+              </dl>
+              <dl class="items">
+                <div><dt>Kitchen remodel</dt><dd class="money">$10,000.00</dd></div>
+                <div id="document-adjustment"><dt>Invoice item changes</dt><dd class="money" id="document-adjustment-value"></dd></div>
+              </dl>
+              <dl class="amounts"><div class="total"><dt id="document-total-label">Invoice total</dt><dd class="money" id="document-total"></dd></div></dl>
+            </article>
+          </div>
+        </div>
+
+        <aside class="column screen-only" aria-label="Billing and delivery" id="billing-and-delivery">
+          <section class="panel" aria-labelledby="coverage-heading" id="coverage-card">
+            <h2 id="coverage-heading">Accepted change orders</h2>
+            <span class="badge pending" id="billing-flag" hidden>Needs billing review</span>
+            <dl class="amounts">
+              <div><dt id="invoice-amount-label">Invoice draft total</dt><dd class="money" id="invoice-amount"></dd></div>
+              <div><dt>Current agreed total</dt><dd class="money" id="agreed-amount"></dd></div>
+              <div id="payment-summary" hidden><dt>Recorded payment</dt><dd class="money" id="payment-amount"></dd></div>
+            </dl>
+            <p class="small muted" id="coverage-instructions"></p>
+            <ul class="orders" id="coverage-orders"></ul>
+            <p class="banner small notice-review" id="review-warning" role="status" hidden></p>
+            <div class="actions" id="coverage-actions">
+              <button type="button" class="button" id="save-coverage" disabled>Confirm which changes are covered</button>
+            </div>
+            <p class="small" id="coverage-status" role="status" hidden></p>
+          </section>
+
+          <section class="panel" id="delivery" aria-labelledby="delivery-heading" hidden>
+            <h2 id="delivery-heading">Delivery</h2>
+            <p class="small muted" id="delivery-description">Both options issue the reviewed invoice. Sending also queues an email.</p>
+            <div class="actions">
+              <button type="button" class="button" data-issue="publish" disabled>Publish without emailing</button>
+              <button type="button" class="button primary" data-issue="send" disabled>Send invoice</button>
+            </div>
+            <button type="button" style="justify-self:start" class="button" id="back-to-details">Back to invoice details</button>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <template id="coverage-row-template">
+    <li class="coverage-row">
+      <div class="order-heading"><strong data-order></strong><strong class="money" data-amount></strong></div>
+      <p class="small muted" data-name></p>
+      <p class="small muted" data-timing hidden></p>
+      <label class="control" data-picker>Invoice coverage
+        <select>
+          <option value="">Choose coverage</option>
+          <option value="included">Included in this invoice</option>
+          <option value="separate">Handle separately</option>
+        </select>
+      </label>
+    </li>
+  </template>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const find = selector => document.querySelector(selector);
+      const scenario = find("#scenario");
+      const issueButtons = document.querySelectorAll("[data-issue]");
+      const money = changeOrderPaper.money;
+      const signed = changeOrderPaper.signed;
+      const original = 1000000;
+      const acceptedBefore = [
+        { id: "CO-01", name: "Add pantry shelving", cents: 120000 },
+        { id: "CO-02", name: "Remove tile backsplash", cents: -40000 },
+      ];
+      const addition = { id: "CO-03", name: "Add under-cabinet lighting", cents: 30000 };
+      const reduction = { id: "CO-03", name: "Remove one pantry shelf", cents: -40000 };
+      const another = { id: "CO-04", name: "Add dimmer switch", cents: 15000 };
+      let mode = "convert";
+      let extraAccepted = false;
+      let converted = false;
+      let adjustment = 80000;
+      let draftVersion = 0;
+      let issueAction = "";
+      let coverage = {};
+      let reviewed = null;
+      let warning = "";
+
+      function orders() {
+        return [...acceptedBefore, scenario.value === "paid" ? reduction : addition, ...(extraAccepted ? [another] : [])];
+      }
+
+      function coverageCurrent() {
+        return reviewed?.version === draftVersion && reviewed.orders === orders().map(order => order.id).join(",");
+      }
+
+      function selectMode(next) {
+        mode = next;
+        render();
+        find("#heading").focus();
+      }
+
+      function renderCoverageStatus() {
+        const complete = orders().every(order => !!coverage[order.id]);
+        const editable = mode === "review";
+        const confirmed = coverageCurrent();
+        find("#save-coverage").disabled = !editable || !complete || confirmed;
+        for (const button of issueButtons) button.disabled = !editable || !confirmed;
+        const status = find("#coverage-status");
+        status.hidden = !editable;
+        if (editable) {
+          const included = orders().filter(order => coverage[order.id] === "included");
+          const covered = included.reduce((sum, order) => sum + order.cents, 0);
+          const different = original + covered !== original + adjustment;
+          const separate = confirmed ? orders().length - included.length : 0;
+          status.textContent = confirmed ? "Coverage confirmed. " + (separate ? separate + (separate === 1 ? " order needs separate billing review." : " orders need separate billing review.") : "All accepted orders are covered.")
+            : complete ? "Changes covered by this selection · " + signed(covered) + (different ? ". The invoice total differs from the original estimate plus this selection. Check the invoice details before confirming." : ".")
+            : "Choose coverage for each accepted order before issuing.";
+        }
+        find("#review-warning").hidden = !warning;
+        find("#review-warning").textContent = warning;
+      }
+
+      function render() {
+        const current = orders();
+        const net = current.reduce((sum, order) => sum + order.cents, 0);
+        const frozen = mode === "frozen";
+        const paid = scenario.value === "paid";
+        const preexisting = frozen && !issueAction;
+        const conversion = mode === "convert";
+        const editing = mode === "edit";
+        const invoiceTotal = original + adjustment;
+        const separate = frozen && (preexisting || current.some(order => coverage[order.id] === "separate"));
+        find("#heading").textContent = conversion ? "Create invoice" : editing ? "Invoice details" : frozen ? "Invoice issued" : "Review invoice";
+        find("#description").textContent = conversion ? "Review the selected Accepted estimate before converting it to an invoice draft."
+          : editing ? "Review the invoice details and adjust the draft line items."
+          : frozen ? "Review the issued invoice and any changes that need billing attention." : "Review the saved invoice before issuing or sending it.";
+        find("#conversion").hidden = !conversion;
+        find("#invoice").hidden = conversion;
+        find("#progress").hidden = conversion;
+        for (const step of find("#progress").children) {
+          if (step.dataset.step === mode) step.setAttribute("aria-current", "step");
+          else step.removeAttribute("aria-current");
+        }
+        find("#simulate-acceptance").hidden = mode !== "review" || extraAccepted;
+        find("#already-converted").hidden = !converted;
+        find("#convert").disabled = converted;
+        find("#conversion-changes").textContent = signed(net);
+        find("#conversion-total").textContent = money(original + net);
+        find("#conversion-orders").replaceChildren(...current.map(order => {
+          const line = document.createElement("li");
+          line.className = "order-heading small";
+          line.textContent = order.id + " · " + order.name;
+          const price = document.createElement("strong");
+          price.className = "money";
+          price.textContent = signed(order.cents);
+          line.append(price);
+          return line;
+        }));
+
+        find("#draft-details").hidden = !editing;
+        if (editing) find("#draft-change-orders").append(find("#coverage-card"));
+        else find("#billing-and-delivery").prepend(find("#coverage-card"));
+        find("#draft-details").elements.adjustment.value = (adjustment / 100).toFixed(2);
+        find("#preview").hidden = editing;
+        find("#document-number").textContent = frozen ? "INV-1048" : "Draft";
+        find("#document-adjustment").hidden = !adjustment;
+        find("#document-adjustment-value").textContent = signed(adjustment);
+        find("#document-total").textContent = money(invoiceTotal);
+        const badge = find("#invoice-badge");
+        badge.className = "badge " + (frozen ? "accepted" : "draft");
+        badge.textContent = paid ? "Paid" : frozen ? "Issued" : "Draft";
+        find("#invoice-amount-label").textContent = frozen ? "Issued invoice total" : "Invoice draft total";
+        find("#invoice-amount").textContent = money(invoiceTotal);
+        find("#agreed-amount").textContent = money(original + net);
+        find("#payment-summary").hidden = !paid;
+        find("#payment-amount").textContent = money(invoiceTotal);
+        find("#billing-flag").hidden = !separate;
+        find("#coverage-instructions").textContent = preexisting
+          ? "Handle changes accepted after issue through your existing billing process."
+          : frozen && separate ? "Handle the orders left for separate billing through your existing process."
+          : frozen ? "This invoice covers the accepted orders listed."
+          : editing ? "Review how each accepted change affects the agreement as you edit the invoice items."
+          : "Record which accepted orders are included in this draft and which need separate billing review.";
+        find("#coverage-orders").replaceChildren(...current.map((order, index) => {
+          const row = find("#coverage-row-template").content.firstElementChild.cloneNode(true);
+          row.querySelector("[data-order]").textContent = order.id;
+          row.querySelector("[data-name]").textContent = order.name;
+          row.querySelector("[data-amount]").textContent = signed(order.cents);
+          const picker = row.querySelector("[data-picker]");
+          picker.hidden = mode !== "review";
+          const select = picker.querySelector("select");
+          select.setAttribute("aria-label", "Invoice coverage for " + order.id);
+          select.value = coverage[order.id] || "";
+          select.addEventListener("change", () => {
+            coverage[order.id] = select.value;
+            reviewed = null;
+            renderCoverageStatus();
+          });
+          if (frozen) {
+            const timing = row.querySelector("[data-timing]");
+            timing.hidden = false;
+            timing.textContent = preexisting
+              ? (index < acceptedBefore.length ? "Included in issued invoice" : "Accepted after invoice issue · Needs billing review")
+              : coverage[order.id] === "included" ? "Included in issued invoice" : "Needs separate billing review";
+          }
+          return row;
+        }));
+        find("#coverage-actions").hidden = mode !== "review";
+        find("#delivery").hidden = mode !== "review" && !issueAction;
+        find("#delivery-description").textContent = issueAction
+          ? issueAction === "send" ? "Sample invoice issued and email queued." : "Sample invoice issued without emailing."
+          : "Both options issue the reviewed invoice. Sending also queues an email.";
+        for (const button of issueButtons) button.hidden = !!issueAction;
+        find("#back-to-details").hidden = mode !== "review";
+        renderCoverageStatus();
+      }
+
+      scenario.addEventListener("change", () => {
+        extraAccepted = false;
+        issueAction = "";
+        coverage = {};
+        reviewed = null;
+        warning = "";
+        adjustment = 80000;
+        draftVersion += 1;
+        selectMode(scenario.value === "issued" || scenario.value === "paid" ? "frozen" : scenario.value);
+      });
+      find("#convert").addEventListener("click", () => {
+        if (converted) return;
+        converted = true;
+        adjustment = orders().reduce((sum, order) => sum + order.cents, 0);
+        scenario.value = "review";
+        draftVersion += 1;
+        selectMode("edit");
+      });
+      find("#draft-details").addEventListener("submit", event => {
+        event.preventDefault();
+        const next = Math.round(event.currentTarget.elements.adjustment.valueAsNumber * 100);
+        if (next !== adjustment) {
+          if (coverageCurrent()) warning = "The draft changed. Review its coverage again before issuing.";
+          draftVersion += 1;
+          adjustment = next;
+        }
+        selectMode("review");
+      });
+      find("#back-to-details").addEventListener("click", () => selectMode("edit"));
+      find("#simulate-acceptance").addEventListener("click", () => {
+        extraAccepted = true;
+        warning = "Another change order was accepted. Review which changes the draft covers before issuing.";
+        render();
+        find("#coverage-heading").tabIndex = -1;
+        find("#coverage-heading").focus();
+      });
+      find("#save-coverage").addEventListener("click", () => {
+        reviewed = { version: draftVersion, orders: orders().map(order => order.id).join(",") };
+        warning = "";
+        renderCoverageStatus();
+      });
+      for (const button of issueButtons) {
+        button.addEventListener("click", () => {
+          if (!coverageCurrent()) return;
+          issueAction = button.dataset.issue;
+          warning = "";
+          selectMode("frozen");
+        });
+      }
+      render();
+    });
+  </script>
+</body>
+</html>
