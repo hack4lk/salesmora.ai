@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Change order draft · SalesMora prototype</title>
+  <link rel="stylesheet" href="prototype-estimate-change-orders.css">
+  <style>
+    .page { display: grid; align-content: start; gap: 1.5rem; }
+    .page-header, .estimate-header { margin-bottom: 0; }
+    .page-header h2 { font-size: 1.875rem; }
+    .progress { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; list-style: none; padding: 0; margin: 0; }
+    .progress li { display: flex; flex-wrap: wrap; gap: .35rem; align-items: baseline; padding: .7rem .85rem; border: 1px solid var(--line); border-radius: 12px; background: white; color: var(--muted); }
+    .progress [aria-current="step"] { border-color: #91cdbc; background: var(--seafoam); color: #23384d; font-weight: 650; }
+    .draft-layout, .draft-form { display: grid; min-width: 0; align-items: start; gap: 1.5rem; }
+    .draft-layout { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+    .draft-field { display: grid; gap: .25rem; min-width: 0; font-weight: 650; }
+    .draft-field input, .draft-field textarea, .draft-field select { min-width: 0; width: 100%; color: inherit; background: var(--paper); border: 1px solid #ccd9e5; border-radius: 10px; padding: .55rem .7rem; font: inherit; font-weight: 400; }
+    .draft-field textarea { resize: vertical; min-height: 4.25rem; }
+    .row-actions, .line-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; }
+    .change-types { display: flex; flex-wrap: wrap; gap: .5rem; }
+    .change-line { display: grid; gap: .7rem; margin: 0; min-width: 0; border: 1px solid var(--line); border-radius: 12px; padding: .85rem; }
+    .change-line legend { padding-inline: .4rem; font-weight: 650; }
+    .line-fields { display: grid; gap: .65rem; }
+    .line-subfields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+    .line-source { display: grid; gap: .55rem; }
+    .line-action { border: 0; background: transparent; color: #315c8a; min-height: 2.75rem; padding: .3rem; border-radius: 6px; font-weight: 650; }
+    .line-action:hover { background: var(--canvas); }
+    .primary { background: linear-gradient(110deg, var(--seafoam), #b2e9db); border-color: #b2e9db; color: #23384d; }
+    .primary:not(:disabled):hover { background: #a5decf; }
+    .draft-footer { justify-content: flex-end; border-top: 1px solid var(--line); padding-top: 1rem; }
+    .error { color: #a32a27; }
+    @media (max-width: 74.99rem) {
+      .draft-layout { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 26rem) {
+      .progress li { padding-inline: .5rem; }
+      .line-subfields { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header class="review-bar small">
+    <p><strong>Prototype review · Change order draft</strong> &nbsp; <span class="muted">Sample edits stay on this page.</span></p>
+    <label for="sample">Try an example
+      <select id="sample">
+        <option value="blank">Blank draft</option>
+        <option value="add">Add lighting · +$300</option>
+        <option value="remove">Remove one shelf · −$400</option>
+        <option value="replace">Replace two shelves · +$200</option>
+        <option value="scope">Scope clarification · $0</option>
+      </select>
+    </label>
+  </header>
+  <div class="shell">
+    <aside class="sidebar" aria-label="Workspace">
+      <img class="brand" src="../apps/web/public/branding/salesmora-logo.svg" alt="SalesMora.ai">
+      <div class="workspace"><div class="small muted">Workspace</div><strong>Harbor Home Renovation</strong></div>
+      <ul class="nav-list" aria-label="Workspace navigation sample">
+        <li>Home</li><li>Leads</li><li>Customers</li><li aria-current="page">Estimates</li><li>Invoices</li><li>Jobs</li><li>Calendar</li>
+      </ul>
+    </aside>
+    <main class="page">
+      <header class="page-header">
+        <a class="button" style="justify-self:start" id="back-to-estimate" href="prototype-screen-58-estimate-change-order-entry.html">Back to estimate</a>
+        <h1 id="page-title">New change order</h1>
+        <p>EST-2048 · Kitchen remodel estimate · Morgan Lee</p>
+      </header>
+      <ol class="progress small" aria-label="Change order progress">
+        <li aria-current="step"><span>1.</span> Details</li><li><span>2.</span> Review</li><li><span>3.</span> Send</li>
+      </ol>
+      <header class="estimate-header">
+        <p class="small muted">Step 1 of 3</p>
+        <h2>Define the change</h2>
+        <p class="muted">Describe the proposed scope and show how it affects the current agreement.</p>
+      </header>
+
+      <form class="draft-form" id="draft-form" novalidate>
+        <div class="draft-layout">
+          <div class="column">
+            <section class="panel" aria-labelledby="details-heading">
+              <h2 id="details-heading">Change order details</h2>
+              <label class="draft-field">Title
+                <input name="title" maxlength="100" required>
+              </label>
+              <label class="draft-field">Reason for change
+                <input name="reason" maxlength="250" required>
+              </label>
+              <label class="draft-field">Proposed scope
+                <textarea name="scope" maxlength="2000" required></textarea>
+              </label>
+              <label class="draft-field">Valid until <span class="small muted">Optional</span>
+                <input type="date" name="validity">
+              </label>
+            </section>
+
+            <section class="panel" aria-labelledby="line-items-heading">
+              <h2 id="line-items-heading">Line item changes</h2>
+              <p class="small muted">Remove or replace items from the current agreed scope, including items added by accepted change orders.</p>
+              <div class="change-types" aria-label="Add a line change">
+                <button class="button" type="button" data-add="add">Add item</button>
+                <button class="button" type="button" data-add="remove">Remove agreed item</button>
+                <button class="button" type="button" data-add="replace">Replace agreed item</button>
+              </div>
+              <div id="line-changes" class="column"></div>
+              <p id="empty-lines" class="small muted">Leave line item changes empty for a scope change at no cost.</p>
+            </section>
+
+            <section class="panel" aria-labelledby="notes-heading">
+              <h2 id="notes-heading">Internal notes</h2>
+              <label class="draft-field">Staff note <span class="small muted">Visible to staff only</span>
+                <textarea name="note" maxlength="2000"></textarea>
+              </label>
+            </section>
+          </div>
+
+          <aside class="column" aria-label="Pricing and source estimate">
+            <section class="panel" aria-labelledby="price-heading">
+              <h2 id="price-heading">Price impact</h2>
+              <dl class="amounts" aria-live="polite">
+                <div><dt>Current agreed total</dt><dd class="money" id="before">$10,800.00</dd></div>
+                <div><dt>Proposed change</dt><dd class="money" id="delta">$0.00</dd></div>
+                <div class="total"><dt>Total if accepted</dt><dd class="money" id="after">$10,800.00</dd></div>
+              </dl>
+              <p class="small muted">Sample pricing uses the accepted estimate’s $0 tax and $0 discount.</p>
+            </section>
+            <section class="panel" aria-labelledby="source-heading">
+              <h2 id="source-heading">Accepted estimate</h2>
+              <dl class="fields">
+                <div><dt>Estimate</dt><dd>EST-2048 · Revision 1</dd></div>
+                <div><dt>Customer</dt><dd>Morgan Lee</dd></div>
+              </dl>
+              <p class="small muted" id="accepted-context">Original $10,000.00 · Accepted changes +$800.00</p>
+            </section>
+          </aside>
+        </div>
+
+        <p class="small error" id="form-error" role="alert" hidden></p>
+        <p class="small muted" id="save-notice" role="status" hidden></p>
+        <div class="row-actions draft-footer">
+          <button class="button" type="button" id="save-draft">Save draft</button>
+          <button class="button primary" type="submit">Continue to review</button>
+        </div>
+      </form>
+    </main>
+  </div>
+
+  <template id="change-line-template">
+    <fieldset class="change-line">
+      <legend></legend>
+      <div class="line-fields">
+        <div class="line-source" data-source>
+          <label class="draft-field">Agreed item
+            <select data-field="item" required></select>
+          </label>
+          <p class="small muted" data-available></p>
+          <label class="draft-field"><span data-source-label>Quantity to remove</span>
+            <input data-field="removeQuantity" type="number" inputmode="decimal" min="0.001" max="999999999.999" step="0.001" required>
+          </label>
+        </div>
+        <div class="line-fields" data-new-item>
+          <label class="draft-field">Description of new item
+            <input data-field="description" maxlength="200" required>
+          </label>
+          <div class="line-subfields">
+            <label class="draft-field">New quantity
+              <input data-field="newQuantity" type="number" inputmode="decimal" min="0.001" max="999999999.999" step="0.001" required>
+            </label>
+            <label class="draft-field">New unit price (USD)
+              <input data-field="price" type="number" inputmode="decimal" min="0" max="1000000" step="0.01" required>
+            </label>
+          </div>
+        </div>
+      </div>
+      <div class="line-head">
+        <button type="button" class="line-action" data-remove-line>Delete change line</button>
+        <strong class="money" data-line-impact>—</strong>
+      </div>
+      <p class="small error" data-line-error hidden></p>
+    </fieldset>
+  </template>
+
+  <script>
+    const query = new URLSearchParams(location.search);
+    const firstOrder = query.get("base") === "original";
+    const originalCents = 1000000;
+    const agreedCents = firstOrder ? originalCents : 1080000;
+    const sourceItems = {
+      cabinets: { name: "Cabinetry and installation", quantity: 1000, price: 760000 },
+      counter: { name: "Countertop preparation and fitting", quantity: 1000, price: 200000 },
+      ...(firstOrder
+        ? { backsplash: { name: "Tile backsplash", quantity: 1000, price: 40000 } }
+        : { shelving: { name: "Pantry shelving · CO-01", quantity: 3000, price: 40000 } }),
+    };
+
+    const form = document.querySelector("#draft-form");
+    const lines = document.querySelector("#line-changes");
+    const template = document.querySelector("#change-line-template");
+    const sample = document.querySelector("#sample");
+    const feedback = document.querySelector("#form-error");
+    const orderNumber = firstOrder ? "CO-01" : "CO-03";
+    const labels = { add: "Add item", remove: "Remove agreed item", replace: "Replace agreed item" };
+    const detailFields = ["title", "reason", "scope", "validity", "note"];
+    const lineFields = ["item", "removeQuantity", "description", "newQuantity", "price"];
+    const draftStorageKey = "salesmora-prototype-change-order-draft";
+    const currency = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+
+    function money(cents) {
+      return currency.format(cents / 100);
+    }
+
+    function signed(cents) {
+      return cents > 0 ? "+" + money(cents) : cents < 0 ? "−" + money(-cents) : money(0);
+    }
+
+    function field(line, name) {
+      return line.querySelector('[data-field="' + name + '"]');
+    }
+
+    function scaled(input, scale) {
+      return input.value !== "" && input.validity.valid ? Math.round(input.valueAsNumber * scale) : null;
+    }
+
+    function lineAmount(quantity, price) {
+      return Number((BigInt(quantity) * BigInt(price) + 500n) / 1000n);
+    }
+
+    function setLineMessage(line, message) {
+      const error = line.querySelector("[data-line-error]");
+      error.textContent = message;
+      error.hidden = !message;
+    }
+
+    function calculate(showMissing = false) {
+      const reserved = {};
+      const reviewedLines = [];
+      let change = 0;
+      let valid = true;
+      for (const line of lines.children) {
+        const removes = line.dataset.kind !== "add";
+        const adds = line.dataset.kind !== "remove";
+        const itemId = field(line, "item").value;
+        const item = sourceItems[itemId];
+        const available = item ? item.quantity - (reserved[itemId] || 0) : 0;
+        const quantityRemoved = removes ? scaled(field(line, "removeQuantity"), 1000) : 0;
+        const availableText = line.querySelector("[data-available]");
+        availableText.textContent = item ? (available / 1000) + " available · " + money(item.price) + " per unit" : "";
+        const quantityAdded = adds ? scaled(field(line, "newQuantity"), 1000) : 0;
+        const price = adds ? scaled(field(line, "price"), 100) : 0;
+        const description = field(line, "description").value.trim();
+        const exceeds = removes && item && quantityRemoved !== null && quantityRemoved > available;
+        const missing = (removes && (!item || quantityRemoved === null)) ||
+          (adds && (!description || quantityAdded === null || price === null));
+        if (removes && item && quantityRemoved !== null && !exceeds) {
+          reserved[itemId] = (reserved[itemId] || 0) + quantityRemoved;
+        }
+
+        let impact = null;
+        if (!missing && !exceeds) {
+          const removed = removes ? lineAmount(quantityRemoved, item.price) : 0;
+          impact = lineAmount(quantityAdded, price) - removed;
+          change += impact;
+          const oldItem = removes ? item.name + " · " + quantityRemoved / 1000 + " × " + money(item.price) : "";
+          const newItem = adds ? description + " · " + quantityAdded / 1000 + " × " + money(price) : "";
+          reviewedLines.push({ label: labels[line.dataset.kind], detail: [oldItem, newItem].filter(Boolean).join(" → "), cents: impact });
+        } else {
+          valid = false;
+        }
+
+        line.querySelector("[data-line-impact]").textContent = impact === null ? "—" : signed(impact);
+        setLineMessage(line, exceeds ? "Enter a quantity within the remaining agreed scope."
+          : showMissing && missing ? "Complete the item details and enter valid quantities and prices." : "");
+      }
+
+      valid = valid && Number.isSafeInteger(change) && agreedCents + change >= 0;
+      document.querySelector("#delta").textContent = valid ? signed(change) : "—";
+      document.querySelector("#after").textContent = valid ? money(agreedCents + change) : "—";
+      document.querySelector("#empty-lines").hidden = lines.children.length > 0;
+      return valid ? { change, reviewedLines } : null;
+    }
+
+    function addLine(kind, values = {}, focus = false) {
+      const line = template.content.firstElementChild.cloneNode(true);
+      line.dataset.kind = kind;
+      line.querySelector("legend").textContent = labels[kind];
+      const source = line.querySelector("[data-source]");
+      const newItem = line.querySelector("[data-new-item]");
+      source.hidden = kind === "add";
+      newItem.hidden = kind === "remove";
+      for (const group of [source, newItem]) {
+        if (group.hidden) group.querySelectorAll("input, select").forEach(control => { control.disabled = true; });
+      }
+      if (kind === "replace") line.querySelector("[data-source-label]").textContent = "Quantity to replace";
+      const select = field(line, "item");
+      select.add(new Option("Select an agreed item", ""));
+      for (const [id, item] of Object.entries(sourceItems)) select.add(new Option(item.name, id));
+      for (const [name, value] of Object.entries(values)) field(line, name).value = value;
+      lines.append(line);
+      if (focus) line.querySelector("input:not(:disabled), select:not(:disabled)").focus();
+    }
+
+    const sampleItem = firstOrder ? "backsplash" : "shelving";
+    const examples = {
+      add: {
+        title: "Add under-cabinet lighting",
+        reason: "Customer requested additional task lighting.",
+        scope: "Supply and install two LED fixtures below the existing cabinet run.",
+        line: { description: "LED fixture and installation", newQuantity: "2", price: "150.00" },
+      },
+      remove: {
+        title: firstOrder ? "Remove tile backsplash" : "Remove one pantry shelf",
+        reason: "Customer requested less work in this area.",
+        scope: firstOrder ? "Remove the tile backsplash from the job scope." : "Install two pantry shelves instead of three.",
+        line: { item: sampleItem, removeQuantity: "1" },
+      },
+      replace: {
+        title: firstOrder ? "Replace tile with a glass backsplash" : "Upgrade two pantry shelves",
+        reason: "Customer selected a different finish.",
+        scope: firstOrder ? "Fit a glass backsplash in place of the agreed tile." : "Install two hardwood shelves in place of two standard pantry shelves.",
+        line: {
+          item: sampleItem, removeQuantity: firstOrder ? "1" : "2",
+          description: firstOrder ? "Glass backsplash" : "Hardwood shelf and installation",
+          newQuantity: firstOrder ? "1" : "2", price: firstOrder ? "600.00" : "500.00",
+        },
+      },
+      scope: {
+        title: "Confirm cabinet installation sequence",
+        reason: "Customer requested clarification about access.",
+        scope: "Install the north cabinet run before the south run to keep the pantry accessible.",
+      },
+    };
+
+    function loadExample(name) {
+      lines.replaceChildren();
+      const example = examples[name];
+      for (const key of ["title", "reason", "scope"]) form.elements[key].value = example?.[key] || "";
+      form.elements.validity.value = "";
+      form.elements.note.value = "";
+      if (example?.line) addLine(name, example.line);
+      feedback.hidden = true;
+      document.querySelector("#save-notice").hidden = true;
+      calculate();
+    }
+
+    document.querySelector("#before").textContent = money(agreedCents);
+    if (firstOrder) {
+      document.querySelector("#back-to-estimate").href += "?state=empty";
+      document.querySelector("#accepted-context").textContent = "Original $10,000.00 · Accepted changes $0.00";
+      sample.querySelector('[value="remove"]').textContent = "Remove backsplash · −$400";
+      sample.querySelector('[value="replace"]').textContent = "Replace backsplash · +$200";
+    }
+    if (query.get("resume") === "1") {
+      sample.value = "add";
+      document.querySelector("#page-title").textContent = orderNumber + " · Edit draft change order";
+      document.querySelector("#back-to-estimate").href += "?state=draft";
+      loadExample("add");
+    }
+    if (query.get("restore") === "1") {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(draftStorageKey));
+        if (saved && saved.firstOrder === firstOrder) {
+          for (const name of detailFields) form.elements[name].value = saved.details[name];
+          for (const line of saved.lines) addLine(line.kind, line.values);
+          document.querySelector("#page-title").textContent = orderNumber + " · Edit draft change order";
+        }
+      } catch {
+        // Local preview storage can be unavailable in some browsers.
+      }
+    }
+
+    sample.addEventListener("change", () => loadExample(sample.value));
+    document.querySelectorAll("[data-add]").forEach(button => {
+      button.addEventListener("click", () => {
+        addLine(button.dataset.add, {}, true);
+        calculate();
+      });
+    });
+    lines.addEventListener("click", event => {
+      const control = event.target.closest("[data-remove-line]");
+      if (control) {
+        const line = control.closest(".change-line");
+        document.querySelector('[data-add="' + line.dataset.kind + '"]').focus();
+        line.remove();
+        calculate();
+      }
+    });
+    form.addEventListener("input", () => {
+      feedback.hidden = true;
+      document.querySelector("#save-notice").hidden = true;
+      calculate();
+    });
+    document.querySelector("#save-draft").addEventListener("click", () => {
+      const notice = document.querySelector("#save-notice");
+      notice.textContent = "Sample save only. Your draft remains on this page.";
+      notice.hidden = false;
+    });
+    form.addEventListener("submit", event => {
+      event.preventDefault();
+      const amountsValid = calculate(true);
+      const missingDetail = ["title", "reason", "scope"].map(name => form.elements[name]).find(input => !input.value.trim());
+      if (missingDetail || !amountsValid) {
+        feedback.textContent = missingDetail ? "Complete the title, reason and proposed scope before review."
+          : "Complete or correct the line item changes before review.";
+        feedback.hidden = false;
+        if (missingDetail) missingDetail.focus();
+        else {
+          feedback.tabIndex = -1;
+          feedback.focus();
+        }
+        return;
+      }
+      feedback.hidden = true;
+      const details = Object.fromEntries(detailFields.map(name => [name, form.elements[name].value]));
+      const draftLines = Array.from(lines.children, line => ({
+        kind: line.dataset.kind,
+        values: Object.fromEntries(lineFields.map(name => [name, field(line, name).value])),
+      }));
+      try {
+        sessionStorage.setItem(draftStorageKey, JSON.stringify({ firstOrder, details, lines: draftLines }));
+      } catch {
+        // The customer-facing preview remains available without local storage.
+      }
+      const paper = {
+        title: details.title.trim(), reason: details.reason.trim(), scope: details.scope.trim(),
+        validity: details.validity, orderNumber, before: agreedCents, delta: amountsValid.change,
+        lines: amountsValid.reviewedLines,
+      };
+      location.href = "prototype-screen-60-estimate-change-order-sharing.html?source=draft#" + encodeURIComponent(JSON.stringify(paper));
+    });
+    calculate();
+  </script>
+</body>
+</html>

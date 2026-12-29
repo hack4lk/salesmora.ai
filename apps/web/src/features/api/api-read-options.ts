@@ -27,7 +27,7 @@ export function apiResourceFamily(resource: string): readonly string[] {
     case 'jobs': return ['jobs', 'job-detail', 'job-messages', 'job-creation-deadline'];
     case 'calendar': return ['calendar', 'calendar-visit', 'calendar-advisories'];
     case 'work-orders': return ['work-orders', 'work-order-detail', 'work-order-visit', 'work-order-creation'];
-    case 'estimates': return ['estimates', 'estimate-detail', 'estimate-history', 'estimate-revisions', 'estimate-sharing', 'estimate-decision', 'estimate-conversion', 'estimate-lead-stage', 'estimate-parents', 'related-estimates'];
+    case 'estimates': return ['estimates', 'estimate-detail', 'estimate-history', 'estimate-revisions', 'estimate-sharing', 'estimate-decision', 'estimate-conversion', 'estimate-lead-stage', 'estimate-change-orders', 'estimate-parents', 'related-estimates'];
     case 'intake': return ['intake', 'intake-detail', 'intake-review'];
     default: return [resource];
   }

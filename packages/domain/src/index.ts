@@ -12,6 +12,7 @@ export * from './calendar/gantt';
 export * from './estimates/items';
 export { parseEstimateDecimal, roundEstimateHalfUp } from './estimates/decimal';
 export * from './estimates/totals';
+export * from './estimates/change-order';
 export * from './estimates/draft-defaults';
 export * from './invoices/draft';
 export * from './estimates/state';

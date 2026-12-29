@@ -6,6 +6,10 @@ import type { InvoiceDetailsPageValues } from "./invoice-details-page";
 export const invoiceDetailsPageData = {
   title: "Create invoice",
   description: "Review the invoice details before continuing.",
+  deleteDraft: "Delete draft",
+  deleteTitle: "Delete this invoice draft?",
+  deleteDescription: (name: string) => `Permanently delete ${name}? Any unsaved changes will be lost.`,
+  deleteFailed: "The invoice draft could not be deleted. Reload the draft and try again.",
   stories: {
     notice: "Page preview with fictional data. Nothing is saved, converted or sent.",
     error: "Review the invoice details before continuing.",

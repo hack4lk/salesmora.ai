@@ -40,12 +40,13 @@ function adjustmentValue(adjustment: EstimateAdjustment): bigint | null {
 
 /** All dependent amounts remain unavailable until their inputs are valid; never clamp money. */
 export function calculateEstimateTotals({
-  items,
-  discount,
-  taxRate,
-  deposit,
-}: EstimateTotalsValues & { items: readonly EstimateItemInput[]; deposit: EstimateAdjustment }): EstimateTotalsCalculation {
-  const lines = calculateEstimateItems(items);
+  items, discount, taxRate, deposit, allowEmptyItems = false,
+}: EstimateTotalsValues & {
+  items: readonly EstimateItemInput[];
+  deposit: EstimateAdjustment;
+  allowEmptyItems?: boolean;
+}): EstimateTotalsCalculation {
+  const lines = calculateEstimateItems(items, { allowEmpty: allowEmptyItems });
   const discountValue = adjustmentValue(discount);
   const depositValue = adjustmentValue(deposit);
   const rate = percent(taxRate);

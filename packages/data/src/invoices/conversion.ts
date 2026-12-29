@@ -7,7 +7,7 @@ import {
   invoiceConversionCommandSchema, invoiceConversionReviewQuerySchema, invoiceConversionReviewSchema,
   invoiceConversionSearchQuerySchema, invoiceConversionSearchResultsSchema,
   invoiceDraftValuesSchema, type AuthorizationContext, type EstimateFrozenSnapshot,
-  type AIReadAuthority, type InvoiceConversionCommand, type PermissionId,
+  type AIReadAuthority, type InvoiceAgreedPricing, type InvoiceConversionCommand, type PermissionId,
 } from "@salesmora/contracts";
 import { authorize, resolveAuthorizedCollectionScope, reviewInvoiceDraftAmounts } from "@salesmora/domain";
 import {
@@ -20,8 +20,9 @@ import { verifiedEstimateFrozenSnapshot } from "../estimates/sharing-paper";
 import { invoiceAssistantWorkspaceAllowed } from "./assistant-workspace";
 import {
   createInvoiceDraft, InvoiceDraftCancelledError, InvoiceDraftConflictError,
-  InvoiceDraftContextError, InvoiceDraftValidationError, requireInvoiceCreation, requireUnissuedInvoice,
+  InvoiceDraftContextError, InvoiceDraftValidationError, requireInvoiceCreation, requireInvoiceRead, requireUnissuedInvoice,
 } from "./drafts";
+import { acceptedInvoiceChangeOrders } from "./change-order-coverage";
 
 type Receipt = {
   actorId: string | null;
@@ -75,13 +76,13 @@ async function rejectOrdinarySubmission(trx: Knex.Transaction, context: Authoriz
   }
 }
 
-function snapshotValues(snapshot: EstimateFrozenSnapshot) {
+function snapshotValues(snapshot: EstimateFrozenSnapshot, accepted?: { agreedPricing: InvoiceAgreedPricing; totals: { agreedTotalCents: number } }) {
   const paper = snapshot.content;
   const raw = {
     details: { name: paper.name, recipientName: paper.recipientName, recipientEmail: paper.recipientEmail,
       serviceAddress: paper.serviceAddress, ownerId: "" },
-    items: paper.items.map(item => ({ ...item })),
-    totals: { discount: paper.discount, taxRate: paper.taxRate },
+    items: accepted?.agreedPricing.items ?? paper.items,
+    totals: accepted?.agreedPricing.totals ?? { discount: paper.discount, taxRate: paper.taxRate },
     terms: { message: paper.message, paymentTerms: paper.paymentTerms, termsNote: paper.termsNote,
       issueDate: "", dueDate: "" },
     scope: paper.scope, internalNotes: "", paymentLink: "",
@@ -92,7 +93,8 @@ function snapshotValues(snapshot: EstimateFrozenSnapshot) {
   }
   const amounts = reviewInvoiceDraftAmounts(parsed.data);
   const calculated = amounts.calculation;
-  if (!amounts.valid || calculated.items.subtotalCents !== snapshot.amounts.subtotalCents ||
+  if (accepted ? !amounts.valid || calculated.totalCents !== accepted.totals.agreedTotalCents
+    : !amounts.valid || calculated.items.subtotalCents !== snapshot.amounts.subtotalCents ||
       calculated.discountCents !== snapshot.amounts.discountCents || calculated.taxCents !== snapshot.amounts.taxCents ||
       calculated.totalCents !== snapshot.amounts.totalCents ||
       calculated.items.items.some((item, index) => item.amountCents !== snapshot.amounts.lineAmountsCents[index])) {
@@ -154,13 +156,36 @@ async function loadReview(trx: Knex.Transaction, context: AuthorizationContext, 
   return { review, snapshot, estimateNumber: row.estimateNumber };
 }
 
+async function readExistingConversion(trx: Knex.Transaction, context: AuthorizationContext, estimateNumber: number) {
+  const conversion = await trx("invoiceEstimateConversions as conversion")
+    .leftJoin("invoiceIssuances as issued", function () {
+      this.on("issued.workspaceId", "conversion.workspaceId").andOn("issued.invoiceId", "conversion.invoiceId");
+    })
+    .where({ "conversion.workspaceId": context.workspaceId, "conversion.estimateNumber": estimateNumber })
+    .first<{ invoiceId: string | null; issuedNumber: number | null }>("conversion.invoiceId", "issued.number as issuedNumber");
+  if (!conversion) return undefined;
+  if (!conversion.invoiceId) return { state: "unavailable" as const };
+  requireInvoiceRead(context, conversion.invoiceId);
+  return { state: conversion.issuedNumber === null ? "draft" as const : "issued" as const, invoiceId: conversion.invoiceId };
+}
+
 export async function readInvoiceConversionReview(
   db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown,
+  options?: { includeExistingInvoice: boolean },
 ) {
   const input = invoiceConversionReviewQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
-  return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) =>
-    (await loadReview(trx, context, input.estimateId, false)).review);
+  return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
+    const { review, estimateNumber } = await loadReview(trx, context, input.estimateId, false);
+    // The staff picker needs a navigation target. Proposal snapshots keep their original binding.
+    const existingInvoice = options?.includeExistingInvoice ? await readExistingConversion(trx, context, estimateNumber) : undefined;
+    const accepted = await acceptedInvoiceChangeOrders(trx, context, {
+      estimateId: review.estimateId, estimateNumber, estimateRevision: review.revision, snapshotHash: review.snapshotHash,
+    }, review.customer.id);
+    return invoiceConversionReviewSchema.parse({ ...review, ...(existingInvoice && { existingInvoice }),
+      ...(accepted && { changeOrders: { kind: "conversion", ...accepted.totals, orders: accepted.orders } }),
+    });
+  });
 }
 
 export function openAIInvoiceConversion(db: Knex, authority: AIReadAuthority, enabled: readonly PermissionId[], raw: unknown) {
@@ -256,9 +281,12 @@ export async function convertEstimateToInvoiceDraft(
       await trx("invoiceConversionReceipts").insert({ ...receipt, outcome: "duplicate" });
       return { state: "duplicate" as const };
     }
+    const accepted = await acceptedInvoiceChangeOrders(trx, context, {
+      estimateId: review.estimateId, estimateNumber: loaded.estimateNumber, estimateRevision: review.revision, snapshotHash: review.snapshotHash,
+    }, review.customer.id);
     const saved = await createInvoiceDraft(trx, identity, enabled, {
       workspaceId: context.workspaceId, submissionId: input.submissionId, customerId: input.customerId,
-      parentType: input.parentType, parentId: input.parentId, values: snapshotValues(loaded.snapshot),
+      parentType: input.parentType, parentId: input.parentId, values: snapshotValues(loaded.snapshot, accepted ?? undefined),
     });
     await trx("invoiceEstimateConversions").insert({
       workspaceId: context.workspaceId, estimateNumber: loaded.estimateNumber,

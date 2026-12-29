@@ -10,6 +10,7 @@ import { EstimateDraftConflictError, EstimateDraftValidationError, loadEstimateL
 import { verifiedEstimateFrozenSnapshot } from "./sharing-paper";
 import { stopEstimateDeliveries } from "./delivery";
 import { notifyEstimateRecipients } from "../notifications/estimates";
+import { openChangeOrder } from "./change-order-context";
 
 async function decisionContext(trx: Knex.Transaction, context: AuthorizationContext, estimateId: string) {
   const loaded = await loadEstimateLifecycleContext(trx, context, estimateId);
@@ -149,6 +150,14 @@ export async function recordEstimateDecisionInTransaction(
       : "Only an active Accepted or Declined estimate with a saved decision can be corrected.");
   }
   if (input.decisionDate > today) throw new EstimateDraftValidationError("The decision date cannot be later than today in the workspace timezone.");
+  if (status === "accepted" && input.outcome === "declined") {
+    const acceptedChange = await trx("estimate_change_orders")
+      .where({ workspaceId: identity.workspaceId, estimateId: row.id, status: "accepted" }).first("id");
+    if (acceptedChange) throw new EstimateDraftValidationError("The estimate has an accepted change order that depends on this acceptance.");
+    if (await openChangeOrder(trx, identity.workspaceId, row.id)) {
+      throw new EstimateDraftValidationError("Resolve the open change order before changing the estimate outcome.");
+    }
+  }
   const decisionId = randomUUID();
   const version = row.version + 1;
   await trx("estimate_decisions").insert({

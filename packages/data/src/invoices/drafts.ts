@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Knex } from "knex";
 import {
-  aiInvoiceDraftInputs, createInvoiceDraftSchema, invoiceDraftValuesSchema, resolveInvoiceDraftCreationSchema, updateInvoiceDraftSchema,
+  aiInvoiceDraftInputs, createInvoiceDraftSchema, deleteInvoiceDraftSchema, invoiceDraftValuesSchema, resolveInvoiceDraftCreationSchema, updateInvoiceDraftSchema,
   type AIInvoiceDraftFields, type AIReadAuthority, type AuthorizationContext, type InvoiceDraftValues, type PermissionId,
 } from "@salesmora/contracts";
 import { authorize, initialInvoiceDraftValues, parseEstimateDecimal, resolveAuthorizedCollectionScope, reviewInvoiceDraftAmounts } from "@salesmora/domain";
@@ -11,7 +11,7 @@ import { scopedJobQuery } from "../jobs/query";
 import { invoiceAssistantWorkspaceAllowed } from "./assistant-workspace";
 
 export class InvoiceDraftConflictError extends Error {
-  constructor() { super("This invoice changed. Reload its current details before saving."); }
+  constructor(message = "This invoice changed. Reload its current details before saving.") { super(message); }
 }
 export class InvoiceDraftContextError extends Error {
   constructor() { super("The customer or linked record changed. Restore the original relationship before editing."); }
@@ -29,7 +29,7 @@ type InvoiceRow = {
   issueDate: string | null; dueDate: string | null; discountType: "none" | "percent" | "amount";
   discountValue: string; taxRateMilliPercent: number; version: number; submissionHash: string;
   totalCents: string | null;
-  createdBy: string | null; createdAt: Date; updatedAt: Date;
+  createdBy: string | null; submissionId: string; createdAt: Date; updatedAt: Date;
 };
 type ItemRow = {
   description: string; quantity: string; unitPriceCents: number; taxable: boolean; included: boolean;
@@ -57,6 +57,17 @@ function readScope(context: AuthorizationContext) {
 export function requireInvoiceCreation(context: AuthorizationContext, id: string) {
   readScope(context);
   permit(context, "invoices.create", id);
+}
+export function requireInvoiceRead(context: AuthorizationContext, id: string) {
+  readScope(context);
+  permit(context, "invoices.read", id);
+}
+export function mayIssueInvoice(context: AuthorizationContext, id: string) {
+  return authorize(context, { permission: "invoices.issue", resource: resource(context, id) }).allowed;
+}
+function mayDeleteInvoiceDraft(context: AuthorizationContext, id: string) {
+  return (context.membership.role === "owner" || context.membership.role === "admin") &&
+    authorize(context, { permission: "invoices.update", resource: resource(context, id) }).allowed;
 }
 function assertWorkspace(identity: WorkspaceIdentity, workspaceId: string) {
   if (identity.workspaceId !== workspaceId) throw new AuthorizationAccessError();
@@ -220,7 +231,25 @@ export async function readInvoiceDraft(db: Knex, identity: WorkspaceIdentity, en
     return { id: row.id, customerId: row.customerId, parentType: row.parentType,
       parentId: row.parentType === "customer" ? row.customerId : row.parentType === "lead" ? row.leadId : row.jobId,
       version: row.version, updatedAt: row.updatedAt.toISOString(), values: await valuesForRow(trx, row),
-      canEdit, contextState };
+      canEdit, canDelete: contextState === "ready" && mayDeleteInvoiceDraft(context, row.id), contextState };
+  });
+}
+
+export async function deleteInvoiceDraft(db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown) {
+  const input = deleteInvoiceDraftSchema.parse(raw);
+  assertWorkspace(identity, input.workspaceId);
+  return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
+    requireInvoiceRead(context, input.invoiceId);
+    if (!mayDeleteInvoiceDraft(context, input.invoiceId)) throw new AuthorizationAccessError();
+    const row = await findDraft(trx, context.workspaceId, input.invoiceId, true);
+    if (row.version !== input.expectedVersion) throw new InvoiceDraftConflictError("This invoice draft changed. Reload it before deleting.");
+    await requireCurrentContext(trx, context, row);
+    // Retain the creation key so a delayed retry cannot recreate a deleted draft.
+    if (row.createdBy) await trx("invoiceCreationCancellations")
+      .insert({ workspaceId: context.workspaceId, actorId: row.createdBy, submissionId: row.submissionId })
+      .onConflict(["workspaceId", "actorId", "submissionId"]).ignore();
+    await trx("invoices").where({ workspaceId: context.workspaceId, id: row.id }).delete();
+    return { id: row.id, deleted: true as const };
   });
 }
 

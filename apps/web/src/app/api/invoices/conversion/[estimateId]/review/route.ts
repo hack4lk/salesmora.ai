@@ -14,7 +14,7 @@ export function GET(request: Request, { params }: RouteContext) {
     if (!input.success) {
       return NextResponse.json({ error: "This estimate is unavailable." }, { status: 404, headers: invoiceHeaders });
     }
-    const review = await readInvoiceConversionReview(database(), identity, enabledPermissions, input.data);
+    const review = await readInvoiceConversionReview(database(), identity, enabledPermissions, input.data, { includeExistingInvoice: true });
     return NextResponse.json(invoiceConversionReviewSchema.parse(review),
       { headers: invoiceHeaders });
   });

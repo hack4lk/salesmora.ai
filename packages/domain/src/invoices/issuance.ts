@@ -18,6 +18,8 @@ export function invoiceIssuanceAmounts(content: InvoiceIssuanceContent) {
   return { lineAmountsCents, subtotalCents: items.subtotalCents, discountCents, taxCents, totalCents };
 }
 
+export const invoiceBusinessProfileIssue = "Complete the business name, address, phone and reply-to email in Settings.";
+
 /** Completeness checks supplement schema validation; issuing must also verify current authorization and review. */
 export function invoiceIssuanceIssues(content: InvoiceIssuanceContent): string[] {
   const issues: string[] = [];
@@ -25,7 +27,7 @@ export function invoiceIssuanceIssues(content: InvoiceIssuanceContent): string[]
   if (!content.name.trim()) issues.push("Provide the invoice name.");
   if (!business.name.trim() || !business.address.trim() || !business.phone.trim() ||
       !business.email.trim() || !leadSchema.shape.email.safeParse(business.email).success) {
-    issues.push("Complete the business name, address, phone and reply-to email in Settings.");
+    issues.push(invoiceBusinessProfileIssue);
   }
   if (!content.recipientName.trim()) issues.push("Provide the customer name.");
   if (!leadSchema.shape.email.safeParse(content.recipientEmail).success) issues.push("Correct the customer email.");

@@ -115,7 +115,7 @@ export { PlanCapacityError, workspaceEntitlements, assertLeadCapacity, assertSea
 export { applyPlanOverride, clearPlanOverride, recordExpiredPlanOverrides, PlanOverrideError, type PlanOverrideActor, type PlanOverrideResult } from './billing/plan-override';
 
 export {readWorkspaceInvoices} from './billing/invoices';
-export { createInvoiceDraft, readInvoiceDraft, readInvoiceDraftEditorContext, resolveInvoiceDraftCreation, updateInvoiceDraft, createAIInvoiceDraft, readAIInvoiceDraft, updateAIInvoiceDraft, InvoiceDraftCancelledError, InvoiceDraftConflictError, InvoiceDraftContextError, InvoiceDraftValidationError } from './invoices/drafts';
+export { createInvoiceDraft, deleteInvoiceDraft, readInvoiceDraft, readInvoiceDraftEditorContext, resolveInvoiceDraftCreation, updateInvoiceDraft, createAIInvoiceDraft, readAIInvoiceDraft, updateAIInvoiceDraft, InvoiceDraftCancelledError, InvoiceDraftConflictError, InvoiceDraftContextError, InvoiceDraftValidationError } from './invoices/drafts';
 export { readInvoiceConversionReview, searchInvoiceConversionEstimates, convertEstimateToInvoiceDraft, resolveInvoiceConversion, InvoiceConversionConflictError, openAIInvoiceConversion } from './invoices/conversion';
 export { readInvoiceDraftList, readInvoiceList, searchAIInvoiceDrafts, searchAIIssuedInvoices } from './invoices/list';
 export { readInvoiceForAssistant, invoiceChatReadEvidenceAllowed } from './invoices/assistant-read';
@@ -194,6 +194,12 @@ export { readInvoiceIntake, readInvoiceCreationSeed } from './invoices/intake';
 export { estimateChatStamp, estimateChatEvidenceAllowed } from './estimates/chat-evidence';
 export * from './estimates/export';
 export * from './estimates/drafts';
+export * from './estimates/change-order-drafts';
+export { readEstimateChangeOrderList } from './estimates/change-order-list';
+export * from './estimates/change-order-sharing';
+export { processEstimateChangeOrderEmails, type EstimateChangeOrderEmail } from './estimates/change-order-delivery';
+export * from './estimates/change-order-decisions';
+export { EstimateChangeOrderConflictError, EstimateChangeOrderValidationError } from './estimates/change-order-context';
 export * from './estimates/chat-drafts';
 export * from './estimates/chat-sharing';
 export * from './estimates/chat-decisions';
@@ -207,6 +213,7 @@ export * from './estimates/sharing';
 export * from './estimates/lifecycle';
 export * from './estimates/decisions';
 export { reviewAIEstimateAction } from './estimates/ai-action-review';
+export * from './estimates/ai-change-orders';
 export { reviewAIInvoiceAction } from './invoices/ai-action-review';
 export * from './estimates/lead-stage';
 export * from './estimates/conversion';
@@ -290,6 +297,8 @@ export { postJobOptions, unsubscribePostJob } from './workflows/post-job';
 
 export { scheduleChangeOptions, unsubscribeScheduleChanges } from './workflows/customer-schedule-changes';
 export * from "./invoices/issuance";
+export { confirmInvoiceChangeOrderCoverage, InvoiceChangeOrderCoverageError } from "./invoices/change-order-coverage";
+export { readInvoiceChangeOrderBillingReview } from "./invoices/change-order-billing";
 export { readInvoiceCustomerDecision, recordInvoiceCustomerDecision } from "./invoices/customer-responses";
 export { readInvoicePreview, readInvoicePreviewLogo } from "./invoices/issuance";
 

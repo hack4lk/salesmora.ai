@@ -197,6 +197,9 @@ export const AssignedJobEstimates: Story = {
       'estimates.revision.detail': 'assigned_job', 'estimates.revision.update': 'assigned_job',
       'estimates.search': 'assigned_job', 'estimates.history': 'assigned_job',
       'estimates.action.handoff': 'assigned_job',
+      'estimates.changeOrders.detail': 'assigned_job',
+      'estimates.changeOrders.create': 'assigned_job',
+      'estimates.changeOrders.update': 'assigned_job',
     },
   },
   play: async ({ canvasElement }) => {
@@ -210,6 +213,8 @@ export const AssignedJobEstimates: Story = {
     await expect(canvas.getByText(new RegExp(copy.estimateDraftActions['estimates.revision.update']))).toBeVisible();
     await expect(canvas.getByText(new RegExp(copy.estimateDraftActions['estimates.history']))).toBeVisible();
     await expect(canvas.getByText(new RegExp(copy.estimateDraftActions['estimates.action.handoff']))).toBeVisible();
+    await expect(canvas.getByText(new RegExp(copy.estimateDraftActions['estimates.changeOrders.detail']))).toBeVisible();
+    await expect(canvas.getByText(new RegExp(copy.estimateDraftActions['estimates.changeOrders.create']))).toBeVisible();
   },
 };
 export const Invoices: Story = {
@@ -221,6 +226,7 @@ export const Invoices: Story = {
       'invoices.create': 'workspace', 'invoices.update': 'workspace',
       'invoices.issued.detail': 'workspace', 'invoices.conversion.handoff': 'workspace',
       'invoices.action.handoff': 'workspace',
+      'invoices.changeOrders.detail': 'workspace',
       'customers.read': 'workspace', 'estimates.read': 'workspace', 'estimates.archive': 'workspace',
     },
   },
@@ -232,6 +238,7 @@ export const Invoices: Story = {
     await expect(canvas.getByText(new RegExp(copy.invoiceDraftActions['invoices.update']))).toBeVisible();
     await expect(canvas.getByText(new RegExp(copy.invoiceDraftActions['invoices.conversion.handoff']))).toBeVisible();
     await expect(canvas.getByText(new RegExp(copy.invoiceDraftActions['invoices.action.handoff']))).toBeVisible();
+    await expect(canvas.getByText(new RegExp(copy.invoiceDraftActions['invoices.changeOrders.detail']))).toBeVisible();
     await expect(canvas.getByText(new RegExp(copy.estimateDraftActions['estimates.archive']))).toBeVisible();
   },
 };

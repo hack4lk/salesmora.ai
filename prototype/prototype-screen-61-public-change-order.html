@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>Customer change order · Prototype</title>
+  <link rel="stylesheet" href="prototype-estimate-change-orders.css">
+  <script defer src="prototype-change-order-paper.js"></script>
+  <style>
+    .customer { display: grid; gap: 1.25rem; max-width: calc(8.5in + 3rem); padding: 2rem clamp(.75rem, 3vw, 1.5rem) 3rem; margin-inline: auto; }
+    .customer-header { display: grid; gap: .5rem; }
+    .customer-header h1 { font-size: clamp(1.45rem, 4vw, 1.9rem); }
+    .customer-header .button { justify-self: start; margin-top: .3rem; }
+    .customer a:not(.button) { color: #315c8a; text-underline-offset: .15em; }
+  </style>
+</head>
+<body>
+  <header class="review-bar small">
+    <p><strong>Prototype review · Customer link</strong> &nbsp; <span class="muted">Sample document</span></p>
+    <label for="link-state">Link state
+      <select id="link-state">
+        <option value="active">Available</option>
+        <option value="expired">Expired</option>
+        <option value="withdrawn">Withdrawn</option>
+      </select>
+    </label>
+  </header>
+
+  <main class="customer">
+    <header class="customer-header screen-only" id="guidance">
+      <h1>Change order from Harbor Home Renovation</h1>
+      <p>To discuss or confirm this change, call <a href="tel:+17185550148">(718) 555-0148</a> or email <a href="mailto:estimates@example.test">estimates@example.test</a>.</p>
+      <button type="button" class="button" id="print">Print change order</button>
+    </header>
+    <div id="paper"></div>
+    <section class="panel" id="unavailable" aria-live="polite" hidden>
+      <h1 id="unavailable-title">This change order is unavailable</h1>
+      <p>Contact Harbor Home Renovation at <a href="tel:+17185550148">(718) 555-0148</a> if you need a current proposal.</p>
+    </section>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      const order = changeOrderPaper.read();
+      const state = document.querySelector("#link-state");
+      const paper = document.querySelector("#paper");
+      const headings = {
+        expired: "This change order has expired",
+        withdrawn: "This change order was withdrawn",
+      };
+      function render() {
+        const unavailable = !order || state.value !== "active";
+        document.querySelector("#guidance").hidden = unavailable;
+        document.querySelector("#unavailable").hidden = !unavailable;
+        document.querySelector("#unavailable-title").textContent = headings[state.value] || "This change order is unavailable";
+        if (unavailable) paper.replaceChildren();
+        else changeOrderPaper.render(paper, order);
+      }
+      state.addEventListener("change", render);
+      document.querySelector("#print").addEventListener("click", () => window.print());
+      render();
+    });
+  </script>
+</body>
+</html>

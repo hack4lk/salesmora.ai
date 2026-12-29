@@ -72,6 +72,16 @@ const meta = {
           recordedBy: customerResponse.status === "awaiting" ? null : { source: "staff", name: "Storybook owner" },
         });
       }
+      if (url.pathname === `/api/invoices/${fixtureInvoiceId}/payment`) {
+        return Response.json({
+          workspaceId: identity.workspaceId, invoiceId: fixtureInvoiceId, snapshotHash: fixtureIssued.snapshotHash,
+          status: scenario === "zero" ? "noPaymentRequired" : "unpaid",
+          invoiceNumber: fixtureResult.number, customerName: content.recipientName,
+          issueDate: content.issueDate, dueDate: content.dueDate, defaultPaymentDate: "2026-11-27",
+          totalCents: scenario === "zero" ? 0 : amounts.totalCents,
+          currentPaymentId: null, paymentDate: null, recordedBy: null, history: [], canManagePayments: true,
+        });
+      }
       if (url.pathname === `/api/invoices/${fixtureInvoiceId}/public-link` && init?.method === "POST") {
         linkWrites(JSON.parse(String(init.body)));
         linkExists = true;
@@ -142,6 +152,18 @@ const meta = {
 } satisfies Meta<typeof InvoiceReviewRoute>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+
+export const RecordPaymentFromIssuedInvoice: Story = {
+  beforeEach: () => { scenario = "issued-without-link"; },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const payment = within(await canvas.findByRole("region", { name: c.paymentTitle }));
+    await expect(payment.getByText("Unpaid", { exact: true })).toBeVisible();
+    await expect(payment.getByRole("link", { name: "Record payment" })).toHaveAttribute(
+      "href", `/invoices/${invoiceId}/payment?workspace=${identity.workspaceId}`,
+    );
+  },
+};
 
 export const IssueWithoutEmail: Story = {
   play: async ({ canvasElement }) => {
@@ -368,6 +390,9 @@ export const ZeroTotal: Story = {
     await waitFor(() => expect(button).toBeEnabled());
     await userEvent.click(button);
     await expect(await canvas.findByText(c.issuedNoPayment)).toBeVisible();
+    const payment = within(canvas.getByRole("region", { name: c.paymentTitle }));
+    await expect(payment.getByText("No payment required", { exact: true })).toBeVisible();
+    await expect(payment.queryByRole("link", { name: "Record payment" })).not.toBeInTheDocument();
   },
 };
 

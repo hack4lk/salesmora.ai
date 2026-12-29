@@ -9,7 +9,7 @@ import {
 
 export type CreationFlowCopy = {
   progress: string;
-  current: (step: number) => string;
+  current?: (step: number) => string;
   steps: Record<EstimateCreationStep, { label: string; title: string; description: string }>;
   back: Record<"review" | "send", string>;
   backSelection: string;
@@ -29,7 +29,7 @@ export type EstimateCreationFlowProps = {
   error?: string;
   notice?: string;
   onBack: () => void;
-  onContinue: () => void;
+  onContinue?: () => void;
   onSaveDraft?: () => void;
   onSend?: () => void;
   onPublish?: () => void;
@@ -62,7 +62,7 @@ export function EstimateCreationFlow({
     if (pending) return;
     if (step === "send") {
       if (!sendDisabled) onSend?.();
-    } else if (!continueDisabled) onContinue();
+    } else if (!continueDisabled) onContinue?.();
   }
 
   return <div className="grid min-w-0 gap-6">
@@ -72,7 +72,7 @@ export function EstimateCreationFlow({
     </div>
     <section aria-labelledby={`${id}-title`} className="grid min-w-0 gap-6">
       <header className="grid gap-2 print:hidden">
-        <p className="m-0 text-sm font-semibold text-primary-dark">{c.current(index + 1)}</p>
+        {c.current && <p className="m-0 text-sm font-semibold text-primary-dark">{c.current(index + 1)}</p>}
         <h2 id={`${id}-title`} ref={heading} tabIndex={-1}
           className="m-0 text-heading font-semibold text-ink focus-visible:focus-ring">{c.steps[step].title}</h2>
         <p id={`${id}-description`} className="m-0 max-w-3xl text-base leading-6 text-muted">{c.steps[step].description}</p>
@@ -94,7 +94,7 @@ export function EstimateCreationFlow({
                   disabled={pending || publishDisabled} onClick={onPublish}>{c.publish}</button>}
                 {onSend && <button type="submit" className={estimatePrimary}
                   disabled={pending || sendDisabled}>{pending ? c.pending : c.send}</button>}
-              </> : <button type="submit" className={estimatePrimary}
+              </> : onContinue && <button type="submit" className={estimatePrimary}
                 disabled={pending || continueDisabled}>{pending ? c.pending : c.continue[step]}</button>}
             </div>
           </div>

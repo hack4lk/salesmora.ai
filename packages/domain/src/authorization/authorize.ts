@@ -113,6 +113,7 @@ export function aiEstimateDraftGrants(context: AuthorizationContext): AIEstimate
     'estimates.revision.detail': read.scope,
     'estimates.search': read.scope,
     'estimates.history': read.scope,
+    'estimates.changeOrders.detail': read.scope,
   };
   const archive = access(context, 'estimates.archive');
   if (archive.allowed) grants['estimates.archive'] = read.scope;
@@ -125,6 +126,10 @@ export function aiEstimateDraftGrants(context: AuthorizationContext): AIEstimate
   }
   const create = grants['estimates.create'];
   const update = grants['estimates.update'];
+  if (create) grants['estimates.changeOrders.create'] = create;
+  if (update) grants['estimates.changeOrders.update'] = update;
+  if (access(context, 'estimates.send').allowed || access(context, 'estimates.decide').allowed)
+    grants['estimates.changeOrders.handoff'] = read.scope;
   if (update) grants['estimates.revision.update'] = update;
   if (create && update) {
     grants['estimates.revision.draft'] = create === 'assigned_job' || update === 'assigned_job' ? 'assigned_job' : 'workspace';
@@ -160,6 +165,7 @@ export function aiConnectionGrants(context: AuthorizationContext) {
     if (grants['invoices.read'] === 'workspace') {
       invoiceDraftGrants['invoices.draft.detail'] = 'workspace';
       invoiceDraftGrants['invoices.issued.detail'] = 'workspace';
+      if (estimateGrants['estimates.changeOrders.detail']) invoiceDraftGrants['invoices.changeOrders.detail'] = 'workspace';
       if ((['invoices.issue', 'invoices.send', 'invoices.paymentRecord', 'invoices.void'] as const).some(permission => access(context, permission).allowed))
         invoiceDraftGrants['invoices.action.handoff'] = 'workspace';
       if (grants['customers.read'] === 'workspace') {

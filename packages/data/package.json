@@ -183,6 +183,7 @@
     "test:file-access": "node --import tsx src/files/access.rehearsal.ts",
     "test:job-settings": "node --import tsx src/job-notification-settings/store.rehearsal.ts",
     "test:estimates": "node --import tsx src/estimates/read.rehearsal.ts",
+    "test:estimate-change-orders": "node --import tsx src/estimates/change-orders.rehearsal.ts",
     "test:reports:estimate-decisions": "node --import tsx src/reports/estimate-decisions.rehearsal.ts",
     "test:reports:estimate-current": "node --import tsx src/reports/estimate-decisions.rehearsal.ts",
     "test:reports:estimate-first-quoted": "node --import tsx src/reports/estimate-decisions.rehearsal.ts",

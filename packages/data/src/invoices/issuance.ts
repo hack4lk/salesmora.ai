@@ -9,13 +9,14 @@ import {
   type AuthorizationContext, type InvoiceDraftValues, type InvoiceIssuanceReviewPaper, type InvoiceIssuedSnapshot, type PermissionId,
 } from "@salesmora/contracts";
 import {
-  authorize, invoiceIssuanceAmounts, invoiceIssuanceIssues, resolveAuthorizedCollectionScope, validInvoiceIssuedSnapshot,
+  invoiceIssuanceAmounts, invoiceIssuanceIssues, validInvoiceIssuedSnapshot,
 } from "@salesmora/domain";
 import { AuthorizationAccessError, withCurrentWorkspaceMutation, withWorkspaceAuthorization, type WorkspaceIdentity } from "../authorization/store";
 import { editorDefaults, memberOptions } from "../estimates/drafts";
 import { decryptFile, deserializeDekEnvelope, deserializeFileCiphertext } from "../files/encryption";
 import type { StorageAdapter } from "../files/storage-adapter";
-import { findDraft, InvoiceDraftConflictError, InvoiceDraftValidationError, requireCurrentContext, valuesForRow } from "./drafts";
+import { findDraft, InvoiceDraftConflictError, InvoiceDraftValidationError, mayIssueInvoice, requireCurrentContext, requireInvoiceRead, valuesForRow } from "./drafts";
+import { readInvoiceAcceptedChangeOrders, requireInvoiceChangeOrderCoverage } from "./change-order-coverage";
 
 type IssuanceRow = {
   workspaceId: string; invoiceId: string; number: number; draftVersion: number; snapshot: unknown;
@@ -34,19 +35,6 @@ export class InvoiceIssuanceCancelledError extends Error {
 
 function hash(value: unknown) {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
-}
-
-function requireRead(context: AuthorizationContext, id: string) {
-  const scope = resolveAuthorizedCollectionScope(context, "invoices.read");
-  if (!scope.allowed || scope.scope !== "workspace" || !authorize(context, {
-    permission: "invoices.read", resource: { kind: "invoice", id, workspaceId: context.workspaceId },
-  }).allowed) throw new AuthorizationAccessError();
-}
-
-function mayIssue(context: AuthorizationContext, id: string) {
-  return authorize(context, {
-    permission: "invoices.issue", resource: { kind: "invoice", id, workspaceId: context.workspaceId },
-  }).allowed;
 }
 
 async function workspaceClock(trx: Knex.Transaction, workspaceId: string) {
@@ -88,7 +76,7 @@ async function draftPaperContent(trx: Knex.Transaction, workspaceId: string, val
 }
 
 async function loadReview(trx: Knex.Transaction, context: AuthorizationContext, invoiceId: string, lock: boolean) {
-  requireRead(context, invoiceId);
+  requireInvoiceRead(context, invoiceId);
   const row = await findDraft(trx, context.workspaceId, invoiceId, lock);
   await requireCurrentContext(trx, context, row);
   const values = await valuesForRow(trx, row);
@@ -109,7 +97,7 @@ async function loadReview(trx: Knex.Transaction, context: AuthorizationContext, 
   return {
     review: invoiceIssuanceReviewSchema.parse({
       workspaceId: context.workspaceId, invoiceId, version: row.version, issueDate: clock.today, dueDate,
-      canIssue: mayIssue(context, invoiceId), issues, paper, reviewHash: paper ? hash(paper) : null,
+      canIssue: mayIssueInvoice(context, invoiceId), issues, paper, reviewHash: paper ? hash(paper) : null,
     }), clock,
   };
 }
@@ -178,8 +166,8 @@ export async function issueInvoice(
   const input = issueInvoiceSchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
-    requireRead(context, input.invoiceId);
-    if (!mayIssue(context, input.invoiceId)) throw new AuthorizationAccessError();
+    requireInvoiceRead(context, input.invoiceId);
+    if (!mayIssueInvoice(context, input.invoiceId)) throw new AuthorizationAccessError();
     const requestHash = hash(input);
     const previous = await trx<IssuanceRow>("invoiceIssuances").where({
       workspaceId: context.workspaceId, actorId: context.userId, submissionId: input.submissionId,
@@ -200,11 +188,14 @@ export async function issueInvoice(
     if (await trx("invoiceIssuances").where({ workspaceId: context.workspaceId, invoiceId: input.invoiceId }).first("invoiceId")) {
       throw new InvoiceIssuanceConflictError();
     }
+    const acceptedChanges = await readInvoiceAcceptedChangeOrders(trx, context, input.invoiceId, true);
     const { review, clock } = await loadReview(trx, context, input.invoiceId, true);
     if (review.version !== input.expectedVersion || review.reviewHash !== input.reviewHash) {
       throw new InvoiceIssuanceConflictError();
     }
     if (!review.paper || review.issues.length) throw new InvoiceDraftValidationError(review.issues.join(" ") || "The invoice is incomplete.");
+    const coverageId = await requireInvoiceChangeOrderCoverage(trx, context.workspaceId, input.invoiceId, review.version,
+      acceptedChanges, input.coverageConfirmationId);
     const checkout = input.squareCheckout ? await squareCheckoutLocation(trx, context.workspaceId, review.paper) : undefined;
     if (input.squareCheckout && checkout?.revision !== input.squareCheckout) throw new InvoiceIssuanceConflictError();
     const [counter] = await trx("workspaceInvoiceCounters").insert({ workspaceId: context.workspaceId, lastNumber: 1 })
@@ -224,6 +215,9 @@ export async function issueInvoice(
       snapshot: JSON.stringify(snapshot), snapshotHash, reviewHash: input.reviewHash, requestHash,
       submissionId: input.submissionId, actorId: context.userId, issuedAt: clock.issuedAt,
     });
+    if (coverageId) await trx("invoice_issued_change_order_coverage").insert({
+      workspaceId: context.workspaceId, invoiceId: input.invoiceId, coverageId,
+    });
     if (checkout) await trx(squareCheckouts).insert({
       workspaceId: context.workspaceId, invoiceId: input.invoiceId, snapshotHash,
       connectionRevision: checkout.revision, merchantId: checkout.merchantId, locationId: checkout.locationId,
@@ -240,7 +234,7 @@ export async function resolveInvoiceIssuance(
   const input = issueInvoiceSchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
-    requireRead(context, input.invoiceId);
+    requireInvoiceRead(context, input.invoiceId);
     const requestHash = hash(input);
     const receipt = await trx<IssuanceRow>("invoiceIssuances").where({
       workspaceId: context.workspaceId, actorId: context.userId, submissionId: input.submissionId,
@@ -262,7 +256,7 @@ export async function resolveInvoiceIssuance(
 }
 
 async function issuedRow(trx: Knex.Transaction, context: AuthorizationContext, invoiceId: string) {
-  requireRead(context, invoiceId);
+  requireInvoiceRead(context, invoiceId);
   const row = await trx<IssuanceRow>("invoiceIssuances").where({ workspaceId: context.workspaceId, invoiceId }).first();
   if (!row) throw new AuthorizationAccessError();
   return { row, snapshot: checkedSnapshot(row) };
@@ -292,7 +286,7 @@ export async function readInvoicePreview(
   const input = invoiceIssuanceReviewQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
-    requireRead(context, input.invoiceId);
+    requireInvoiceRead(context, input.invoiceId);
     const issued = await trx<IssuanceRow>("invoiceIssuances")
       .where({ workspaceId: context.workspaceId, invoiceId: input.invoiceId }).first();
     if (issued) {
@@ -321,7 +315,7 @@ export async function readInvoicePreviewLogo(
   const input = invoicePreviewLogoQuerySchema.parse(raw);
   if (input.workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withWorkspaceAuthorization(db, identity, enabled, false, async (trx, context) => {
-    requireRead(context, input.invoiceId);
+    requireInvoiceRead(context, input.invoiceId);
     await findDraft(trx, context.workspaceId, input.invoiceId);
     const defaults = await editorDefaults(trx, context.workspaceId);
     const path = defaults.paperBusiness.logoPath;

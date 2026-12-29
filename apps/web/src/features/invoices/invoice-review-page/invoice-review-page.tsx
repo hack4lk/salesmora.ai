@@ -1,7 +1,9 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { estimatePaymentLinkSchema, type InvoiceCustomerResponse } from "@salesmora/contracts";
+import Link from "next/link";
+import { estimatePaymentLinkSchema, type InvoiceCustomerResponse, type InvoicePaymentRead } from "@salesmora/contracts";
+import { invoiceBusinessProfileIssue } from "@salesmora/domain";
 import { FormFeedback, ProgressSteps, StatusBadge } from "@salesmora/ui";
 import { DocumentPaymentOption } from "../../documents/document-payment-option/document-payment-option";
 import { invoicePaymentOptionData } from "../invoice-payment-option/invoice-payment-option.data";
@@ -16,6 +18,13 @@ import { invoiceReviewPageData as c } from "./invoice-review-page.data";
 import { InvoiceCustomerResponse as InvoiceResponseControls, type InvoiceCustomerDecision } from "../invoice-customer-response/invoice-customer-response";
 import { EstimateActionsMenu, type EstimateMenuItem } from "../../estimates/estimate-row-menu/estimate-row-menu";
 import { invoicePreviewPageData as previewCopy } from "../invoice-preview-page/invoice-preview-page.data";
+import { invoicePaymentRecordingCopy as paymentCopy } from "../invoice-payment-recording/invoice-payment-recording.data";
+import { InvoiceChangeOrderReview, type InvoiceChangeOrderReviewProps } from "../invoice-change-order-review/invoice-change-order-review";
+import {
+  isInvoiceChangeOrderReviewReady,
+  type InvoiceDraftChangeOrderView,
+  type InvoiceIssuedChangeOrderView,
+} from "../invoice-change-order-review/invoice-change-order-review.data";
 
 type ReviewState =
   | { kind: "loading" | "unavailable" | "error" }
@@ -40,6 +49,11 @@ export type InvoiceReviewPageProps = Omit<InvoiceDeliveryReviewProps, "state"> &
   previewDisabled?: boolean;
   onVoid?: () => void;
   quickBooksExport?: ReactNode;
+  businessSettingsHref?: string;
+  payment?: { href: string; status?: InvoicePaymentRead["status"]; canManage: boolean };
+  changeOrderReview?: Omit<InvoiceChangeOrderReviewProps, "view"> & {
+    view: InvoiceDraftChangeOrderView | InvoiceIssuedChangeOrderView;
+  };
   manualPaymentLink?: string;
   onManualPaymentLinkChange?: (value: string) => void;
   squareCheckoutSelected?: boolean;
@@ -50,9 +64,14 @@ export type InvoiceReviewPageProps = Omit<InvoiceDeliveryReviewProps, "state"> &
 /** The host authorizes and binds the reviewed version; this page only adds presentation checks. */
 export function InvoiceReviewPage({
   state, invoiceId, customerResponse, canRecordResponse = false, responsePending = false, responseError, responseRecordedBy, onRespond,
-  onBack, backLabel, onLogoLoad, onLogoError, onPreview, previewDisabled = false, onVoid, quickBooksExport, manualPaymentLink, onManualPaymentLinkChange, squareCheckoutSelected, onSquareCheckoutChange, squareCheckoutStatus, ...delivery
+  onBack, backLabel, onLogoLoad, onLogoError, onPreview, previewDisabled = false, onVoid, quickBooksExport, changeOrderReview,
+  businessSettingsHref = "/settings/estimates", payment,
+  manualPaymentLink, onManualPaymentLinkChange, squareCheckoutSelected, onSquareCheckoutChange, squareCheckoutStatus, ...delivery
 }: InvoiceReviewPageProps) {
   const ready = state.kind === "draft" || state.kind === "issued";
+  const coverageReady = state.kind !== "draft" || !changeOrderReview || (
+    changeOrderReview.view.kind === "draft" && !changeOrderReview.pending && isInvoiceChangeOrderReviewReady(changeOrderReview.view)
+  );
   const paymentLink = state.kind === "draft" ? (manualPaymentLink ?? state.source.content.paymentLink ?? "") : "";
   const source = ready ? state.kind === "draft" ? { ...state.source, content: {
     ...state.source.content, paymentLink: squareCheckoutSelected ? undefined : paymentLink.trim(),
@@ -73,6 +92,9 @@ export function InvoiceReviewPage({
   const deliveryState: InvoiceDeliveryReviewState = state.kind === "draft" ? { kind: "draft" }
     : state.kind === "issued" ? { kind: "issued", delivery: state.delivery }
       : state.kind === "error" || state.kind === "incomplete" ? { kind: "error", message: c.failed } : { kind: state.kind };
+  const reviewHint = delivery.reviewReady && paperReady && !coverageReady && changeOrderReview?.view.kind === "draft"
+    ? changeOrderReview.onConfirmCoverage ? c.confirmChangeOrderCoverage : c.changeOrderCoveragePermission
+    : delivery.reviewHint;
   const actions: EstimateMenuItem[] = [];
   if (onPreview) actions.push({ id: "preview", label: previewCopy.preview, onSelect: onPreview,
     disabled: previewDisabled || (!ready && state.kind !== "incomplete") });
@@ -90,7 +112,10 @@ export function InvoiceReviewPage({
     {!ready ? <div className={`${documentPanel} print:hidden`}>
       {state.kind === "loading" ? <p role="status" className="m-0">{c.loading}</p>
         : state.kind === "incomplete" ? <><p role="alert" className="m-0 font-semibold">{c.incomplete}</p>
-          <ul>{state.issues.map((issue, index) => <li key={`${index}:${issue}`}>{issue}</li>)}</ul></>
+          <ul>{state.issues.map((issue, index) => <li key={`${index}:${issue}`}>
+            {issue}{issue === invoiceBusinessProfileIssue && <> <Link href={businessSettingsHref}
+              className="text-primary underline focus-visible:focus-ring">{c.openBusinessSettings}</Link></>}
+          </li>)}</ul></>
         : <><FormFeedback kind="error" message={state.kind === "error" ? c.failed : c.unavailable} />
           {state.kind === "error" && delivery.onRetry && <button type="button" className={`${estimateButton} mt-4`}
             disabled={delivery.pending} onClick={delivery.onRetry}>{c.retry}</button>}</>}
@@ -107,6 +132,20 @@ export function InvoiceReviewPage({
         {source && <InvoicePaper source={source} onLogoLoad={onLogoLoad} onLogoError={onLogoError} />}
       </div>
       <div className="grid min-w-0 content-start gap-4 print:hidden">
+        {state.kind === "issued" && payment && <section className={`${documentPanel} grid gap-3`} aria-label={c.paymentTitle}>
+          <div className="flex items-center gap-2">
+            <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
+              <h2 className="m-0 text-lg font-semibold">{c.paymentTitle}</h2>
+              {payment.status && <StatusBadge label={paymentCopy[payment.status]}
+                tone={payment.status === "paid" ? "success" : payment.status === "overdue" ? "warning" : "neutral"} />}
+            </div>
+            {payment.status !== "noPaymentRequired" && <Link className={`${estimateButton} ml-auto min-w-0 text-center`} href={payment.href}>
+              {payment.canManage && (payment.status === "unpaid" || payment.status === "overdue")
+                ? paymentCopy.recordPayment : c.viewPayment}
+            </Link>}
+          </div>
+          {!payment.status && <p className="m-0 text-sm text-muted">{c.paymentUnavailable}</p>}
+        </section>}
         {state.kind === "issued" && customerResponse && <section className={`${documentPanel} grid gap-2`} aria-label={c.responseTitle}>
           <InvoiceResponseControls audience="staff" invoiceId={invoiceId ?? ""}
             invoiceNumber={state.source.number} totalCents={state.source.amounts.totalCents}
@@ -132,7 +171,9 @@ export function InvoiceReviewPage({
           <h2 className="m-0 text-lg font-semibold">{c.square.title}</h2>
           <p className="m-0 text-sm" role="status">{c.square.statuses[squareCheckoutStatus]}</p>
         </section>}
-        <InvoiceDeliveryReview {...delivery} state={deliveryState} reviewReady={delivery.reviewReady && paperReady} />
+        {changeOrderReview && changeOrderReview.view.kind === state.kind && <InvoiceChangeOrderReview {...changeOrderReview} />}
+        <InvoiceDeliveryReview {...delivery} state={deliveryState} reviewHint={reviewHint}
+          reviewReady={delivery.reviewReady && paperReady && coverageReady} />
         <section className={`${documentPanel} grid gap-2`}>
           <h2 className="m-0 text-lg font-semibold">{c.before}</h2>
           <p className="m-0 text-sm leading-6 text-muted">{c.beforeHint}</p>

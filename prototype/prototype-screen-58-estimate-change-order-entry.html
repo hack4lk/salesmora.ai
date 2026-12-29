@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accepted estimate and change orders · SalesMora prototype</title>
+  <link rel="stylesheet" href="prototype-estimate-change-orders.css">
+</head>
+<body>
+  <header class="review-bar small">
+    <p><strong>Prototype review · Accepted estimate</strong> &nbsp; <span class="muted">Sample data. Change-order actions are simulated.</span></p>
+    <label for="scenario">Estimate state
+      <select id="scenario">
+        <option value="history">Accepted orders</option>
+        <option value="empty">No change orders</option>
+        <option value="draft">Change order draft</option>
+        <option value="pending">Shared change order</option>
+        <option value="readonly">Read-only access</option>
+      </select>
+    </label>
+  </header>
+
+  <div class="shell">
+    <aside class="sidebar" aria-label="Workspace">
+      <img class="brand" src="../apps/web/public/branding/salesmora-logo.svg" alt="SalesMora.ai">
+      <div class="workspace"><div class="small muted">Workspace</div><strong>Harbor Home Renovation</strong></div>
+      <ul class="nav-list" aria-label="Workspace navigation sample">
+        <li>Home</li><li>Leads</li><li>Customers</li><li aria-current="page">Estimates</li><li>Invoices</li><li>Jobs</li><li>Calendar</li>
+      </ul>
+    </aside>
+
+    <main class="page">
+      <header class="page-header">
+        <h2>Estimates</h2>
+        <p>Review scope, pricing and customer decisions across your customers, leads and jobs.</p>
+      </header>
+
+      <div class="toolbar">
+        <a class="button" href="prototype-screen-34-estimates.html">Back to estimates</a>
+        <div class="action-group">
+          <span class="badge">Accepted</span>
+          <details class="more" id="estimate-menu">
+            <summary class="button" aria-label="Actions for Kitchen remodel estimate">⋯</summary>
+            <div class="menu" aria-label="Estimate actions">
+              <button type="button" disabled>Preview</button>
+              <button type="button" disabled>Duplicate</button>
+              <button type="button" id="create-order">Create Revision/Change Order</button>
+              <button type="button" disabled>Archive estimate</button>
+            </div>
+          </details>
+        </div>
+      </div>
+
+      <header class="estimate-header">
+        <h1>Kitchen remodel estimate</h1>
+        <p class="muted">EST-2048 · Nov 16, 2026</p>
+        <p class="small muted">This estimate is read-only. Only draft estimates can be edited.</p>
+      </header>
+
+      <div class="layout">
+        <div class="column">
+          <section class="panel" aria-labelledby="linked-record">
+            <h2 id="linked-record">Linked record</h2>
+            <dl class="fields">
+              <div><dt>Lead</dt><dd>L-0142 · Kitchen remodel</dd></div>
+              <div><dt>Customer</dt><dd>Morgan Lee</dd></div>
+            </dl>
+          </section>
+
+          <section class="panel" aria-labelledby="details-heading">
+            <h2 id="details-heading">Estimate details</h2>
+            <dl class="fields">
+              <div><dt>Estimate number</dt><dd>EST-2048 · Revision 1</dd></div>
+              <div><dt>Prepared by</dt><dd>Alex Morgan</dd></div>
+            </dl>
+          </section>
+
+          <section class="panel" aria-labelledby="orders-heading">
+            <h2 id="orders-heading">Change orders</h2>
+            <dl class="amounts">
+              <div><dt>Original accepted total</dt><dd class="money">$10,000.00</dd></div>
+              <div><dt>Net accepted changes</dt><dd class="money" id="accepted-delta">+$800.00</dd></div>
+              <div class="total"><dt>Current agreed total</dt><dd class="money" id="agreed-total">$10,800.00</dd></div>
+            </dl>
+            <p class="small muted" id="empty-orders" hidden>No change orders yet. Use the estimate actions menu to start one.</p>
+            <ul class="orders" id="order-history">
+              <li class="order" data-accepted-sample>
+                <div class="order-head">
+                  <div><strong>Add pantry shelving</strong><p class="small muted">CO-01 · Accepted Nov 12, 2026</p></div>
+                  <div class="order-meta"><span class="badge">Accepted</span><strong class="money">+$1,200.00</strong></div>
+                </div>
+              </li>
+              <li class="order" data-accepted-sample>
+                <div class="order-head">
+                  <div><strong>Remove tile backsplash</strong><p class="small muted">CO-02 · Accepted Nov 16, 2026</p></div>
+                  <div class="order-meta"><span class="badge">Accepted</span><strong class="money">−$400.00</strong></div>
+                </div>
+              </li>
+              <li class="order" id="open-order" hidden>
+                <div class="order-head">
+                  <div><strong id="open-title">Add under-cabinet lighting</strong><p class="small muted" id="open-reference">CO-03 · Proposed change</p></div>
+                  <div class="order-meta"><span id="open-badge" class="badge draft">Draft</span><strong class="money" id="open-delta">+$300.00</strong></div>
+                </div>
+                <p class="small muted" id="open-proposal">Total if accepted <strong class="money" id="open-total">$11,100.00</strong></p>
+                <button type="button" class="button" id="open-order-button">Continue draft</button>
+              </li>
+            </ul>
+          </section>
+
+          <section class="panel" aria-labelledby="estimate-items">
+            <h2 id="estimate-items">Estimate items</h2>
+            <dl class="items">
+              <div><dt>Cabinetry and installation</dt><dd class="money">$7,600.00</dd></div>
+              <div><dt>Countertop preparation and fitting</dt><dd class="money">$2,000.00</dd></div>
+              <div><dt>Tile backsplash</dt><dd class="money">$400.00</dd></div>
+            </dl>
+          </section>
+          <section class="panel" aria-labelledby="estimate-totals">
+            <h2 id="estimate-totals">Estimate totals</h2>
+            <dl class="amounts"><div class="total"><dt>Original estimate total</dt><dd class="money">$10,000.00</dd></div></dl>
+          </section>
+        </div>
+
+        <aside class="column" aria-label="Estimate activity and actions">
+          <section class="panel">
+            <h2>Payment option</h2>
+            <p class="small muted">No payment option added.</p>
+          </section>
+          <section class="panel">
+            <h2>Estimate status</h2>
+            <span class="badge">Accepted</span>
+            <p class="small muted">The customer's acceptance has been recorded. This estimate is locked; no job was created automatically.</p>
+            <div><h3>Current decision</h3><p class="small">Accepted · Nov 10, 2026 · Email</p></div>
+            <button type="button" class="button" disabled>Review conversion to job</button>
+            <button type="button" class="button" disabled>Correct decision</button>
+          </section>
+          <section class="panel">
+            <h2>Delivery and customer link</h2>
+            <p class="small muted">Estimate sent Nov 8, 2026</p>
+          </section>
+          <section class="panel">
+            <h2>Revision history</h2>
+            <p class="small muted">Revision 1 · Current</p>
+          </section>
+          <section class="panel">
+            <h2>Estimate history</h2>
+            <p class="small muted" id="change-decision-activity" hidden></p>
+            <p class="small muted">Nov 10, 2026 · Customer acceptance recorded</p>
+          </section>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <script src="prototype-change-order-paper.js"></script>
+  <script src="prototype-change-order-decision.js"></script>
+  <script>
+    const scenario = document.querySelector("#scenario");
+    const menu = document.querySelector("#estimate-menu");
+    const menuTrigger = menu.querySelector("summary");
+    const createOrder = document.querySelector("#create-order");
+    const openOrderButton = document.querySelector("#open-order-button");
+    const agreedTotal = document.querySelector("#agreed-total");
+    const requestedState = new URLSearchParams(location.search).get("state");
+    const sharedOrder = requestedState === "pending" ? changeOrderPaper.read() : null;
+    if ([...scenario.options].some(option => option.value === requestedState)) scenario.value = requestedState;
+
+    function renderScenario() {
+      const { value } = scenario;
+      const empty = value === "empty";
+      const pending = value === "pending";
+      const orderVisible = value === "draft" || pending;
+      const order = pending && sharedOrder ? sharedOrder : changeOrderPaper.read("");
+      const before = empty ? 1000000 : pending && sharedOrder ? sharedOrder.before : 1080000;
+      const decision = pending ? changeOrderDecisions.read(order).at(-1) : null;
+      const agreed = before + (decision?.outcome === "accepted" ? order.delta : 0);
+      menu.open = false;
+      createOrder.hidden = value === "readonly" || orderVisible;
+      document.querySelector("#empty-orders").hidden = !empty;
+      document.querySelector("#order-history").hidden = empty;
+      document.querySelector("#open-order").hidden = !orderVisible;
+      document.querySelectorAll("[data-accepted-sample]").forEach(row => { row.hidden = before === 1000000; });
+      const badge = document.querySelector("#open-badge");
+      const status = decision ? changeOrderDecisions.outcomeLabel(decision.outcome) : pending ? "Awaiting response" : "Draft";
+      badge.textContent = status;
+      badge.className = "badge " + (decision?.outcome || (pending ? "pending" : "draft"));
+      openOrderButton.textContent = decision ? "View recorded decision" : pending ? "View pending order" : "Continue draft";
+      document.querySelector("#open-proposal").hidden = !!decision;
+      const activity = document.querySelector("#change-decision-activity");
+      activity.hidden = !decision;
+      if (orderVisible && order) {
+        document.querySelector("#open-title").textContent = order.title;
+        const decisionDate = decision ? changeOrderDecisions.dateLabel(decision.date) : "";
+        document.querySelector("#open-reference").textContent = order.orderNumber + " · " +
+          (decision ? decisionDate + " · " + changeOrderDecisions.channels[decision.channel] : "Proposed change");
+        document.querySelector("#open-delta").textContent = changeOrderPaper.signed(order.delta);
+        document.querySelector("#open-total").textContent = changeOrderPaper.money(before + order.delta);
+        activity.textContent = decision ? decisionDate + " · " + order.orderNumber + " · " +
+          (decision.reason ? "Decision details corrected" : "Customer decision recorded as " + status.toLowerCase()) : "";
+      }
+      document.querySelector("#accepted-delta").textContent = changeOrderPaper.signed(agreed - 1000000);
+      agreedTotal.textContent = changeOrderPaper.money(agreed);
+    }
+
+    scenario.addEventListener("change", renderScenario);
+    createOrder.addEventListener("click", () => {
+      const context = scenario.value === "empty" ? "?base=original" : "";
+      location.href = "prototype-screen-59-estimate-change-order-draft.html" + context;
+    });
+    openOrderButton.addEventListener("click", () => {
+      if (scenario.value === "draft") {
+        location.href = "prototype-screen-59-estimate-change-order-draft.html?resume=1";
+        return;
+      }
+      location.href = "prototype-screen-62-estimate-change-order-decision.html" + (sharedOrder ? location.hash : "");
+    });
+    menu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && menu.open) {
+        menu.open = false;
+        menuTrigger.focus();
+      }
+    });
+    document.addEventListener("click", (event) => {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+
+    renderScenario();
+  </script>
+</body>
+</html>

@@ -52,7 +52,10 @@ export function InvoiceAppRoute({
     canExportQuickBooks={canExportQuickBooks} onBack={() => open(invoiceId)} onList={() => router.push("/invoices")}
     onPreview={() => router.push(`/invoices/${encodeURIComponent(invoiceId)}/preview?workspace=${encodeURIComponent(identity.workspaceId)}`)}
     onVoid={canVoid ? () => router.push(`/invoices/${encodeURIComponent(invoiceId)}/void`) : undefined} />;
-  if (mode === "payment" && invoiceId) return <InvoicePaymentRecordingRoute identity={identity} invoiceId={invoiceId} />;
+  if (mode === "payment" && invoiceId) return <div className="grid gap-4">
+    <Link className={`${estimateButton} w-fit`} href={`/invoices/${encodeURIComponent(invoiceId)}/review?workspace=${encodeURIComponent(identity.workspaceId)}`}>Back to invoice</Link>
+    <InvoicePaymentRecordingRoute identity={identity} invoiceId={invoiceId} />
+  </div>;
   if (mode === "void" && invoiceId) return <div className="grid gap-4">
     <Link className={`${estimateButton} w-fit`} href={`/invoices/${encodeURIComponent(invoiceId)}/review`}>Back to invoice</Link>
     <InvoiceVoidRoute identity={identity} invoiceId={invoiceId} />

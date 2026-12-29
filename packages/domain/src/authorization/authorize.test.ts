@@ -564,6 +564,7 @@ describe('AI Estimates grant', () => {
       'estimates.read', 'estimates.draft.detail', 'estimates.create', 'estimates.update',
       'estimates.revision.draft', 'estimates.revision.detail', 'estimates.revision.update',
       'estimates.search', 'estimates.history',
+      'estimates.changeOrders.detail', 'estimates.changeOrders.create', 'estimates.changeOrders.update',
     ] as const)
       expect(grants[permission]).toBe(scope);
     expect(grants['estimates.archive']).toBe(role === 'field' ? undefined : 'workspace');
@@ -579,6 +580,7 @@ describe('AI Estimates grant', () => {
     expect(aiConnectionGrants(office)['estimates.read']).toBe('assigned_job');
     expect(aiConnectionGrants(office)['estimates.create']).toBeUndefined();
     expect(aiConnectionGrants(office)['estimates.update']).toBeUndefined();
+    expect(aiConnectionGrants(office)['estimates.changeOrders.update']).toBeUndefined();
     expect(aiConnectionGrants(office)['estimates.revision.draft']).toBeUndefined();
     expect(aiConnectionGrants(office)['estimates.revision.detail']).toBe('assigned_job');
     expect(aiConnectionGrants(office)['estimates.revision.update']).toBeUndefined();
@@ -592,7 +594,7 @@ describe('AI Invoices grant', () => {
     const grants = aiConnectionGrants(context(role));
     const expected = role === 'owner' || role === 'admin' ? 'workspace' : undefined;
     for (const permission of ['invoices.read', 'invoices.draft.detail', 'invoices.create', 'invoices.update',
-      'invoices.issued.detail', 'invoices.conversion.handoff'] as const)
+      'invoices.issued.detail', 'invoices.conversion.handoff', 'invoices.changeOrders.detail'] as const)
       expect(grants[permission]).toBe(expected);
     expect(grants['invoices.paymentRecord']).toBeUndefined();
   });

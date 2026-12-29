@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Estimate change orders · SalesMora workflow prototype</title>
+  <style>
+    :root {
+      font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+      color: #202d40;
+      background: #f7f8fa;
+      --blue: #315bce;
+      --muted: #566579;
+      --line: #e3e7ed;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-size: .9375rem; line-height: 1.55; }
+    a { color: #2448ab; text-underline-offset: .2em; }
+    a:focus-visible, summary:focus-visible { outline: 3px solid var(--blue); outline-offset: 4px; }
+    h1, h2, h3, p, dl { margin: 0; }
+    h1 { font-size: clamp(1.8rem, 5vw, 2.65rem); line-height: 1.15; letter-spacing: -.045em; }
+    h2 { font-size: clamp(1.45rem, 3vw, 1.85rem); line-height: 1.2; letter-spacing: -.03em; }
+    h3 { font-size: 1rem; letter-spacing: -.012em; }
+    small, dt, .muted { color: var(--muted); }
+    dd { margin: 0; }
+    .container { width: min(100% - 2rem, 69rem); margin-inline: auto; }
+    .topbar { background: white; border-bottom: 1px solid var(--line); }
+    .topbar .container { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; padding-block: .85rem; }
+    .brand { display: flex; align-items: center; gap: .6rem; font-weight: 750; }
+    .mark { display: grid; place-items: center; width: 1.85rem; height: 1.85rem; border-radius: 8px; color: white; background: var(--blue); }
+    .intro { display: grid; gap: .55rem; padding-block: 2rem 1.45rem; }
+    .workflow-nav { position: sticky; top: 0; z-index: 1; border-block: 1px solid var(--line); background: white; }
+    .workflow-nav .container { display: flex; flex-wrap: wrap; gap: .2rem 1rem; padding-block: .5rem; }
+    .workflow-nav a { padding-block: .25rem; font-size: .875rem; font-weight: 650; }
+    main { padding-block: .25rem 3rem; }
+    .stage { display: grid; gap: 1rem; scroll-margin-top: 4.5rem; padding-block: 2rem; border-bottom: 1px solid var(--line); }
+    .stage:last-child { border-bottom: 0; }
+    .stage-header, .card-header, .paper-header { display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: .7rem 1rem; }
+    .stage-header p, .card-header p { margin-top: .3rem; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
+    .card, .paper { display: grid; gap: .9rem; background: white; border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1rem, 3vw, 1.45rem); }
+    .paper { width: min(100%, 43rem); margin-inline: auto; gap: 1.15rem; padding: clamp(1rem, 4vw, 2rem); box-shadow: 0 6px 20px #202d400b; }
+    .paper-header { border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+    .status { display: inline-block; width: fit-content; padding: .19rem .55rem; border: 1px solid #d8e2fa; border-radius: 999px; background: #f3f6ff; color: #324f96; font-size: .79rem; font-weight: 650; }
+    .status.accepted { border-color: #cfe8d7; background: #f1faf3; color: #245f3b; }
+    .status.pending { border-color: #f0dfbf; background: #fffaf0; color: #78531d; }
+    .actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+    .button { display: inline-flex; align-items: center; min-height: 2.5rem; padding: .4rem .75rem; border: 1px solid #cbd3df; border-radius: 8px; background: white; color: #344054; font-size: .875rem; font-weight: 650; text-decoration: none; }
+    .button.primary { background: var(--blue); border-color: var(--blue); color: white; }
+    .button:hover { background: #eef2f8; }
+    .button.primary:hover { background: #2448ab; }
+    .amounts { display: grid; gap: .5rem; }
+    .amounts > div { display: flex; justify-content: space-between; gap: 1rem; }
+    .money { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .amounts dd { font-weight: 620; }
+    .total { border-top: 1px solid var(--line); padding-top: .55rem; font-weight: 750; }
+    .total dt { color: inherit; }
+    .total dd { font-weight: inherit; }
+    .rows { list-style: none; display: grid; gap: .65rem; margin: 0; padding: 0; }
+    .rows li { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .35rem 1rem; border-top: 1px solid var(--line); padding-top: .65rem; }
+    .rows small { display: block; }
+    .row-meta { display: flex; flex-wrap: wrap; gap: .4rem .7rem; align-items: baseline; }
+    .fields { display: grid; gap: .7rem; }
+    .fields dt { font-size: .84rem; font-weight: 650; margin-bottom: .15rem; }
+    .fields dd { padding: .55rem .7rem; background: #f9fafc; border: 1px solid var(--line); border-radius: 7px; }
+    .notice { background: #f0f5ff; color: #34496c; border-radius: 8px; padding: .65rem .8rem; font-size: .875rem; }
+    details { font-size: .875rem; }
+    details summary { color: #2448ab; cursor: pointer; width: fit-content; font-weight: 650; }
+    details p, details ul { margin-block: .4rem 0; }
+    @media (max-width: 42rem) {
+      .layout { grid-template-columns: 1fr; }
+      .workflow-nav { position: static; }
+      .stage { scroll-margin-top: 1rem; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container">
+      <div class="brand"><span class="mark" aria-hidden="true">S</span> SalesMora</div>
+      <small>Static workflow prototype · Sample data</small>
+    </div>
+  </header>
+  <div class="container intro">
+    <h1>Estimate change orders</h1>
+    <p class="muted">Follow a $300 addition from an accepted estimate through customer review, staff approval, and billing.</p>
+  </div>
+  <nav class="workflow-nav" aria-label="Walkthrough stages">
+    <div class="container">
+      <a href="#estimate">Accepted estimate</a>
+      <a href="#draft">Draft</a>
+      <a href="#share">Review and share</a>
+      <a href="#customer">Customer view</a>
+      <a href="#decision">Record decision</a>
+      <a href="#agreement">Updated agreement</a>
+      <a href="#billing">Billing review</a>
+    </div>
+  </nav>
+  <main class="container">
+    <section class="stage" id="estimate" aria-labelledby="estimate-heading">
+      <header class="stage-header">
+        <div><h2 id="estimate-heading">Kitchen remodel</h2><p class="muted">EST-2048 · Revision 1 · Morgan Lee</p></div>
+        <span class="status accepted">Accepted estimate</span>
+      </header>
+      <div class="layout">
+        <div class="card">
+          <header class="card-header">
+            <h3>Change orders</h3>
+            <a href="#draft" class="button primary">Create change order</a>
+          </header>
+          <ul class="rows">
+            <li><span><strong>CO-01 · Add pantry shelving</strong></span><span class="row-meta"><span class="status accepted">Accepted</span><span class="money">+$1,200.00</span></span></li>
+            <li><span><strong>CO-02 · Remove tile backsplash</strong></span><span class="row-meta"><span class="status accepted">Accepted</span><span class="money">−$400.00</span></span></li>
+          </ul>
+        </div>
+        <aside class="card" aria-labelledby="estimate-totals">
+          <h3 id="estimate-totals">Agreed total</h3>
+          <dl class="amounts">
+            <div><dt>Original estimate</dt><dd class="money">$10,000.00</dd></div>
+            <div><dt>Accepted changes</dt><dd class="money">+$800.00</dd></div>
+            <div class="total"><dt>Current agreed total</dt><dd class="money">$10,800.00</dd></div>
+          </dl>
+        </aside>
+      </div>
+    </section>
+
+    <section class="stage" id="draft" aria-labelledby="draft-heading">
+      <header class="stage-header">
+        <div><h2 id="draft-heading">Draft change order</h2><p class="muted">EST-2048 · CO-03</p></div>
+        <span class="status">Draft</span>
+      </header>
+      <div class="layout">
+        <div class="card">
+          <h3>Change details</h3>
+          <dl class="fields">
+            <div><dt>Title</dt><dd>Add under-cabinet lighting</dd></div>
+            <div><dt>Reason shown to customer</dt><dd>Customer requested additional task lighting along the north counter.</dd></div>
+            <div><dt>Scope shown to customer</dt><dd>Supply and install two LED fixtures below the existing cabinet run.</dd></div>
+          </dl>
+          <ul class="rows" aria-label="Item changes">
+            <li><span><strong>Add LED fixtures and installation</strong><small>2 × $150.00</small></span><strong class="money">+$300.00</strong></li>
+          </ul>
+          <dl class="fields"><div><dt>Staff note · Private</dt><dd>Confirm fixture finish before ordering.</dd></div></dl>
+        </div>
+        <aside class="card" aria-labelledby="draft-totals">
+          <h3 id="draft-totals">Proposed totals</h3>
+          <dl class="amounts">
+            <div><dt>Current agreed total</dt><dd class="money">$10,800.00</dd></div>
+            <div><dt>This change</dt><dd class="money">+$300.00</dd></div>
+            <div class="total"><dt>Total if accepted</dt><dd class="money">$11,100.00</dd></div>
+          </dl>
+          <a href="#share" class="button primary">Review change order</a>
+          <details>
+            <summary>Other scope changes</summary>
+            <p>For removals and replacements, select an item from the current agreed scope and enter the affected quantity. A scope-only change can have a $0.00 impact.</p>
+          </details>
+        </aside>
+      </div>
+    </section>
+
+    <section class="stage" id="share" aria-labelledby="share-heading">
+      <header class="stage-header"><div><h2 id="share-heading">Review and share</h2><p class="muted">EST-2048 · CO-03 · Add under-cabinet lighting</p></div></header>
+      <div class="layout">
+        <div class="card">
+          <h3>Customer document</h3>
+          <p>Supply and install two LED fixtures below the existing cabinet run.</p>
+          <dl class="amounts">
+            <div><dt>Original estimate</dt><dd class="money">$10,000.00</dd></div>
+            <div><dt>Agreed before this order</dt><dd class="money">$10,800.00</dd></div>
+            <div><dt>This change</dt><dd class="money">+$300.00</dd></div>
+            <div class="total"><dt>Total if accepted</dt><dd class="money">$11,100.00</dd></div>
+          </dl>
+          <a href="#customer">Preview the customer document</a>
+        </div>
+        <aside class="card" aria-labelledby="delivery-heading">
+          <h3 id="delivery-heading">Share change order</h3>
+          <dl class="fields"><div><dt>Recipient</dt><dd>Morgan Lee · morgan@example.com</dd></div></dl>
+          <p class="muted">Sharing locks this document. The agreed total updates once staff record acceptance.</p>
+          <div class="actions">
+            <a href="#customer" class="button primary">Send change order</a>
+            <a href="#customer" class="button">Publish without email</a>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="stage" id="customer" aria-labelledby="customer-heading">
+      <header class="stage-header"><div><h2 id="customer-heading">Customer view</h2><p class="muted">The same document is available from either sharing option.</p></div></header>
+      <article class="paper" aria-label="Customer change order">
+        <header class="paper-header">
+          <div><strong>Harbor Home Renovation</strong><p class="muted">Prepared for Morgan Lee</p></div>
+          <p class="muted">Change order CO-03<br>Estimate EST-2048</p>
+        </header>
+        <div><h3>Add under-cabinet lighting</h3><p>Customer requested additional task lighting along the north counter.</p></div>
+        <ul class="rows" aria-label="Proposed work">
+          <li><span><strong>Supply and install two LED fixtures</strong><small>Below the existing cabinet run · 2 × $150.00</small></span><strong class="money">+$300.00</strong></li>
+        </ul>
+        <dl class="amounts">
+          <div><dt>Original estimate</dt><dd class="money">$10,000.00</dd></div>
+          <div><dt>Agreed before this order</dt><dd class="money">$10,800.00</dd></div>
+          <div><dt>This change</dt><dd class="money">+$300.00</dd></div>
+          <div class="total"><dt>Total if accepted</dt><dd class="money">$11,100.00</dd></div>
+        </dl>
+        <p class="notice">Please contact Harbor Home Renovation to discuss or confirm this change.</p>
+      </article>
+      <div class="actions"><a href="#decision">Continue to staff decision</a></div>
+    </section>
+
+    <section class="stage" id="decision" aria-labelledby="decision-heading">
+      <header class="stage-header">
+        <div><h2 id="decision-heading">Record customer decision</h2><p class="muted">EST-2048 · CO-03 · Add under-cabinet lighting</p></div>
+        <span class="status pending">Awaiting response</span>
+      </header>
+      <div class="layout">
+        <div class="card">
+          <h3>Decision details</h3>
+          <dl class="fields">
+            <div><dt>Customer decision</dt><dd>Accepted</dd></div>
+            <div><dt>Date received</dt><dd>November 18, 2026</dd></div>
+            <div><dt>How it was received</dt><dd>Email</dd></div>
+            <div><dt>Optional staff note</dt><dd>Morgan confirmed the work and the $300.00 price increase.</dd></div>
+          </dl>
+          <a href="#agreement" class="button primary">Confirm acceptance</a>
+        </div>
+        <aside class="card" aria-labelledby="decision-impact">
+          <h3 id="decision-impact">Effect of recording acceptance</h3>
+          <dl class="amounts">
+            <div><dt>Current agreed total</dt><dd class="money">$10,800.00</dd></div>
+            <div><dt>Newly accepted change</dt><dd class="money">+$300.00</dd></div>
+            <div class="total"><dt>New agreed total</dt><dd class="money">$11,100.00</dd></div>
+          </dl>
+          <details>
+            <summary>If the customer declines</summary>
+            <p>Record Declined with the received date and channel. The agreed total stays at $10,800.00 and the order remains in history.</p>
+          </details>
+          <details>
+            <summary>If the proposal needs to change</summary>
+            <p>Withdraw the shared order, then use it to start a new draft. The withdrawn order stays in staff history.</p>
+          </details>
+        </aside>
+      </div>
+    </section>
+
+    <section class="stage" id="agreement" aria-labelledby="agreement-heading">
+      <header class="stage-header">
+        <div><h2 id="agreement-heading">Kitchen remodel</h2><p class="muted">EST-2048 · Revision 1 · Morgan Lee</p></div>
+        <span class="status accepted">Acceptance recorded</span>
+      </header>
+      <div class="layout">
+        <div class="card">
+          <h3>Change orders</h3>
+          <ul class="rows">
+            <li><span><strong>CO-01 · Add pantry shelving</strong></span><span class="row-meta"><span class="status accepted">Accepted</span><span class="money">+$1,200.00</span></span></li>
+            <li><span><strong>CO-02 · Remove tile backsplash</strong></span><span class="row-meta"><span class="status accepted">Accepted</span><span class="money">−$400.00</span></span></li>
+            <li><span><strong>CO-03 · Add under-cabinet lighting</strong><small>Customer accepted by email · Nov 18, 2026</small></span><span class="row-meta"><span class="status accepted">Accepted</span><span class="money">+$300.00</span></span></li>
+          </ul>
+        </div>
+        <aside class="card" aria-labelledby="updated-totals">
+          <h3 id="updated-totals">Agreed total</h3>
+          <dl class="amounts">
+            <div><dt>Original estimate</dt><dd class="money">$10,000.00</dd></div>
+            <div><dt>Accepted changes</dt><dd class="money">+$1,100.00</dd></div>
+            <div class="total"><dt>Current agreed total</dt><dd class="money">$11,100.00</dd></div>
+          </dl>
+          <a href="#billing" class="button">Review billing impact</a>
+        </aside>
+      </div>
+    </section>
+
+    <section class="stage" id="billing" aria-labelledby="billing-heading">
+      <header class="stage-header">
+        <div><h2 id="billing-heading">Billing review</h2><p class="muted">CO-03 accepted · Agreed total $11,100.00</p></div>
+        <span class="status accepted">Acceptance recorded</span>
+      </header>
+      <div class="layout">
+        <article class="card">
+          <header class="card-header"><h3>If the invoice is still a draft</h3><span class="status">Draft</span></header>
+          <dl class="amounts">
+            <div><dt>Current invoice draft</dt><dd class="money">$10,800.00</dd></div>
+            <div><dt>Accepted change awaiting review</dt><dd class="money">+$300.00</dd></div>
+            <div class="total"><dt>Current agreed total</dt><dd class="money">$11,100.00</dd></div>
+          </dl>
+          <ul class="rows">
+            <li><span><strong>CO-01 and CO-02</strong><small>Included in current draft</small></span><span class="money">+$800.00 net</span></li>
+            <li><span><strong>CO-03</strong><small>Coverage to review</small></span><span class="money">+$300.00</span></li>
+          </ul>
+          <p class="notice">Before issuing, review the draft amount and record which accepted changes this invoice covers.</p>
+        </article>
+        <article class="card">
+          <header class="card-header"><h3>If the invoice was already issued</h3><span class="status pending">Needs billing review</span></header>
+          <dl class="amounts">
+            <div><dt>Issued invoice</dt><dd class="money">$10,800.00</dd></div>
+            <div><dt>Accepted after issue · CO-03</dt><dd class="money">+$300.00</dd></div>
+            <div class="total"><dt>Current agreed total</dt><dd class="money">$11,100.00</dd></div>
+          </dl>
+          <p class="notice">Handle this change through your existing billing process. The issued invoice remains $10,800.00.</p>
+        </article>
+      </div>
+      <div class="actions"><a href="#estimate">Back to the accepted estimate</a></div>
+    </section>
+  </main>
+</body>
+</html>

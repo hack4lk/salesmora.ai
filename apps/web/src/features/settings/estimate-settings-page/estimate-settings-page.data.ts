@@ -1,10 +1,10 @@
 export const estimateSettingsPageData = {
-  leaveTitle: "Leave estimate settings?",
+  leaveTitle: "Leave Business Identity settings?",
   leaveDescription: "Unsaved changes will be discarded if you leave this page.",
   discard: "Discard changes",
   stay: "Stay on this page",
-  title: "Estimates",
-  requestError: "Estimate settings could not be loaded or saved. Try again.",
+  title: "Business Identity",
+  requestError: "Business Identity settings could not be loaded or saved. Try again.",
   stories: {
     notice: "Page preview: fictional workspace settings only. Nothing is saved, uploaded, sent or published.",
     workspace: "Harbor Home Services",

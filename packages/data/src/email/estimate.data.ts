@@ -24,3 +24,15 @@ export const estimateEmailData = {
     baseURL: "http://127.0.0.1:3000", token: "A".repeat(43), logo: "/branding/salesmora-email-logo.png",
   },
 } as const;
+
+export const changeOrderEmailData = {
+  heading: "Your change order is ready",
+  introduction: (business: string) => `${business} shared this change order for your review.`,
+  number: "Change order",
+  action: "View change order",
+  reply: "Contact the business to discuss or confirm the proposed change.",
+  replyToBusiness: "Reply to this email to approve, decline, or request changes.",
+  privacy: "Anyone holding this link can view the change order while the link is active. Keep it private.",
+  boundary: "Viewing this change order does not accept it.",
+  attribution: "This change order was created in SalesMora.ai.",
+} as const;

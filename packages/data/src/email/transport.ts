@@ -132,13 +132,15 @@ async function sendLocalIdempotentEmail(
   }
 }
 
+const estimateDeliveryKey = /^(?:estimate|change-order)-delivery-[0-9a-f-]{36}$/;
+
 /** Recover SMTP success after a DB rollback/crash instead of duplicating the same local delivery. */
 export function sendLocalEstimateEmail(message: EmailMessage, baseURL: string) {
   return sendLocalIdempotentEmail(
     message,
     baseURL,
     localEstimateEmailDeliveryAvailable,
-    /^estimate-delivery-[0-9a-f-]{36}$/,
+    estimateDeliveryKey,
     'Estimate',
   );
 }
@@ -156,7 +158,7 @@ export function sendLocalInvoiceEmail(message: EmailMessage, baseURL: string) {
 /** Keep retries inside Resend's 24-hour idempotency retention, including crash recovery. */
 export async function sendEstimateEmail(message: EmailMessage, baseURL: string, queuedAt: string | Date) {
   if (!estimateEmailDeliveryAvailable(baseURL) || !message.idempotencyKey ||
-      !/^estimate-delivery-[0-9a-f-]{36}$/.test(message.idempotencyKey)) {
+      !estimateDeliveryKey.test(message.idempotencyKey)) {
     throw new Error('Estimate email delivery is not configured or has no stable delivery key.');
   }
   if (localEstimateEmailDeliveryAvailable(baseURL)) return sendLocalEstimateEmail(message, baseURL);

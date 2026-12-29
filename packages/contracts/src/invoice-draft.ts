@@ -3,6 +3,7 @@ import { estimateDraftValuesSchema, estimateParentTypeSchema } from "./estimate"
 import { estimateEditorSeedSchema } from "./estimate-read";
 import { estimateIntakeCustomerSchema, estimateIntakeQuerySchema, estimateIntakeRecordsSchema } from "./estimate-related";
 import { invoiceCustomerResponseStatusSchema } from "./invoice-customer-response";
+import { invoiceChangeOrderConversionViewSchema } from "./invoice-change-order";
 
 const estimateTerms = estimateDraftValuesSchema.shape.terms;
 
@@ -58,6 +59,9 @@ export const updateInvoiceDraftSchema = z.object({
 }).strict();
 export type UpdateInvoiceDraftInput = z.infer<typeof updateInvoiceDraftSchema>;
 
+export const deleteInvoiceDraftSchema = updateInvoiceDraftSchema.omit({ values: true });
+export const invoiceDraftDeleteResultSchema = z.object({ id: z.uuid(), deleted: z.literal(true) }).strict();
+
 export const invoiceDraftSaveResultSchema = z.object({
   id: z.uuid(),
   version: z.number().int().positive(),
@@ -69,10 +73,11 @@ export const invoiceDraftReadResultSchema = invoiceDraftSaveResultSchema.extend(
   parentId: z.uuid(),
   values: invoiceDraftValuesSchema,
   canEdit: z.boolean(),
+  canDelete: z.boolean().optional(),
   contextState: z.enum(["ready", "denied", "changed"]),
 }).strict().refine(value =>
   (value.parentType !== "customer" || value.parentId === value.customerId) &&
-  (!value.canEdit || value.contextState === "ready"));
+  (!(value.canEdit || value.canDelete) || value.contextState === "ready"));
 
 export const invoiceDraftEditorContextSchema = z.object({
   workspaceId: z.uuid(),
@@ -212,6 +217,12 @@ export const invoiceConversionReviewSchema = z.object({
   parentId: z.uuid(),
   expectedParentVersion: z.number().int().positive(),
   customerAssociationUnverified: z.boolean(),
+  changeOrders: invoiceChangeOrderConversionViewSchema.optional(),
+  existingInvoice: z.discriminatedUnion("state", [
+    z.object({ state: z.literal("draft"), invoiceId: z.uuid() }).strict(),
+    z.object({ state: z.literal("issued"), invoiceId: z.uuid() }).strict(),
+    z.object({ state: z.literal("unavailable") }).strict(),
+  ]).optional(),
 }).strict().refine(value => value.parentType !== "customer" || value.parentId === value.customer.id, {
   path: ["parentId"], message: "Customer parent must match the reviewed customer.",
 });

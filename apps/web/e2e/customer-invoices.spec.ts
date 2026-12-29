@@ -89,6 +89,7 @@ test("signed-in invoice issuance, local delivery, payment and reporting", async 
   await invoiceName.fill("Invoice journey fixture");
   await page.goto(`/invoices/${id}/review`);
   await expect(page.getByRole("heading", { name: "Review invoice" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Record payment", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Send invoice", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Send invoice", exact: true }).click();
   await expect.poll(async () => (await (await api.get(`/api/invoices/${id}/delivery`)).json()).delivery.state).toBe("queued");
@@ -158,19 +159,21 @@ test("signed-in invoice issuance, local delivery, payment and reporting", async 
     expect(deleted.ok).toBe(true);
   }
 
-  const payment = await (await api.get(`/api/invoices/${id}/payment`)).json();
-  expect(payment.status).toBe("unpaid");
-  const date = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
-  const recorded = await api.post(`/api/invoices/${id}/payment`, { headers, data: {
-    actorId: user.id, workspaceId, invoiceId: id, expectedSnapshotHash: payment.snapshotHash,
-    action: "record", paymentDate: date,
-  } });
-  expect(recorded.status(), await recorded.text()).toBe(200);
+  const payment = page.getByRole("region", { name: "Payment", exact: true });
+  await expect(payment.getByText("Unpaid", { exact: true })).toBeVisible();
+  await payment.getByRole("link", { name: "Record payment", exact: true }).click();
+  await page.getByRole("button", { name: "Record full payment", exact: true }).click();
+  await page.getByRole("button", { name: "Record payment", exact: true }).click();
+  await expect(page.getByText("Paid", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to invoice", exact: true }).click();
+  await expect(payment.getByText("Paid", { exact: true })).toBeVisible();
+  await expect(payment.getByRole("link", { name: "View payment details", exact: true })).toBeVisible();
   await page.goto("/reports/invoices");
   await expect(page.getByRole("heading", { name: "Invoice reporting" })).toBeVisible();
   await page.getByRole("tab", { name: "Manually paid" }).click();
   await expect(page.getByRole("button", { name: /View record:.*Invoice journey fixture/ })).toBeVisible();
-  await expect(page.getByRole("group", { name: "Recorded payments", exact: true })).toContainText("Unavailable");
+  await expect(page.getByText(/Invoice amounts require the View financial reports permission/)).toBeVisible();
+  await expect(page.getByRole("group", { name: "Recorded payments", exact: true })).toHaveCount(0);
   const policyResponse = await api.get(`/api/permissions?workspace=${workspaceId}`);
   expect(policyResponse.status()).toBe(200);
   const { policy } = await policyResponse.json() as { policy: WorkspacePolicy };

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { Meta, StoryObj } from "@storybook/nextjs-vite";
 import { expect, fireEvent, fn, userEvent, within } from "storybook/test";
+import { invoiceBusinessProfileIssue } from "@salesmora/domain";
 import { invoiceDeliveryReviewData as delivery } from "../invoice-delivery-review/invoice-delivery-review.data";
 import { invoicePaperDraftFixture, invoicePaperFixture, invoicePaperIssuedFixture, invoicePaperData as paper } from "../invoice-paper/invoice-paper.data";
 import { InvoiceReviewPage, type InvoiceReviewPageProps } from "./invoice-review-page";
@@ -68,6 +69,16 @@ export const Draft: Story = {
     canvas.getByRole("heading", { name: c.title }).scrollIntoView();
   },
 };
+export const MissingBusinessProfile: Story = {
+  args: { state: { kind: "incomplete", issues: ["Choose a due date.", invoiceBusinessProfileIssue] } },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const issue = canvas.getByText(invoiceBusinessProfileIssue);
+    await expect(within(issue).getByRole("link", { name: c.openBusinessSettings })).toHaveAttribute("href", "/settings/estimates");
+    await expect(within(canvas.getByText("Choose a due date.")).queryByRole("link")).not.toBeInTheDocument();
+  },
+};
+
 export const SquarePaymentChoice: Story = {
   args: { onSquareCheckoutChange: fn(), onManualPaymentLinkChange: fn() },
   play: async ({ canvasElement, args }) => {

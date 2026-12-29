@@ -1,8 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { renderEstimateEmail } from "./estimate";
-import { estimateEmailData as copy } from "./estimate.data";
+import { renderEstimateChangeOrderEmail, renderEstimateEmail } from "./estimate";
+import { changeOrderEmailData, estimateEmailData as copy } from "./estimate.data";
+import { emailBrandData as brand } from "./email-brand.data";
 
 describe("customer estimate email", () => {
+  it("links to the read-only change order and escapes the frozen customer-facing fields", () => {
+    const mail = renderEstimateChangeOrderEmail({
+      orderId: "fixture", queuedAt: new Date(), token: copy.stories.token, recipient: "customer@example.test",
+      recipientName: "Jordan Lee", businessName: "A & B", replyTo: "office@example.test", number: "CO-02",
+      subject: "Review CO-02", title: "Add <trim>",
+    }, copy.stories.baseURL);
+    expect(mail.replyTo).toBe("office@example.test");
+    expect(mail.text).toContain(`/e/change-order/${copy.stories.token}`);
+    expect(mail.html).toContain("Add &lt;trim&gt;");
+    expect(mail.html).toContain("A &amp; B");
+    expect(mail.html).toMatch(/^<!doctype html>/);
+    expect(mail.html).toContain(`max-width:${brand.contentWidth}px;background:${brand.paper}`);
+    expect(mail.html).toContain('src="cid:salesmora-logo"');
+    expect(mail.html).toContain(`background:${brand.primary};color:${brand.paper}`);
+    expect(mail.html).toContain(copy.fallback);
+    expect(mail.html).toContain(changeOrderEmailData.attribution);
+  });
   it("includes the frozen payment callout in HTML and text and keeps attribution last", () => {
     const paymentLink = 'https://payments.example.test/checkout?token=fictional&reference=%22test%22';
     const email = renderEstimateEmail({ ...copy.stories, paymentLink });
