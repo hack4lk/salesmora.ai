@@ -187,6 +187,7 @@ export * from './ai-leads';
 export * from './ai-intake';
 export * from './ai-customers';
 export * from './ai-estimates';
+export * from './ai-change-orders';
 export * from './ai-invoices';
 export * from './ai-jobs';
 export * from './ai-work-orders';

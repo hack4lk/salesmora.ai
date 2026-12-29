@@ -25,6 +25,10 @@ export const aiEstimateDraftGrantsSchema = z.strictObject({
   'estimates.history': scope.optional(),
   'estimates.archive': scope.optional(),
   'estimates.action.handoff': scope.optional(),
+  'estimates.changeOrders.detail': scope.optional(),
+  'estimates.changeOrders.create': scope.optional(),
+  'estimates.changeOrders.update': scope.optional(),
+  'estimates.changeOrders.handoff': scope.optional(),
 });
 export type AIEstimateDraftGrants = z.infer<typeof aiEstimateDraftGrantsSchema>;
 

@@ -213,6 +213,7 @@ export * from './estimates/sharing';
 export * from './estimates/lifecycle';
 export * from './estimates/decisions';
 export { reviewAIEstimateAction } from './estimates/ai-action-review';
+export * from './estimates/ai-change-orders';
 export { reviewAIInvoiceAction } from './invoices/ai-action-review';
 export * from './estimates/lead-stage';
 export * from './estimates/conversion';

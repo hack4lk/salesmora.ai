@@ -15,6 +15,7 @@ import {
   changeOrderOperationReceipt,
   EstimateChangeOrderConflictError,
   EstimateChangeOrderValidationError,
+  changeOrderDraft,
   loadChangeOrderContext,
   openChangeOrder,
   readChangeOrderRow,
@@ -22,6 +23,12 @@ import {
   validateChangeOrderDraftContext,
   type EstimateChangeOrderReceipt,
 } from "./change-order-context";
+
+export class EstimateChangeOrderOpenError extends EstimateChangeOrderConflictError {
+  constructor(readonly order: { id: string; number: string; status: string }) {
+    super("This estimate already has an open change order.");
+  }
+}
 
 export async function readEstimateChangeOrderContext(
   db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], estimateId: string,
@@ -67,8 +74,10 @@ export async function createEstimateChangeOrderDraft(
     const prior = await changeOrderOperationReceipt(trx, context, estimateId, submissionId, "create", hash);
     if (prior) return prior;
     validateChangeOrderDraftContext(source, draft);
-    if (await openChangeOrder(trx, workspaceId, estimateId, true)) {
-      throw new EstimateChangeOrderConflictError("This estimate already has an open change order.");
+    const open = await openChangeOrder(trx, workspaceId, estimateId, true);
+    if (open) {
+      if (open.customerId !== source.customerId) throw new EstimateChangeOrderConflictError("This estimate already has an open change order.");
+      throw new EstimateChangeOrderOpenError({ id: open.id, number: changeOrderNumber(open.sequence), status: open.status });
     }
     const last = await trx("estimate_change_orders").where({ workspaceId, estimateId }).orderBy("sequence", "desc")
       .first<{ sequence: number }>("sequence");
@@ -88,8 +97,22 @@ export async function createEstimateChangeOrderDraft(
 export async function updateEstimateChangeOrderDraft(
   db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], raw: unknown,
 ): Promise<EstimateChangeOrderReceipt> {
-  const input = updateEstimateChangeOrderDraftSchema.parse(raw);
-  const { workspaceId, estimateId, orderId, submissionId, expectedVersion, draft } = input;
+  return saveChangeOrderDraftUpdate(db, identity, enabled, updateEstimateChangeOrderDraftSchema.parse(raw));
+}
+
+type DraftUpdate = ReturnType<typeof updateEstimateChangeOrderDraftSchema.parse>;
+type DraftFieldUpdate = Omit<DraftUpdate, "draft"> & { fields: Partial<Omit<EstimateChangeOrderDraft, "internalNotes">> };
+
+export function updateEstimateChangeOrderDraftFields(
+  db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], input: DraftFieldUpdate,
+) {
+  return saveChangeOrderDraftUpdate(db, identity, enabled, input);
+}
+
+async function saveChangeOrderDraftUpdate(
+  db: Knex, identity: WorkspaceIdentity, enabled: readonly PermissionId[], input: DraftUpdate | DraftFieldUpdate,
+): Promise<EstimateChangeOrderReceipt> {
+  const { workspaceId, estimateId, orderId, submissionId, expectedVersion } = input;
   if (workspaceId !== identity.workspaceId) throw new AuthorizationAccessError();
   return withCurrentWorkspaceMutation(db, identity, enabled, async (trx, context) => {
     const source = await loadChangeOrderContext(trx, context, estimateId, true);
@@ -98,6 +121,7 @@ export async function updateEstimateChangeOrderDraft(
     const hash = changeOrderFingerprint(input);
     const prior = await changeOrderOperationReceipt(trx, context, estimateId, submissionId, "update", hash, orderId);
     if (prior) return prior;
+    const draft = "draft" in input ? input.draft : { ...changeOrderDraft(order), ...input.fields };
     validateChangeOrderDraftContext(source, draft, order);
     if (order.status !== "draft" || order.version !== expectedVersion) throw new EstimateChangeOrderConflictError();
     await reserveChangeLineIds(trx, workspaceId, estimateId, orderId, draft.lines);

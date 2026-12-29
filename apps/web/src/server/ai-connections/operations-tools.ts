@@ -1,17 +1,22 @@
 import 'server-only';
 
 import {
+  aiChangeOrderCreateInput, aiChangeOrderEstimateInput, aiChangeOrderHandoffInput, aiChangeOrderInput,
+  aiChangeOrderUpdateInput, aiInvoiceChangeOrderInput,
   aiActivitySummaryInput, aiCalendarSummaryInput, aiCaptureHandoffInput, aiCapturePublishedInput, aiCaptureRevisionEditInput,
   aiCaptureRevisionStartInput, aiEstimateSummaryInput, aiInvoiceSummaryInput, aiJobSummaryInput, aiMaterialPriceInput,
   aiOperationsEmptyInput, aiOperationsToolSchema, aiOperationalDefaultsInput, aiSavedProviderInput, aiWorkflowConfigurationInput, aiWorkflowHandoffInput,
   type AIModuleGrants, type AIReadAuthority, type PermissionId,
 } from '@salesmora/contracts';
 import {
+  createAIChangeOrderDraft, listAIEstimateChangeOrders, readAIChangeOrder, readAIInvoiceChangeOrders,
+  reviewAIChangeOrderAction, updateAIChangeOrderDraft,
   changeAIWebsiteRevision, checkAIMaterialExport, openAIWebsiteReview, openAIWorkflowReview, readAIHomeActivity,
   readAIHomeJobSummary, readAIMaterialPrice, readAIOperationalDefaults, readAIPublishedWebsite, readAIReportSummary,
   readAISavedProviderStatus, readAIWorkflowConfiguration, type Knex,
 } from '@salesmora/data';
 import { requireDefaultInvoiceWorkspace } from '../reports/invoice-workspace';
+import { configuredEstimateEmailDeliveryAvailable } from '../estimates/sharing-availability';
 
 type ToolContext = {
   db: Knex;
@@ -44,6 +49,44 @@ const reports = [
 ] as const;
 
 const operations = [
+  operation('list_estimate_change_orders', 'Read an accepted estimate by exact EST number and revision. Returns the original, accepted change and agreed amounts in USD cents, agreed item IDs, the draft basis and up to 25 recent orders.',
+    aiChangeOrderEstimateInput, ['estimates.read'], ['estimates.changeOrders.detail'], async ({ db, authority, enabled, url }, input) => {
+      const { path, orders, ...estimate } = await listAIEstimateChangeOrders(db, authority, enabled, input);
+      return { ...estimate, estimateUrl: url(path), orders: orders.map(({ path: orderPath, ...order }) => ({
+        ...order, changeOrderUrl: url(orderPath),
+      })) };
+    }),
+  operation('get_estimate_change_order', 'Read one change order by exact estimate number, revision and order UUID. Returns the current status, version, amounts and editable draft fields when applicable.',
+    aiChangeOrderInput, ['estimates.read'], ['estimates.changeOrders.detail'], async ({ db, authority, enabled, url }, input) => {
+      const { path, ...result } = await readAIChangeOrder(db, authority, enabled, input);
+      return { ...result, changeOrderUrl: url(path) };
+    }),
+  operation('create_estimate_change_order_draft', 'Create one unshared change order draft for an accepted estimate. Use the latest basis and exact item IDs from list_estimate_change_orders. Ask for missing scope or pricing. Use a unique submissionId for each operation. If one is already open, return its link and status.',
+    aiChangeOrderCreateInput, ['estimates.read', 'estimates.create'], ['estimates.changeOrders.create'], async ({ db, authority, enabled, url }, input) => {
+      const { path, ...result } = await createAIChangeOrderDraft(db, authority, enabled, input);
+      return { ...result, changeOrderUrl: url(path) };
+    }, true),
+  operation('update_estimate_change_order_draft', 'Edit an unshared change order draft using its current expectedVersion and a unique submissionId. Omitted fields stay unchanged. When supplying lines, review the full replacement and preserve unchanged line IDs. Ask for missing scope or pricing.',
+    aiChangeOrderUpdateInput, ['estimates.read', 'estimates.update'], ['estimates.changeOrders.update'], async ({ db, authority, enabled, url }, input) => {
+      const { path, ...result } = await updateAIChangeOrderDraft(db, authority, enabled, input);
+      return { ...result, changeOrderUrl: url(path) };
+    }, true),
+  operation('review_estimate_change_order_action', 'Check an exact change order and open its signed-in SalesMora screen to review publication, email or a staff-recorded customer decision. No changes are made.',
+    aiChangeOrderHandoffInput, ['estimates.read'], ['estimates.changeOrders.handoff'], async ({ db, authority, enabled, url }, input) => {
+      const { path, ...result } = await reviewAIChangeOrderAction(db, authority, enabled, input);
+      return {
+        ...result, changeOrderUrl: url(path),
+        ...(result.action === 'email' && !configuredEstimateEmailDeliveryAvailable()
+          ? { available: false, message: 'Change order email delivery is unavailable in this environment.' } : {}),
+      };
+    }),
+  operation('get_invoice_change_order_coverage', 'Read accepted change-order coverage by exact issued INV number or invoice draft UUID. Returns the current agreed total, invoice total and each order’s coverage or need for billing review.',
+    aiInvoiceChangeOrderInput, ['invoices.read', 'estimates.read'], ['invoices.changeOrders.detail'], async ({ db, authority, enabled, url }, input) => {
+      const { path, ...result } = await readAIInvoiceChangeOrders(db, authority, enabled, input);
+      return { ...result, invoiceUrl: url(path), ...('orders' in result && result.orders ? {
+        orders: result.orders.map(({ path: orderPath, ...order }) => ({ ...order, changeOrderUrl: url(orderPath) })),
+      } : {}) };
+    }),
   operation('get_workflow_configuration', 'Read the rule, status, version, notification channels and queued and held step counts for an exact Workflow UUID.',
     aiWorkflowConfigurationInput, ['workflows.read'], ['workflows.configuration'], async ({ db, authority, enabled, url }, input) => ({
       ...await readAIWorkflowConfiguration(db, authority, enabled, input), workflowsUrl: url('/workflows'),

@@ -19,6 +19,7 @@ export const aiInvoiceDraftGrantsSchema = z.strictObject({
   'invoices.issued.detail': z.literal('workspace').optional(),
   'invoices.conversion.handoff': z.enum(['workspace', 'assigned_job']).optional(),
   'invoices.action.handoff': z.literal('workspace').optional(),
+  'invoices.changeOrders.detail': z.literal('workspace').optional(),
 });
 export type AIInvoiceDraftGrants = z.infer<typeof aiInvoiceDraftGrantsSchema>;
 

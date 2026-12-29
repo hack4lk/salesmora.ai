@@ -28,6 +28,7 @@ const confirmEstimateArchive = vi.hoisted(() => vi.fn());
 const openInvoiceConversion = vi.hoisted(() => vi.fn());
 const reviewEstimateAction = vi.hoisted(() => vi.fn());
 const reviewInvoiceAction = vi.hoisted(() => vi.fn());
+const listEstimateChangeOrders = vi.hoisted(() => vi.fn());
 const prepareFieldOperation = vi.hoisted(() => vi.fn());
 const confirmFieldOperation = vi.hoisted(() => vi.fn());
 const findInvoice = vi.hoisted(() => vi.fn());
@@ -85,6 +86,9 @@ vi.mock('@salesmora/data', () => ({
   prepareAIEstimateArchive: vi.fn(),
   confirmAIEstimateArchive: confirmEstimateArchive,
   EstimateDraftConflictError: class extends Error {},
+  EstimateChangeOrderConflictError: class extends Error {},
+  EstimateChangeOrderValidationError: class extends Error {},
+  listAIEstimateChangeOrders: listEstimateChangeOrders,
   EstimateDraftValidationError: class extends Error {},
   lookupAIInvoice: findInvoice,
   searchAIInvoiceDrafts: searchInvoiceDrafts,
@@ -618,6 +622,41 @@ it('exposes document action previews only with their accepted grants and returns
   const invoice = await invoke(invoiceOnly, invoiceName, invoiceArgs);
   expect(JSON.parse(estimate.content[0].text)).toEqual({ id, revision: 2, salesMoraUrl: `${origin}/estimates/${id}?workspace=${claims.workspace}` });
   expect(JSON.parse(invoice.content[0].text)).toEqual({ id, salesMoraUrl: `${origin}/invoices/${id}/payment?workspace=${claims.workspace}` });
+});
+
+it('requires refreshed consent for change-order tools and returns signed-in order links', async () => {
+  const provider = { resource, jwks: async () => Response.json({ keys }) };
+  const handle = createMcpHandler({} as Knex, provider, permissionIds);
+  const base = { ...claims.grants, 'estimates.read': 'workspace', 'invoices.read': 'workspace' } as const;
+  const legacy = await issue({ grants: base });
+  const current = await issue({ grants: { ...base, 'estimates.changeOrders.detail': 'workspace',
+    'estimates.changeOrders.create': 'workspace', 'invoices.changeOrders.detail': 'workspace' } });
+  const list = 'list_estimate_change_orders';
+  const args = { estimateNumber: 'EST-0004', revision: 1 };
+  async function invoke(bearer: string, name?: string) {
+    return (await (await handle(new Request(resource, {
+      method: 'POST',
+      headers: { accept: 'application/json, text/event-stream', 'content-type': 'application/json', authorization: `Bearer ${bearer}` },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: name ? 'tools/call' : 'tools/list',
+        params: name ? { name, arguments: args } : {} }),
+    }))).json()).result;
+  }
+  expect((await invoke(legacy, list)).isError).toBe(true);
+  expect(listEstimateChangeOrders).not.toHaveBeenCalled();
+  const tools = (await invoke(current)).tools;
+  expect(tools).toContainEqual(expect.objectContaining({ name: list, annotations: expect.objectContaining({ readOnlyHint: true }) }));
+  expect(tools).toContainEqual(expect.objectContaining({ name: 'create_estimate_change_order_draft',
+    annotations: expect.objectContaining({ readOnlyHint: false }) }));
+  expect(tools).toContainEqual(expect.objectContaining({ name: 'get_invoice_change_order_coverage' }));
+  expect(tools).not.toContainEqual(expect.objectContaining({ name: 'update_estimate_change_order_draft' }));
+  const id = '40000000-0000-4000-8000-000000000004';
+  listEstimateChangeOrders.mockResolvedValueOnce({ path: `/estimates/${id}`, agreedTotalCents: 40000,
+    orders: [{ number: 'CO-01', path: `/estimates/${id}/change-orders/${id}` }] });
+  const response = await invoke(current, list);
+  expect(JSON.parse(response.content[0].text)).toMatchObject({
+    agreedTotalCents: 40000,
+    orders: [{ number: 'CO-01', changeOrderUrl: `${origin}/estimates/${id}/change-orders/${id}?workspace=${claims.workspace}` }],
+  });
 });
 
 it('discovers the first batch tools only with their accepted grants and links to signed-in records', async () => {

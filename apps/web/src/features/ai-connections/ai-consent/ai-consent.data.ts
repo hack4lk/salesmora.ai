@@ -34,6 +34,10 @@ export const aiConsentData = {
     'estimates.history': 'view estimate revision history',
     'estimates.archive': 'review and archive or restore eligible estimates after confirmation',
     'estimates.action.handoff': 'preview eligible sharing, customer decisions and voids, then open SalesMora to confirm',
+    'estimates.changeOrders.detail': 'read change orders, agreed amounts and scope line items',
+    'estimates.changeOrders.create': 'create change order drafts',
+    'estimates.changeOrders.update': 'edit change order drafts',
+    'estimates.changeOrders.handoff': 'open signed-in change order reviews for publishing, emailing or recording decisions',
   },
   assignedEstimateDrafts: 'For jobs you own or are assigned to',
   invoiceDraftActions: {
@@ -43,6 +47,7 @@ export const aiConsentData = {
     'invoices.issued.detail': 'find issued invoices and view their details and line items',
     'invoices.conversion.handoff': 'review an eligible estimate and open invoice draft conversion in SalesMora',
     'invoices.action.handoff': 'preview eligible issuance, delivery, payment and void actions, then open SalesMora to confirm',
+    'invoices.changeOrders.detail': 'view accepted change orders and their invoice coverage',
   },
   jobAccess: 'Jobs',
   jobAction: 'Check job status by number',

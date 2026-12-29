@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import type { Knex } from "knex";
-import { permissionIds, type EstimateChangeOrderDraft, type EstimateChangeOrderLine, type EstimateSnapshotPaperContent } from "@salesmora/contracts";
+import { permissionIds, type AIReadAuthority, type EstimateChangeOrderDraft, type EstimateChangeOrderLine, type EstimateSnapshotPaperContent } from "@salesmora/contracts";
 import { createDefaultWorkspacePolicy, estimateSharingAmounts } from "@salesmora/domain";
 import { AuthorizationAccessError } from "../authorization/store";
 import { migrateFreshBaseline } from "../baseline-runner";
@@ -23,6 +23,8 @@ import { readEstimateChangeOrderList } from "./change-order-list";
 import { recordEstimateDecision } from "./decisions";
 import { setEstimateArchived } from "./lifecycle";
 import { estimateSnapshotHash } from "./sharing-paper";
+import { createAIChangeOrderDraft, listAIEstimateChangeOrders, readAIChangeOrder, readAIInvoiceChangeOrders,
+  reviewAIChangeOrderAction, updateAIChangeOrderDraft } from "./ai-change-orders";
 
 const env = fileURLToPath(new URL("../../../../.env.local", import.meta.url));
 if (existsSync(env)) process.loadEnvFile(env);
@@ -111,6 +113,18 @@ async function exerciseChangeOrders() {
   const refusedCreate = creates.find(result => result.status === "rejected");
   assert.ok(refusedCreate?.reason instanceof EstimateChangeOrderConflictError);
   const { orderId } = createdOrder;
+  const ref = { estimateNumber: content.number, revision };
+  const authority: AIReadAuthority = { sub: userId, workspace: workspaceId, grants: {
+    "leads.read": "workspace", "estimates.read": "workspace", "estimates.changeOrders.detail": "workspace",
+    "estimates.changeOrders.create": "workspace", "estimates.changeOrders.update": "workspace",
+    "estimates.changeOrders.handoff": "workspace", "invoices.read": "workspace", "invoices.changeOrders.detail": "workspace",
+  } };
+  await assert.rejects(listAIEstimateChangeOrders(db, { ...authority, grants: { "leads.read": "workspace", "estimates.read": "workspace" } },
+    permissionIds, ref), AuthorizationAccessError);
+  await assert.rejects(listAIEstimateChangeOrders(db, { ...authority, grants: { ...authority.grants,
+    "estimates.changeOrders.detail": "assigned_job" } }, permissionIds, ref), AuthorizationAccessError);
+  assert.equal((await listAIEstimateChangeOrders(db, authority, permissionIds, ref)).orders[0].id, orderId);
+  assert.doesNotMatch(JSON.stringify(await readAIChangeOrder(db, authority, permissionIds, { ...ref, orderId })), /Private staff notes/);
   const archive = { ...scope, mode: "archive", expectedVersion: 2, submissionId: randomUUID() };
   await assert.rejects(setEstimateArchived(db, actor, permissionIds, archive), /resolve the open change order/i);
   const savedOrder = await db("estimate_change_orders").where({ workspaceId, id: orderId }).first();
@@ -128,11 +142,23 @@ async function exerciseChangeOrders() {
       validUntil: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), lines: [line] } };
   await assert.rejects(updateEstimateChangeOrderDraft(db, actor, permissionIds.filter(id => id !== "estimates.update"), update),
     AuthorizationAccessError);
-  await updateEstimateChangeOrderDraft(db, actor, permissionIds, update);
+  const { internalNotes, ...fields } = update.draft;
+  const aiUpdate = { ...ref, orderId, submissionId: update.submissionId, expectedVersion: update.expectedVersion, fields };
+  assert.throws(() => updateAIChangeOrderDraft(db, authority, permissionIds, {
+    ...aiUpdate, fields: { internalNotes: "Unapproved connector edit" },
+  }), { name: "ZodError" });
+  await assert.rejects(updateAIChangeOrderDraft(db, authority, permissionIds.filter(id => id !== "estimates.update"), aiUpdate),
+    AuthorizationAccessError);
+  const aiSaved = await updateAIChangeOrderDraft(db, authority, permissionIds, aiUpdate);
+  assert.equal(aiSaved.version, 2);
+  assert.deepEqual(await updateAIChangeOrderDraft(db, authority, permissionIds, aiUpdate), aiSaved);
+  await assert.rejects(updateAIChangeOrderDraft(db, authority, permissionIds, { ...aiUpdate, submissionId: randomUUID() }),
+    EstimateChangeOrderConflictError);
   const blockedReview = await read();
   assert.equal(blockedReview.state, "draft");
   if (blockedReview.state !== "draft") throw new Error("Expected a pricing-blocked draft");
   assert.equal(blockedReview.pricing.state, "blocked");
+  assert.equal(blockedReview.draft.internalNotes, internalNotes);
   assert.match(blockedReview.sharingIssue ?? "", /fixed discount exceeds/i);
   const publish = { ...scope, orderId, submissionId: randomUUID(), mode: "publish", expectedVersion: 2, reviewHash: "0".repeat(64) };
   await assert.rejects(shareEstimateChangeOrder(db, actor, permissionIds, publish), /fixed discount exceeds/i);
@@ -153,6 +179,10 @@ async function exerciseChangeOrders() {
   assert.deepEqual(draftList.orders[0], { id: orderId, number: createdOrder.number, version: review.version,
     status: "draft", title: "Reduced repair", deltaCents: -20000, proposedTotalCents: 20000, decisionDate: null });
   assert.deepEqual(review.pricing.depositReview, { quotedDepositCents: 30000, differenceCents: 10000 });
+  const handoff = await reviewAIChangeOrderAction(db, authority, permissionIds, { ...ref, orderId, action: "publish" });
+  assert.equal(handoff.available, true);
+  assert.match(handoff.path, /review=1$/);
+  assert.equal(await db("estimate_change_order_deliveries").where({ workspaceId, orderId }).first(), undefined);
   const share = { ...publish, expectedVersion: review.version, reviewHash: review.reviewHash,
     mode: "send", recipientEmail: "delivery@example.test", subject: "Reviewed change order" };
   await assert.rejects(shareEstimateChangeOrder(db, actor, permissionIds.filter(id => id !== "estimates.send"), share),
@@ -181,8 +211,18 @@ async function exerciseChangeOrders() {
   const nextDraft = { ...validDraft, validUntil: "", lines: [{ ...line, id: randomUUID(), affectedQuantity: "4" }] };
   await assert.rejects(createEstimateChangeOrderDraft(db, actor, permissionIds,
     { ...create, submissionId: randomUUID(), draft: { ...nextDraft, lines: validDraft.lines } }), EstimateChangeOrderConflictError);
-  const next = await createEstimateChangeOrderDraft(db, actor, permissionIds,
-    { ...create, submissionId: randomUUID(), draft: nextDraft });
+  const draftFields = { ...fields, validUntil: nextDraft.validUntil, lines: nextDraft.lines };
+  const aiCreate = { ...ref, submissionId: randomUUID(), draft: draftFields };
+  const [next, concurrent] = await Promise.all([
+    createAIChangeOrderDraft(db, authority, permissionIds, aiCreate),
+    createAIChangeOrderDraft(db, authority, permissionIds, aiCreate),
+  ]);
+  assert.equal(next.state, "saved");
+  if (next.state !== "saved") throw new Error("Expected an AI-created draft.");
+  assert.deepEqual(concurrent, next);
+  const alreadyOpen = await createAIChangeOrderDraft(db, authority, permissionIds, { ...aiCreate, submissionId: randomUUID() });
+  assert.equal(alreadyOpen.state, "already-open");
+  if (alreadyOpen.state === "already-open") assert.equal(alreadyOpen.id, next.orderId);
   assert.equal(next.number, "CO-02");
   const expiredDelivery = await db("estimate_change_order_deliveries").where({ workspaceId, orderId }).first("status");
   assert.equal(expiredDelivery?.status, "cancelled");
@@ -255,6 +295,12 @@ async function exerciseChangeOrders() {
   if (converted.state !== "created") throw new Error("Expected an invoice converted from the accepted agreement.");
   assert.deepEqual(await convertEstimateToInvoiceDraft(db, actor, permissionIds, { ...convert, submissionId: randomUUID() }), { state: "duplicate" });
   const invoiceScope = { workspaceId, invoiceId: converted.invoiceId };
+  const aiBilling = await readAIInvoiceChangeOrders(db, authority, permissionIds, {
+    invoice: { kind: "draft", invoiceId: invoiceScope.invoiceId },
+  });
+  assert.equal(aiBilling.state, "draft");
+  if (aiBilling.state !== "draft") throw new Error("Expected AI draft invoice coverage.");
+  assert.equal(aiBilling.agreedTotalCents, 20000);
   const readBilling = () => readInvoiceChangeOrderBillingReview(db, actor, permissionIds, invoiceScope);
   const draftBilling = async () => {
     const view = await readBilling();
@@ -401,6 +447,12 @@ async function exerciseChangeOrders() {
   assert.equal(issuedBilling.invoiceTotalCents, 20000);
   assert.equal(issuedBilling.agreedTotalCents, 12500);
   assert.deepEqual(issuedBilling.orders.map(order => order.disposition), ["included", "separate", "after-issue"]);
+  const aiIssuedBilling = await readAIInvoiceChangeOrders(db, authority, permissionIds, {
+    invoice: { kind: "issued", invoiceNumber: issued.number },
+  });
+  assert.equal(aiIssuedBilling.state, "issued");
+  if (aiIssuedBilling.state !== "issued") throw new Error("Expected AI issued invoice coverage.");
+  assert.deepEqual(aiIssuedBilling.orders.map(order => order.disposition), ["included", "separate", "after-issue"]);
   assert.equal(issuedBilling.recordedPaymentCents, undefined);
   const payment = await readInvoicePayment(db, actor, permissionIds, invoiceScope);
   await mutateInvoicePayment(db, actor, permissionIds, { ...invoiceScope, expectedSnapshotHash: issued.snapshotHash,

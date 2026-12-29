@@ -50,6 +50,7 @@ import {
   readAIEstimateRevisionDraft, updateAIEstimateRevisionDraft,
   searchAIEstimates, readAIEstimateRevisionHistory, prepareAIEstimateArchive, confirmAIEstimateArchive,
   EstimateDraftConflictError, EstimateDraftValidationError,
+  EstimateChangeOrderConflictError, EstimateChangeOrderValidationError,
   searchAIInvoiceDrafts, readAIInvoiceDraft, createAIInvoiceDraft, updateAIInvoiceDraft,
   searchAIIssuedInvoices, readAIIssuedInvoice, openAIInvoiceConversion,
   reviewAIEstimateAction, reviewAIInvoiceAction,
@@ -702,8 +703,9 @@ function workspaceServer(db: Knex, authority: AIReadAuthority, enabled: readonly
           params.arguments ?? {}));
       } catch (error) {
         if (error instanceof AuthorizationAccessError) return fail('This action is unavailable to your SalesMora account.');
-        if (error instanceof CaptureDraftConflictError || error instanceof WorkflowConflictError)
+        if (error instanceof CaptureDraftConflictError || error instanceof WorkflowConflictError || error instanceof EstimateChangeOrderConflictError)
           return fail('This record or submission conflicts with a previous change. Review the current record before continuing.');
+        if (error instanceof EstimateChangeOrderValidationError || error instanceof InvoiceDraftValidationError) return fail(error.message);
         if (error instanceof RangeError || error instanceof CaptureDraftValidationError || error instanceof Error && error.name === 'ZodError')
           return fail('Check the selected dates, record UUIDs, versions and fields.');
         return fail('Unable to complete the SalesMora action. Check the signed-in record before retrying a draft change.');
